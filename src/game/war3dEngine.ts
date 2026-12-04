@@ -1,0 +1,1774 @@
+import {
+  computeElevationAdvantage,
+  createGrid,
+  createPath,
+  createSimulation,
+  ReplayRecorder,
+  WardspireTowerManager,
+  type Grid,
+  type GridTowerKind,
+  type Path,
+  type ReplayLog,
+  type Simulation,
+  type SimulationCommand
+} from '@wardspire/core';
+import {
+  ALLUSIONS_100,
+  BOND_INFO,
+  type AllusionBond,
+  type WarringAllusion
+} from './allusions100.ts';
+import type { MetaProgress } from './storage.ts';
+import { STRATAGEM_MAP, type Stratagem36 } from './stratagems36.ts';
+
+export const GRID_SIZE = 24;
+export const CELL_WORLD = 2.0; // 24 * 2 = 48 world units (-24..+24)
+export const TICKS_PER_SECOND = 20;
+const FIXED_DT = 1 / TICKS_PER_SECOND;
+
+export type GeneralId = 'baiqi' | 'sunbin' | 'limu';
+
+export type PadBuildingKind = 'crossbow' | 'catapult' | 'beacon' | 'barracks' | 'farm';
+
+export type EnemyArchetype = 'infantry' | 'cavalry' | 'chariot' | 'heavy' | 'boss';
+
+export interface GeneralProfile {
+  id: GeneralId;
+  name: string;
+  title: string;
+  portrait: string;
+  color: number;
+  heroAtkMult: number;
+  heroSpeedMult: number;
+  towerRateMult: number;
+  goldMult: number;
+  skillDesc: string;
+}
+
+export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
+  baiqi: {
+    id: 'baiqi',
+    name: '白起',
+    title: '大秦武安君 · 杀神',
+    portrait: './assets/general-baiqi.webp',
+    color: 0xd93829,
+    heroAtkMult: 1.25,
+    heroSpeedMult: 1.05,
+    towerRateMult: 1.05,
+    goldMult: 1.15,
+    skillDesc: '主公斩杀伤害+25%，击杀敌军爆币+15%'
+  },
+  sunbin: {
+    id: 'sunbin',
+    name: '孙膑',
+    title: '齐国军师 · 兵圣',
+    portrait: './assets/general-sunbin.webp',
+    color: 0x3c8ce7,
+    heroAtkMult: 1.08,
+    heroSpeedMult: 1.1,
+    towerRateMult: 1.22,
+    goldMult: 1.12,
+    skillDesc: '三十六计冷却-18%，全高台防御塔攻速+22%'
+  },
+  limu: {
+    id: 'limu',
+    name: '李牧',
+    title: '大赵武安君 · 军神',
+    portrait: './assets/general-limu.webp',
+    color: 0x2fa4b8,
+    heroAtkMult: 1.14,
+    heroSpeedMult: 1.24,
+    towerRateMult: 1.18,
+    goldMult: 1.05,
+    skillDesc: '骑射移速+24%，高台箭楼攻速+18%，王城更耐打'
+  }
+};
+
+export interface PadConfig {
+  kind: PadBuildingKind;
+  name: string;
+  shortName: string;
+  icon: string;
+  desc: string;
+  costs: [number, number, number];
+}
+
+export const PAD_CONFIGS: Record<PadBuildingKind, PadConfig> = {
+  crossbow: {
+    kind: 'crossbow',
+    name: '秦机连弩台',
+    shortName: '连弩台',
+    icon: '🏹',
+    desc: '高速齐射破甲连弩，高地 z=3 享射程+28%、伤害+30%',
+    costs: [14, 24, 38]
+  },
+  catapult: {
+    kind: 'catapult',
+    name: '墨家霹雳车',
+    shortName: '霹雳车',
+    icon: '☄️',
+    desc: '超远抛射烈焰巨石，大范围轰杀敌阵并灼烧',
+    costs: [20, 32, 48]
+  },
+  beacon: {
+    kind: 'beacon',
+    name: '烽火减速阵',
+    shortName: '烽火阵',
+    icon: '🔥',
+    desc: '范围减速敌军45%并破甲灼烧，高台控场核心',
+    costs: [16, 26, 40]
+  },
+  barracks: {
+    kind: 'barracks',
+    name: '锐士兵营',
+    shortName: '锐士兵营',
+    icon: '⚔️',
+    desc: '自动训练己方3D步骑出城迎敌，可号令全军反推敌营！',
+    costs: [18, 28, 42]
+  },
+  farm: {
+    kind: 'farm',
+    name: '商鞅屯田坊',
+    shortName: '商鞅屯田',
+    icon: '🌾',
+    desc: '每波喷涌成堆3D黄金刀币供主公驰骋收割，滚雪球必建',
+    costs: [12, 20, 32]
+  }
+};
+
+export const PAD_KIND_LIST: PadBuildingKind[] = [
+  'crossbow',
+  'catapult',
+  'beacon',
+  'barracks',
+  'farm'
+];
+
+export interface BuildPad {
+  id: string;
+  name: string;
+  gx: number;
+  gy: number;
+  x: number;
+  z: number; // 3D horizontal Z (maps from grid gy)
+  elevation: number; // Wardspire discrete GridCell.z (1..3)
+  allowedKinds: PadBuildingKind[];
+  kind: PadBuildingKind | null;
+  level: number;
+  wardspireTowerId: string | null;
+  standProgress: number; // 0..1 Thronefall stand-to-build progress
+  fireFlash: number;
+  spawnTimer: number;
+}
+
+export interface EnemyCamp {
+  id: string;
+  name: string;
+  factionShort: string;
+  color: number;
+  roadId: string;
+  gx: number;
+  gy: number;
+  x: number;
+  z: number;
+  hp: number;
+  maxHp: number;
+  destroyed: boolean;
+  hitFlash: number;
+}
+
+export interface EnemyUnit {
+  id: number;
+  entityId: string; // @wardspire/core EntityId
+  archetype: EnemyArchetype;
+  factionShort: string;
+  color: number;
+  roadId: string;
+  x: number;
+  z: number;
+  elevation: number;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  atk: number;
+  coinValue: number;
+  hitFlash: number;
+  burnTimer: number;
+  slowTimer: number;
+  charmTimer: number; // >0 means turned coat by 借刀杀人 / 反间计 / 美人计!
+  attackCd: number;
+}
+
+export interface AllyUnit {
+  id: number;
+  padId: string;
+  x: number;
+  z: number;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  atk: number;
+  speed: number;
+  attackCd: number;
+  hitFlash: number;
+  isElite: boolean;
+  lifeTimer: number; // -1 for permanent barracks troop, >0 for summoned guard
+}
+
+export interface CoinDrop {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  value: number;
+  age: number;
+  magnetized: boolean;
+}
+
+export interface Projectile3D {
+  id: number;
+  kind: 'bolt' | 'boulder' | 'beacon' | 'hero_arrow' | 'lightning';
+  startX: number;
+  startY: number;
+  startZ: number;
+  x: number;
+  y: number;
+  z: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+  progress: number;
+  duration: number;
+  arcHeight: number;
+  color: number;
+}
+
+export interface FireOx {
+  id: number;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  yaw: number;
+  remaining: number;
+  damage: number;
+}
+
+export interface VfxBurst {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  color: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  kind: 'explosion' | 'ring' | 'coin' | 'slash';
+}
+
+export interface HeroState {
+  x: number;
+  z: number;
+  y: number;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  attackCd: number;
+  shieldTimer: number;
+  speedBoostTimer: number;
+  swingFlash: number;
+  moveTargetX: number | null;
+  moveTargetZ: number | null;
+}
+
+export interface Battle3DStats {
+  elapsed: number;
+  ticks: number;
+  wave: number;
+  enemiesSlain: number;
+  campsDestroyed: number;
+  towersBuilt: number;
+  coinsCollected: number;
+  stratagemsUsed: number;
+  allusionsPicked: number;
+}
+
+export interface War3DCallbacks {
+  onSfx?: (sfx: string) => void;
+  onAllusionDraft?: (options: WarringAllusion[]) => void;
+  onToast?: (tag: string, text: string) => void;
+  onBattleEnd?: (victory: boolean, stats: Battle3DStats, rewardJade: number, replay: ReplayLog) => void;
+}
+
+export function gridToWorld(gx: number, gy: number): { x: number; z: number } {
+  return {
+    x: (gx - GRID_SIZE / 2 + 0.5) * CELL_WORLD,
+    z: (gy - GRID_SIZE / 2 + 0.5) * CELL_WORLD
+  };
+}
+
+export function worldToGrid(x: number, z: number): { gx: number; gy: number } {
+  return {
+    gx: Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(x / CELL_WORLD + GRID_SIZE / 2))),
+    gy: Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(z / CELL_WORLD + GRID_SIZE / 2)))
+  };
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+export class War3DEngine {
+  // @wardspire/core deterministic foundations
+  grid!: Grid;
+  simulation!: Simulation;
+  towerManager!: WardspireTowerManager;
+  replayRecorder!: ReplayRecorder;
+  pathsById: Map<string, Path> = new Map();
+
+  meta: MetaProgress;
+  generalId: GeneralId = 'baiqi';
+  private callbacks: War3DCallbacks;
+
+  // Game resources & royal keep
+  gold = 42;
+  keepHp = 1000;
+  keepMaxHp = 1000;
+  keepHitFlash = 0;
+
+  // Hero & controls
+  hero: HeroState = {
+    x: 0,
+    z: 4.5,
+    y: 0,
+    yaw: 0,
+    hp: 320,
+    maxHp: 320,
+    attackCd: 0,
+    shieldTimer: 0,
+    speedBoostTimer: 0,
+    swingFlash: 0,
+    moveTargetX: null,
+    moveTargetZ: null
+  };
+  inputMoveX = 0;
+  inputMoveZ = 0;
+
+  // World entities
+  pads: BuildPad[] = [];
+  camps: EnemyCamp[] = [];
+  enemies: EnemyUnit[] = [];
+  enemyByEntityId: Map<string, EnemyUnit> = new Map();
+  allies: AllyUnit[] = [];
+  coins: CoinDrop[] = [];
+  projectiles: Projectile3D[] = [];
+  fireOxen: FireOx[] = [];
+  vfx: VfxBurst[] = [];
+
+  // Active state
+  wave = 0;
+  waveActive = false;
+  prepTimer = 9;
+  spawnQueue: Array<{ delay: number; campId: string; archetype: EnemyArchetype }> = [];
+  spawnElapsed = 0;
+  counterAttackMode = false; // Toggle: ALL allies charge out to smash Enemy Camps!
+  selectedPadId: string | null = null;
+  paused = false;
+  awaitingDraft = false;
+  ended = false;
+  victory = false;
+  speedMult = 1;
+  time = 0;
+  shake = 0;
+
+  // 36 Stratagems runtime
+  stratagemCooldowns: Record<string, number> = {};
+  towerOverdriveTimer = 0;
+  doubleLootTimer = 0;
+  globalFearTimer = 0;
+
+  // 100 Allusions active run deck + bond counts
+  activeAllusions: WarringAllusion[] = [];
+  bondCounts: Record<AllusionBond, number> = {
+    military: 0,
+    defense: 0,
+    economy: 0,
+    scheme: 0,
+    hegemon: 0
+  };
+
+  stats: Battle3DStats = {
+    elapsed: 0,
+    ticks: 0,
+    wave: 0,
+    enemiesSlain: 0,
+    campsDestroyed: 0,
+    towersBuilt: 0,
+    coinsCollected: 0,
+    stratagemsUsed: 0,
+    allusionsPicked: 0
+  };
+
+  private nextId = 1;
+  private rng = 2026;
+  private tickAcc = 0;
+  private pendingCommands: SimulationCommand[] = [];
+
+  constructor(meta: MetaProgress, callbacks: War3DCallbacks = {}) {
+    this.meta = meta;
+    this.callbacks = callbacks;
+    this.startNewRun('baiqi', meta);
+  }
+
+  setSeed(seed: number): void {
+    this.rng = (Math.floor(seed) || 1) >>> 0;
+  }
+
+  rand(): number {
+    let t = (this.rng += 0x6d2b79f5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  getMods() {
+    const g = GENERAL_PROFILES[this.generalId];
+    const tech = this.meta.techLevels;
+    let heroAtk = g.heroAtkMult * (1 + tech.heroMight * 0.12);
+    let heroSpeed = g.heroSpeedMult;
+    let towerDmg = 1 + tech.crossbowMastery * 0.12;
+    let towerRate = g.towerRateMult * (1 + tech.moziFortify * 0.08);
+    let towerRange = 1;
+    let buildDiscount = 0;
+    let goldGain = g.goldMult * (1 + tech.shangYangTax * 0.12);
+    let allyPower = 1 + tech.heroMight * 0.12;
+    let stratagemCd = this.generalId === 'sunbin' ? 0.18 : 0;
+    let critChance = 0.08;
+    let burnBonus = 0;
+
+    for (const a of this.activeAllusions) {
+      if (a.mod.heroAtk) heroAtk += a.mod.heroAtk;
+      if (a.mod.heroSpeed) heroSpeed += a.mod.heroSpeed;
+      if (a.mod.towerDmg) towerDmg += a.mod.towerDmg;
+      if (a.mod.towerRate) towerRate += a.mod.towerRate;
+      if (a.mod.towerRange) towerRange += a.mod.towerRange;
+      if (a.mod.buildDiscount) buildDiscount += a.mod.buildDiscount;
+      if (a.mod.goldGain) goldGain += a.mod.goldGain;
+      if (a.mod.allyPower) allyPower += a.mod.allyPower;
+      if (a.mod.stratagemCd) stratagemCd += a.mod.stratagemCd;
+      if (a.mod.critChance) critChance += a.mod.critChance;
+      if (a.mod.burnBonus) burnBonus += a.mod.burnBonus;
+    }
+
+    // Bond Synergies!
+    if (this.bondCounts.military >= 3) {
+      heroAtk += 0.25;
+      allyPower += 0.25;
+    }
+    if (this.bondCounts.defense >= 3) towerRate += 0.25;
+    if (this.bondCounts.economy >= 3) goldGain += 0.35;
+    if (this.bondCounts.economy >= 6) buildDiscount += 0.25;
+    if (this.bondCounts.scheme >= 3) stratagemCd += 0.25;
+    if (this.bondCounts.hegemon >= 6) {
+      heroAtk += 0.3;
+      towerDmg += 0.3;
+      allyPower += 0.3;
+    }
+
+    if (this.towerOverdriveTimer > 0) {
+      towerRate *= 2.0;
+      heroAtk *= 1.35;
+    }
+    if (this.hero.speedBoostTimer > 0) {
+      heroSpeed *= 1.45;
+    }
+    if (this.doubleLootTimer > 0) {
+      goldGain *= 2.0;
+    }
+
+    return {
+      heroAtk,
+      heroSpeed,
+      towerDmg,
+      towerRate,
+      towerRange,
+      buildDiscount: Math.min(0.5, buildDiscount),
+      goldGain,
+      allyPower,
+      stratagemCd: Math.min(0.6, stratagemCd),
+      critChance: Math.min(0.75, critChance),
+      burnBonus
+    };
+  }
+
+  startNewRun(generalId: GeneralId, metaOverride?: MetaProgress): void {
+    if (metaOverride) this.meta = metaOverride;
+    this.generalId = generalId;
+
+    this.enemies = [];
+    this.enemyByEntityId.clear();
+    this.allies = [];
+    this.coins = [];
+    this.projectiles = [];
+    this.fireOxen = [];
+    this.vfx = [];
+    this.pendingCommands = [];
+    this.activeAllusions = [];
+    this.bondCounts = { military: 0, defense: 0, economy: 0, scheme: 0, hegemon: 0 };
+    this.stratagemCooldowns = {};
+
+    this.wave = 0;
+    this.waveActive = false;
+    this.prepTimer = 8;
+    this.spawnQueue = [];
+    this.counterAttackMode = false;
+    this.selectedPadId = null;
+    this.paused = false;
+    this.awaitingDraft = false;
+    this.ended = false;
+    this.victory = false;
+    this.time = 0;
+    this.shake = 0;
+    this.tickAcc = 0;
+    this.towerOverdriveTimer = 0;
+    this.doubleLootTimer = 0;
+    this.globalFearTimer = 0;
+
+    const tech = this.meta.techLevels;
+    this.gold = 46 + tech.shangYangTax * 15;
+    this.keepMaxHp = 1000 + tech.moziFortify * 150 + (generalId === 'limu' ? 200 : 0);
+    this.keepHp = this.keepMaxHp;
+    this.keepHitFlash = 0;
+
+    this.hero = {
+      x: 0,
+      z: 5.2,
+      y: 0,
+      yaw: 0,
+      hp: 340,
+      maxHp: 340,
+      attackCd: 0,
+      shieldTimer: 0,
+      speedBoostTimer: 0,
+      swingFlash: 0,
+      moveTargetX: null,
+      moveTargetZ: null
+    };
+
+    this.stats = {
+      elapsed: 0,
+      ticks: 0,
+      wave: 0,
+      enemiesSlain: 0,
+      campsDestroyed: 0,
+      towersBuilt: 0,
+      coinsCollected: 0,
+      stratagemsUsed: 0,
+      allusionsPicked: 0
+    };
+
+    // 1. Build Wardspire 24x24 Discrete Elevation Grid (z = 0..3)
+    const elevations = new Array<number>(GRID_SIZE * GRID_SIZE).fill(1);
+    for (let gy = 0; gy < GRID_SIZE; gy++) {
+      for (let gx = 0; gx < GRID_SIZE; gx++) {
+        const dCenter = Math.hypot(gx - 11.5, gy - 11.5);
+        let z = 1;
+        // Central Royal Keep highland terrace
+        if (dCenter <= 3.0) z = 2;
+        // Scenic river trench on the south-west
+        if (gx + gy >= 28 && gx <= 12 && gy >= 16) z = 0;
+        elevations[gy * GRID_SIZE + gx] = z;
+      }
+    }
+
+    // 10 Strategic 3D Build Pads (4 Elevated High-Ground z=3 Mountain Bastions + 6 Courtyard/Road Pads)
+    const padSpecs: Array<{
+      id: string;
+      name: string;
+      gx: number;
+      gy: number;
+      elevation: number;
+      allowedKinds: PadBuildingKind[];
+    }> = [
+      { id: 'pad_nw_hill', name: '崤山西高台', gx: 7, gy: 7, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
+      { id: 'pad_ne_hill', name: '太行东高台', gx: 16, gy: 7, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
+      { id: 'pad_se_hill', name: '武关南高台', gx: 16, gy: 16, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
+      { id: 'pad_sw_hill', name: '函谷前高台', gx: 7, gy: 16, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
+      { id: 'pad_n_gate', name: '北关校场', gx: 11, gy: 7, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon'] },
+      { id: 'pad_e_gate', name: '东关兵营', gx: 16, gy: 12, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon'] },
+      { id: 'pad_s_gate', name: '南门校场', gx: 12, gy: 16, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'farm'] },
+      { id: 'pad_w_farm', name: '关中屯田·西', gx: 7, gy: 11, elevation: 1, allowedKinds: ['farm', 'barracks', 'crossbow'] },
+      { id: 'pad_nw_farm', name: '渭水良田·北', gx: 9, gy: 14, elevation: 1, allowedKinds: ['farm', 'crossbow'] },
+      { id: 'pad_se_farm', name: '河东屯田·东', gx: 14, gy: 14, elevation: 1, allowedKinds: ['farm', 'barracks'] }
+    ];
+
+    for (const p of padSpecs) {
+      elevations[p.gy * GRID_SIZE + p.gx] = p.elevation;
+    }
+
+    const gridRes = createGrid({ width: GRID_SIZE, height: GRID_SIZE, elevations });
+    if (!gridRes.ok) throw new Error(`Wardspire createGrid error: ${gridRes.error.code}`);
+    this.grid = gridRes.value;
+    this.towerManager = new WardspireTowerManager(this.grid);
+    this.replayRecorder = new ReplayRecorder(TICKS_PER_SECOND);
+
+    this.pads = padSpecs.map((p) => {
+      const w = gridToWorld(p.gx, p.gy);
+      return {
+        ...p,
+        x: w.x,
+        z: w.z,
+        kind: null,
+        level: 0,
+        wardspireTowerId: null,
+        standProgress: 0,
+        fireFlash: 0,
+        spawnTimer: 0
+      };
+    });
+
+    // 2. Three Outer Warring States Siege Camps (destructible by counter-attack!)
+    const campSpecs = [
+      { id: 'camp_zhao', name: '赵军铁骑大营', factionShort: '赵', color: 0x2fa4b8, roadId: 'road_zhao', gx: 2, gy: 3 },
+      { id: 'camp_wei', name: '魏军武卒大营', factionShort: '魏', color: 0xd4a336, roadId: 'road_wei', gx: 21, gy: 3 },
+      { id: 'camp_chu', name: '楚军战车大营', factionShort: '楚', color: 0xe66c2c, roadId: 'road_chu', gx: 20, gy: 20 }
+    ];
+    this.camps = campSpecs.map((c) => {
+      const w = gridToWorld(c.gx, c.gy);
+      return {
+        ...c,
+        x: w.x,
+        z: w.z,
+        hp: 420,
+        maxHp: 420,
+        destroyed: false,
+        hitFlash: 0
+      };
+    });
+
+    // 3. Build 3 Validated Wardspire Paths from Enemy Camps -> Royal Keep (11, 11)
+    const pathDefs = [
+      {
+        id: 'road_zhao',
+        cells: [
+          { x: 2, y: 3 }, { x: 4, y: 5 }, { x: 6, y: 8 }, { x: 8, y: 9 }, { x: 10, y: 10 }, { x: 11, y: 11 }
+        ]
+      },
+      {
+        id: 'road_wei',
+        cells: [
+          { x: 21, y: 3 }, { x: 19, y: 5 }, { x: 17, y: 8 }, { x: 15, y: 9 }, { x: 13, y: 10 }, { x: 12, y: 11 }
+        ]
+      },
+      {
+        id: 'road_chu',
+        cells: [
+          { x: 20, y: 20 }, { x: 18, y: 18 }, { x: 15, y: 15 }, { x: 13, y: 13 }, { x: 12, y: 12 }
+        ]
+      }
+    ];
+
+    this.pathsById.clear();
+    const paths: Path[] = [];
+    for (const def of pathDefs) {
+      const pRes = createPath(this.grid, def);
+      if (!pRes.ok) throw new Error(`Wardspire createPath failed: ${pRes.error.code}`);
+      this.pathsById.set(def.id, pRes.value);
+      paths.push(pRes.value);
+    }
+
+    const simRes = createSimulation({
+      grid: this.grid,
+      paths,
+      ticksPerSecond: TICKS_PER_SECOND
+    });
+    if (!simRes.ok) throw new Error(`Wardspire createSimulation failed: ${simRes.error.code}`);
+    this.simulation = simRes.value;
+
+    // Give player 1 starter high-ground Crossbow Tower on West Hill + drop 6 welcome golden coins around hero!
+    this.buildOrUpgradePad('pad_nw_hill', 'crossbow', true);
+    this.dropCoins(0, 3.2, 6, 2);
+
+    this.callbacks.onToast?.(
+      '烽火',
+      `主帅「${GENERAL_PROFILES[generalId].name}」登坛点将！移动主公收刀币、筑高台箭楼，或带兵反攻三座敌营！`
+    );
+  }
+
+  getPadCost(pad: BuildPad, kind?: PadBuildingKind): number | null {
+    const k = pad.kind ?? kind;
+    if (!k || pad.level >= 3) return null;
+    const raw = PAD_CONFIGS[k].costs[pad.level];
+    return Math.max(4, Math.round(raw * (1 - this.getMods().buildDiscount)));
+  }
+
+  buildOrUpgradePad(padId: string, kind?: PadBuildingKind, free = false): boolean {
+    const pad = this.pads.find((p) => p.id === padId);
+    if (!pad) return false;
+    const targetKind = pad.kind ?? kind ?? pad.allowedKinds[0];
+    if (!pad.allowedKinds.includes(targetKind)) return false;
+
+    const cost = this.getPadCost(pad, targetKind);
+    if (cost === null) return false;
+    if (!free && this.gold < cost) return false;
+
+    if (!free) this.gold -= cost;
+
+    const isWardspireTower =
+      targetKind === 'crossbow' || targetKind === 'catapult' || targetKind === 'beacon';
+
+    if (!pad.kind) {
+      pad.kind = targetKind;
+      pad.level = 1;
+      if (isWardspireTower) {
+        const tid = `wt_${pad.id}_${this.nextId++}`;
+        const res = this.towerManager.deploy({
+          id: tid,
+          owner: 'player',
+          kind: targetKind as GridTowerKind,
+          cell: { x: pad.gx, y: pad.gy },
+          level: 1,
+          targeting: targetKind === 'catapult' ? 'strongest' : 'first'
+        });
+        if (res.ok) pad.wardspireTowerId = tid;
+      } else if (targetKind === 'barracks') {
+        this.spawnBarracksSquad(pad);
+      } else if (targetKind === 'farm') {
+        this.dropCoins(pad.x, pad.z, 5, 2);
+      }
+    } else {
+      pad.level += 1;
+      if (pad.wardspireTowerId) {
+        this.towerManager.upgrade(pad.wardspireTowerId);
+      } else if (targetKind === 'barracks') {
+        this.spawnBarracksSquad(pad);
+      } else if (targetKind === 'farm') {
+        this.dropCoins(pad.x, pad.z, 6, 2);
+      }
+    }
+
+    pad.fireFlash = 1;
+    pad.standProgress = 0;
+    this.stats.towersBuilt += 1;
+    this.spawnVfx(pad.x, pad.elevation * 0.8 + 0.5, pad.z, 0xffe07a, 2.4, 0.45, 'ring');
+    if (!free) {
+      this.callbacks.onSfx?.('build');
+      const elev = computeElevationAdvantage(pad.elevation, 1);
+      const pct = Math.round((elev.damageMultiplier - 1) * 100);
+      this.callbacks.onToast?.(
+        '筑城',
+        `${pad.name}建成「${PAD_CONFIGS[targetKind].shortName} Lv.${pad.level}」${pct > 0 && isWardspireTower ? `（高地+${pct}%伤）` : ''}`
+      );
+    }
+    return true;
+  }
+
+  private spawnBarracksSquad(pad: BuildPad): void {
+    const existing = this.allies.filter((a) => a.padId === pad.id).length;
+    const cap = 2 + pad.level;
+    const toAdd = Math.max(0, cap - existing);
+    const mods = this.getMods();
+    for (let i = 0; i < toAdd; i++) {
+      const ang = this.rand() * Math.PI * 2;
+      this.allies.push({
+        id: this.nextId++,
+        padId: pad.id,
+        x: pad.x + Math.cos(ang) * 1.4,
+        z: pad.z + Math.sin(ang) * 1.4,
+        yaw: 0,
+        hp: Math.round((75 + pad.level * 30) * mods.allyPower),
+        maxHp: Math.round((75 + pad.level * 30) * mods.allyPower),
+        atk: Math.round((14 + pad.level * 6) * mods.allyPower),
+        speed: 5.8,
+        attackCd: 0.2,
+        hitFlash: 0,
+        isElite: pad.level >= 2,
+        lifeTimer: -1
+      });
+    }
+  }
+
+  triggerNextWaveNow(): void {
+    if (this.waveActive || this.ended || this.awaitingDraft) return;
+    this.prepTimer = 0;
+    this.startNextWave();
+  }
+
+  toggleCounterAttack(): boolean {
+    this.counterAttackMode = !this.counterAttackMode;
+    this.callbacks.onSfx?.('horn');
+    this.callbacks.onToast?.(
+      this.counterAttackMode ? '总攻' : '回防',
+      this.counterAttackMode
+        ? '全军听令！锐士出城反攻敌国前哨大营！'
+        : '全军回防王城要冲，固守高台防线！'
+    );
+    return this.counterAttackMode;
+  }
+
+  castStratagem(stratagemId: string): boolean {
+    if (this.ended || this.awaitingDraft) return false;
+    const s = STRATAGEM_MAP[stratagemId];
+    if (!s) return false;
+    const cd = this.stratagemCooldowns[stratagemId] ?? 0;
+    if (cd > 0 || this.gold < s.cost) return false;
+
+    const mods = this.getMods();
+    this.gold -= s.cost;
+    this.stratagemCooldowns[stratagemId] = Math.max(4, s.cooldown * (1 - mods.stratagemCd));
+    this.stats.stratagemsUsed += 1;
+
+    this.executeStratagemEffect(s, mods.burnBonus);
+
+    // 纵横诡道 6-bond synergy bonus: trigger bonus Fire Storm!
+    if (this.bondCounts.scheme >= 6 && s.effectKind !== 'fire_storm') {
+      this.triggerFireStorm(55 * (1 + mods.burnBonus));
+    }
+
+    this.callbacks.onToast?.(`三十六计`, `施展【${s.name}】—— ${s.quote}`);
+    return true;
+  }
+
+  private executeStratagemEffect(s: Stratagem36, burnBonus: number): void {
+    switch (s.effectKind) {
+      case 'fire_storm': {
+        this.doubleLootTimer = Math.max(this.doubleLootTimer, s.duration);
+        this.triggerFireStorm(s.power * (1 + burnBonus));
+        this.callbacks.onSfx?.('fire');
+        break;
+      }
+      case 'raid_camp': {
+        const aliveCamps = this.camps.filter((c) => !c.destroyed).sort((a, b) => a.hp - b.hp);
+        const target = aliveCamps[0];
+        if (target) {
+          this.damageCamp(target, s.power);
+          this.spawnVfx(target.x, 1.5, target.z, 0xff8b3d, 4.5, 0.65, 'explosion');
+          this.summonGuardsAround(target.x, target.z, 4, s.duration + 6);
+        } else {
+          this.triggerFireStorm(s.power * 0.6);
+        }
+        this.shake = Math.max(this.shake, 0.8);
+        this.callbacks.onSfx?.('boom');
+        break;
+      }
+      case 'charm_turncoat': {
+        const candidates = [...this.enemies]
+          .filter((e) => e.hp > 0 && e.charmTimer <= 0)
+          .sort((a, b) => b.hp - a.hp)
+          .slice(0, Math.round(s.power));
+        for (const e of candidates) {
+          e.charmTimer = s.duration;
+          this.spawnVfx(e.x, 1.2, e.z, 0xd48cff, 2.2, 0.5, 'ring');
+        }
+        this.callbacks.onSfx?.('horn');
+        break;
+      }
+      case 'heal_fortify': {
+        this.keepHp = Math.min(this.keepMaxHp, this.keepHp + s.power);
+        this.hero.hp = this.hero.maxHp;
+        this.towerOverdriveTimer = Math.max(this.towerOverdriveTimer, s.duration * 0.6);
+        this.spawnVfx(0, 2, 0, 0x7ef5a8, 6.0, 0.7, 'ring');
+        this.callbacks.onSfx?.('build');
+        break;
+      }
+      case 'gold_rain': {
+        this.doubleLootTimer = Math.max(this.doubleLootTimer, s.duration);
+        this.dropCoins(this.hero.x, this.hero.z, Math.round(s.power / 2), 2);
+        this.callbacks.onSfx?.('capture');
+        break;
+      }
+      case 'fear_slow': {
+        this.globalFearTimer = Math.max(this.globalFearTimer, s.duration);
+        for (const e of this.enemies) {
+          e.slowTimer = Math.max(e.slowTimer, s.duration);
+          this.queueEnemyDamage(e, Math.round(s.power * 0.45));
+          this.spawnVfx(e.x, 0.8, e.z, 0x67d8ef, 1.8, 0.4, 'ring');
+        }
+        this.callbacks.onSfx?.('drum');
+        break;
+      }
+      case 'summon_elite': {
+        this.summonGuardsAround(this.hero.x, this.hero.z, Math.round(s.power), s.duration);
+        this.callbacks.onSfx?.('horn');
+        break;
+      }
+      case 'chain_bolt': {
+        const targets = [...this.enemies].slice(0, 10);
+        let prevX = this.hero.x;
+        let prevZ = this.hero.z;
+        for (const e of targets) {
+          this.queueEnemyDamage(e, Math.round(s.power));
+          this.projectiles.push({
+            id: this.nextId++,
+            kind: 'lightning',
+            startX: prevX,
+            startY: 1.6,
+            startZ: prevZ,
+            x: prevX,
+            y: 1.6,
+            z: prevZ,
+            targetX: e.x,
+            targetY: 1.0,
+            targetZ: e.z,
+            progress: 0,
+            duration: 0.25,
+            arcHeight: 1.2,
+            color: 0x9ef0ff
+          });
+          prevX = e.x;
+          prevZ = e.z;
+        }
+        this.shake = Math.max(this.shake, 0.55);
+        this.callbacks.onSfx?.('boom');
+        break;
+      }
+      case 'boss_snipe': {
+        const sorted = [...this.enemies].sort((a, b) => b.hp - a.hp);
+        if (sorted[0]) {
+          const t = sorted[0];
+          this.queueEnemyDamage(t, Math.round(s.power));
+          this.spawnVfx(t.x, 1.5, t.z, 0xffd859, 4.2, 0.6, 'explosion');
+          this.shake = Math.max(this.shake, 0.75);
+        }
+        this.callbacks.onSfx?.('boom');
+        break;
+      }
+      case 'oxen_charge': {
+        const count = Math.max(5, Math.round(s.power / 20));
+        for (let i = 0; i < count; i++) {
+          const ang = (Math.PI * 2 * i) / count + this.rand() * 0.25;
+          this.fireOxen.push({
+            id: this.nextId++,
+            x: Math.cos(ang) * 2.5,
+            z: Math.sin(ang) * 2.5,
+            vx: Math.cos(ang) * 14,
+            vz: Math.sin(ang) * 14,
+            yaw: Math.atan2(Math.cos(ang), Math.sin(ang)),
+            remaining: s.duration,
+            damage: s.power * (1 + burnBonus)
+          });
+        }
+        this.shake = Math.max(this.shake, 0.7);
+        this.callbacks.onSfx?.('fire');
+        break;
+      }
+      case 'tower_overdrive': {
+        this.towerOverdriveTimer = Math.max(this.towerOverdriveTimer, s.duration);
+        this.spawnVfx(0, 1.5, 0, 0xffd859, 8.0, 0.6, 'ring');
+        this.callbacks.onSfx?.('drum');
+        break;
+      }
+      case 'ward_shield': {
+        this.hero.hp = this.hero.maxHp;
+        this.hero.shieldTimer = Math.max(this.hero.shieldTimer, s.duration);
+        this.hero.speedBoostTimer = Math.max(this.hero.speedBoostTimer, s.duration);
+        if (s.id === 'zouwei_shangji') {
+          this.hero.x = 0;
+          this.hero.z = 5.0;
+          for (const c of this.coins) c.magnetized = true;
+        }
+        this.spawnVfx(this.hero.x, 1.2, this.hero.z, 0xffe484, 3.2, 0.6, 'ring');
+        this.callbacks.onSfx?.('horn');
+        break;
+      }
+    }
+  }
+
+  private triggerFireStorm(dmg: number): void {
+    this.shake = Math.max(this.shake, 0.75);
+    for (const e of this.enemies) {
+      this.queueEnemyDamage(e, Math.round(dmg));
+      e.burnTimer = Math.max(e.burnTimer, 4.5);
+      this.spawnVfx(e.x, 1.0, e.z, 0xff5a1f, 2.8, 0.55, 'explosion');
+    }
+    for (let i = 0; i < 6; i++) {
+      const ang = (Math.PI * 2 * i) / 6;
+      this.spawnVfx(Math.cos(ang) * 9, 1.2, Math.sin(ang) * 9, 0xff7b29, 3.5, 0.6, 'explosion');
+    }
+  }
+
+  private summonGuardsAround(cx: number, cz: number, count: number, life: number): void {
+    const mods = this.getMods();
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count;
+      this.allies.push({
+        id: this.nextId++,
+        padId: 'summon',
+        x: clamp(cx + Math.cos(ang) * 2.2, -21, 21),
+        z: clamp(cz + Math.sin(ang) * 2.2, -21, 21),
+        yaw: 0,
+        hp: Math.round(130 * mods.allyPower),
+        maxHp: Math.round(130 * mods.allyPower),
+        atk: Math.round(24 * mods.allyPower),
+        speed: 7.2,
+        attackCd: 0.15,
+        hitFlash: 0,
+        isElite: true,
+        lifeTimer: life
+      });
+    }
+  }
+
+  pickAllusion(allusionId: number): void {
+    const a = ALLUSIONS_100.find((x) => x.id === allusionId);
+    if (!a) return;
+    this.activeAllusions.push(a);
+    this.bondCounts[a.bond] += 1;
+    this.stats.allusionsPicked += 1;
+
+    if (a.mod.keepMaxHp) {
+      this.keepMaxHp += a.mod.keepMaxHp;
+      this.keepHp = Math.min(this.keepMaxHp, this.keepHp + a.mod.keepMaxHp);
+    }
+    if (this.bondCounts.hegemon === 3 && a.bond === 'hegemon') {
+      this.keepMaxHp += 400;
+      this.keepHp = Math.min(this.keepMaxHp, this.keepHp + 400);
+    }
+
+    if (!this.meta.discoveredAllusions.includes(a.id)) {
+      this.meta.discoveredAllusions.push(a.id);
+    }
+
+    this.awaitingDraft = false;
+    this.prepTimer = 7;
+    this.callbacks.onSfx?.('victory');
+    this.callbacks.onToast?.(
+      '典故生效',
+      `习得【${a.name}】（${BOND_INFO[a.bond].name} ${this.bondCounts[a.bond]}件）· ${a.effectDesc}`
+    );
+  }
+
+  setEquippedStratagems(ids: [string, string, string]): void {
+    this.meta.equippedStratagems = ids;
+  }
+
+  dropCoins(x: number, z: number, count: number, valuePerCoin = 2): void {
+    for (let i = 0; i < count; i++) {
+      const ang = this.rand() * Math.PI * 2;
+      const spd = 2.0 + this.rand() * 3.8;
+      this.coins.push({
+        id: this.nextId++,
+        x,
+        y: 1.0,
+        z,
+        vx: Math.cos(ang) * spd,
+        vy: 4.5 + this.rand() * 3.0,
+        vz: Math.sin(ang) * spd,
+        value: valuePerCoin,
+        age: 0,
+        magnetized: false
+      });
+    }
+  }
+
+  private queueEnemyDamage(e: EnemyUnit, rawDmg: number): void {
+    const dmg = Math.max(1, Math.round(rawDmg));
+    this.pendingCommands.push({
+      type: 'damage-enemy',
+      enemyId: e.entityId,
+      amount: dmg
+    });
+    e.hitFlash = 1;
+  }
+
+  private damageCamp(camp: EnemyCamp, dmg: number): void {
+    if (camp.destroyed) return;
+    camp.hp = Math.max(0, camp.hp - dmg);
+    camp.hitFlash = 1;
+    if (camp.hp <= 0) {
+      camp.destroyed = true;
+      this.stats.campsDestroyed += 1;
+      this.shake = Math.max(this.shake, 1.0);
+      this.spawnVfx(camp.x, 1.8, camp.z, 0xff6d2e, 5.5, 0.8, 'explosion');
+      this.dropCoins(camp.x, camp.z, 18, 3);
+      this.callbacks.onSfx?.('capture');
+      this.callbacks.onToast?.('拔寨', `大捷！攻毁「${camp.name}」，爆出海量黄金刀币！`);
+
+      if (this.camps.every((c) => c.destroyed)) {
+        this.finishBattle(true);
+      }
+    }
+  }
+
+  step(rawDt: number): void {
+    if (this.ended || this.paused || this.awaitingDraft) return;
+    const scaled = Math.min(rawDt, 0.05) * this.speedMult;
+    if (scaled <= 0) return;
+
+    this.tickAcc += scaled;
+    let guard = 0;
+    while (this.tickAcc >= FIXED_DT && guard < 6 && !this.ended && !this.awaitingDraft) {
+      this.tickAcc -= FIXED_DT;
+      this.stepFixed(FIXED_DT);
+      guard++;
+    }
+  }
+
+  private stepFixed(dt: number): void {
+    this.time += dt;
+    this.stats.elapsed += dt;
+    this.shake = Math.max(0, this.shake - dt * 2.5);
+    this.keepHitFlash = Math.max(0, this.keepHitFlash - dt * 3);
+    this.towerOverdriveTimer = Math.max(0, this.towerOverdriveTimer - dt);
+    this.doubleLootTimer = Math.max(0, this.doubleLootTimer - dt);
+    this.globalFearTimer = Math.max(0, this.globalFearTimer - dt);
+
+    for (const k of Object.keys(this.stratagemCooldowns)) {
+      this.stratagemCooldowns[k] = Math.max(0, this.stratagemCooldowns[k] - dt);
+    }
+
+    // 1. Update Hero movement, Thronefall stand-to-build, auto-combat & coin magnet!
+    this.updateHero(dt);
+
+    // 2. Update Coins physics & pickup
+    this.updateCoins(dt);
+
+    // 3. Evaluate @wardspire/core Highland Towers
+    this.evaluateWardspireTowers();
+
+    // 4. Step @wardspire/core deterministic 20Hz Simulation!
+    const cmds = this.pendingCommands.splice(0, this.pendingCommands.length);
+    const frameRes = this.simulation.step(cmds);
+    if (!frameRes.ok) {
+      this.finishBattle(false);
+      return;
+    }
+    const frame = frameRes.value;
+    this.stats.ticks = frame.tick;
+    this.replayRecorder.recordTick(frame.tick, cmds);
+
+    // 5. Sync EnemyUnits from Wardspire Snapshot & Events
+    this.syncEnemiesFromWardspire(frame.snapshot, frame.events, dt);
+
+    // 6. Update Friendly Barracks Soldiers & Fire Oxen
+    this.updateAllies(dt);
+    this.updateFireOxen(dt);
+
+    // 7. Update Projectiles & VFX
+    this.updateProjectilesAndVfx(dt);
+
+    // 8. Wave Director
+    this.updateWaveDirector(dt);
+
+    // 9. Keep survival check
+    if (this.keepHp <= 0) {
+      this.finishBattle(false);
+    }
+  }
+
+  private updateHero(dt: number): void {
+    const mods = this.getMods();
+    this.hero.attackCd = Math.max(0, this.hero.attackCd - dt);
+    this.hero.shieldTimer = Math.max(0, this.hero.shieldTimer - dt);
+    this.hero.speedBoostTimer = Math.max(0, this.hero.speedBoostTimer - dt);
+    this.hero.swingFlash = Math.max(0, this.hero.swingFlash - dt * 4);
+
+    // Gentle HP regen when out of danger
+    if (this.hero.hp < this.hero.maxHp) {
+      this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + dt * 10);
+    }
+
+    let vx = this.inputMoveX;
+    let vz = this.inputMoveZ;
+    if (Math.hypot(vx, vz) > 0.05) {
+      this.hero.moveTargetX = null;
+      this.hero.moveTargetZ = null;
+    } else if (this.hero.moveTargetX !== null && this.hero.moveTargetZ !== null) {
+      const dx = this.hero.moveTargetX - this.hero.x;
+      const dz = this.hero.moveTargetZ - this.hero.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.6) {
+        this.hero.moveTargetX = null;
+        this.hero.moveTargetZ = null;
+      } else {
+        vx = dx / d;
+        vz = dz / d;
+      }
+    }
+
+    const len = Math.hypot(vx, vz);
+    if (len > 0.01) {
+      const speed = 9.2 * mods.heroSpeed;
+      const nx = vx / Math.max(1, len);
+      const nz = vz / Math.max(1, len);
+      this.hero.x = clamp(this.hero.x + nx * speed * dt, -22, 22);
+      this.hero.z = clamp(this.hero.z + nz * speed * dt, -22, 22);
+      this.hero.yaw = Math.atan2(nx, nz);
+    }
+
+    const gCell = worldToGrid(this.hero.x, this.hero.z);
+    const cell = this.grid.cellAt({ x: gCell.gx, y: gCell.gy });
+    this.hero.y = (cell?.z ?? 1) * 0.65;
+
+    // Thronefall-style stand-on-pad auto-build / upgrade!
+    for (const pad of this.pads) {
+      pad.fireFlash = Math.max(0, pad.fireFlash - dt * 3);
+      const d = Math.hypot(this.hero.x - pad.x, this.hero.z - pad.z);
+      const cost = this.getPadCost(pad);
+      if (d < 2.2 && cost !== null && this.gold >= cost) {
+        pad.standProgress = Math.min(1, pad.standProgress + dt * 1.65);
+        if (pad.standProgress >= 1) {
+          this.buildOrUpgradePad(pad.id);
+        }
+      } else {
+        pad.standProgress = Math.max(0, pad.standProgress - dt * 2.5);
+      }
+    }
+
+    // Hero auto-combat: strike nearest enemy or enemy camp within 6.2 units!
+    if (this.hero.attackCd <= 0) {
+      let nearestEnemy: EnemyUnit | null = null;
+      let nearestD = 6.4;
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || e.charmTimer > 0) continue;
+        const d = Math.hypot(e.x - this.hero.x, e.z - this.hero.z);
+        if (d < nearestD) {
+          nearestD = d;
+          nearestEnemy = e;
+        }
+      }
+
+      if (nearestEnemy) {
+        const isCrit = this.rand() < mods.critChance;
+        const dmg = Math.round(28 * mods.heroAtk * (isCrit ? 1.85 : 1));
+        this.queueEnemyDamage(nearestEnemy, dmg);
+        this.hero.attackCd = Math.max(0.2, 0.42 / mods.heroSpeed);
+        this.hero.swingFlash = 1;
+        this.hero.yaw = Math.atan2(nearestEnemy.x - this.hero.x, nearestEnemy.z - this.hero.z);
+
+        // Military 6-bond sword wave AoE!
+        if (this.bondCounts.military >= 6) {
+          for (const other of this.enemies) {
+            if (other.id !== nearestEnemy.id && Math.hypot(other.x - nearestEnemy.x, other.z - nearestEnemy.z) < 3.4) {
+              this.queueEnemyDamage(other, Math.round(dmg * 0.55));
+            }
+          }
+        }
+
+        this.projectiles.push({
+          id: this.nextId++,
+          kind: 'hero_arrow',
+          startX: this.hero.x,
+          startY: this.hero.y + 1.4,
+          startZ: this.hero.z,
+          x: this.hero.x,
+          y: this.hero.y + 1.4,
+          z: this.hero.z,
+          targetX: nearestEnemy.x,
+          targetY: nearestEnemy.elevation * 0.65 + 0.9,
+          targetZ: nearestEnemy.z,
+          progress: 0,
+          duration: 0.16,
+          arcHeight: 0.7,
+          color: isCrit ? 0xffe566 : 0xffaa44
+        });
+        this.callbacks.onSfx?.('bolt');
+      } else {
+        // Attack nearby Enemy Camp directly!
+        const camp = this.camps.find(
+          (c) => !c.destroyed && Math.hypot(c.x - this.hero.x, c.z - this.hero.z) < 6.8
+        );
+        if (camp) {
+          const dmg = Math.round(32 * mods.heroAtk);
+          this.damageCamp(camp, dmg);
+          this.hero.attackCd = 0.42;
+          this.hero.swingFlash = 1;
+          this.spawnVfx(camp.x, 1.4, camp.z, 0xffd859, 2.0, 0.3, 'slash');
+          this.callbacks.onSfx?.('clash');
+        }
+      }
+    }
+  }
+
+  private updateCoins(dt: number): void {
+    const mods = this.getMods();
+    for (let i = this.coins.length - 1; i >= 0; i--) {
+      const c = this.coins[i];
+      c.age += dt;
+      const dx = this.hero.x - c.x;
+      const dz = this.hero.z - c.z;
+      const d = Math.hypot(dx, dz);
+
+      if (d < 6.2 || c.age > 9) c.magnetized = true;
+
+      if (c.magnetized) {
+        const pull = 18 * dt;
+        c.x += (dx / (d || 1)) * pull;
+        c.z += (dz / (d || 1)) * pull;
+        c.y = Math.max(0.8, c.y + (1.2 - c.y) * dt * 8);
+        if (d < 1.1) {
+          const gain = Math.max(1, Math.round(c.value * mods.goldGain));
+          this.gold += gain;
+          this.stats.coinsCollected += gain;
+          this.coins.splice(i, 1);
+          this.callbacks.onSfx?.('build');
+          continue;
+        }
+      } else {
+        c.x = clamp(c.x + c.vx * dt, -22, 22);
+        c.z = clamp(c.z + c.vz * dt, -22, 22);
+        c.vx *= 0.9;
+        c.vz *= 0.9;
+        c.vy -= 14 * dt;
+        c.y += c.vy * dt;
+        if (c.y < 0.35) {
+          c.y = 0.35;
+          c.vy = Math.abs(c.vy) > 1.2 ? -c.vy * 0.42 : 0;
+        }
+      }
+    }
+  }
+
+  private evaluateWardspireTowers(): void {
+    const snap = this.simulation.snapshot();
+    if (snap.enemies.length === 0) return;
+    const mods = this.getMods();
+
+    const candidates = snap.enemies
+      .map((enemy) => {
+        const u = this.enemyByEntityId.get(enemy.id);
+        if (!u || u.hp <= 0 || u.charmTimer > 0) return null;
+        return {
+          enemy,
+          faction: 'enemy',
+          hostileTo: () => true
+        };
+      })
+      .filter((c): c is NonNullable<typeof c> => c !== null);
+
+    if (candidates.length === 0) return;
+
+    const { commands, attacks } = this.towerManager.stepTick(
+      this.simulation.tick + 1,
+      candidates,
+      () => ({
+        rangeMult: mods.towerRange,
+        rateMult: mods.towerRate,
+        damageMult:
+          mods.towerDmg * (this.bondCounts.defense >= 6 ? 1.45 : 1),
+        extraBolts: this.wave >= 4 ? 1 : 0,
+        splashMult: 1.15
+      })
+    );
+
+    for (const cmd of commands) {
+      this.pendingCommands.push(cmd);
+    }
+
+    for (const atk of attacks) {
+      const pad = this.pads.find((p) => p.wardspireTowerId === atk.towerId);
+      const target = this.enemyByEntityId.get(atk.targetId);
+      if (!pad || !target) continue;
+      pad.fireFlash = 1;
+
+      if (atk.slowTicks > 0) target.slowTimer = Math.max(target.slowTimer, atk.slowTicks / TICKS_PER_SECOND);
+      if (atk.burnTicks > 0) target.burnTimer = Math.max(target.burnTimer, atk.burnTicks / TICKS_PER_SECOND);
+
+      this.projectiles.push({
+        id: this.nextId++,
+        kind: atk.kind === 'crossbow' ? 'bolt' : atk.kind === 'catapult' ? 'boulder' : 'beacon',
+        startX: pad.x,
+        startY: pad.elevation * 0.75 + 2.4,
+        startZ: pad.z,
+        x: pad.x,
+        y: pad.elevation * 0.75 + 2.4,
+        z: pad.z,
+        targetX: target.x,
+        targetY: target.elevation * 0.65 + 0.8,
+        targetZ: target.z,
+        progress: 0,
+        duration: atk.kind === 'catapult' ? 0.45 : 0.18,
+        arcHeight: atk.kind === 'catapult' ? 5.2 : 1.0,
+        color: atk.kind === 'catapult' ? 0xff6422 : atk.kind === 'beacon' ? 0xff9d3b : 0xffe478
+      });
+
+      if (atk.kind === 'catapult') {
+        this.spawnVfx(target.x, target.elevation * 0.65 + 0.5, target.z, 0xff6b24, 3.0, 0.45, 'explosion');
+        this.callbacks.onSfx?.('catapult');
+      } else {
+        this.callbacks.onSfx?.('bolt');
+      }
+    }
+  }
+
+  private syncEnemiesFromWardspire(
+    snapshot: ReturnType<Simulation['snapshot']>,
+    events: readonly any[],
+    dt: number
+  ): void {
+    const snapMap = new Map(snapshot.enemies.map((e) => [e.id as string, e]));
+
+    for (const ev of events) {
+      if (ev.type === 'enemy-defeated') {
+        const u = this.enemyByEntityId.get(ev.enemyId);
+        if (u) {
+          this.stats.enemiesSlain += 1;
+          const coinCount = u.archetype === 'boss' ? 12 : u.archetype === 'chariot' ? 4 : 2;
+          this.dropCoins(u.x, u.z, coinCount, u.coinValue);
+          this.spawnVfx(u.x, 0.8, u.z, 0xffcc66, u.archetype === 'boss' ? 4.0 : 1.8, 0.4, 'explosion');
+          u.hp = 0;
+        }
+        this.enemyByEntityId.delete(ev.enemyId);
+      } else if (ev.type === 'enemy-reached-goal') {
+        const u = this.enemyByEntityId.get(ev.enemyId);
+        if (u && u.hp > 0 && u.charmTimer <= 0) {
+          if (this.hero.shieldTimer <= 0) {
+            this.keepHp = Math.max(0, this.keepHp - u.atk * 2.2);
+            this.keepHitFlash = 1;
+            this.shake = Math.max(this.shake, 0.6);
+            this.callbacks.onSfx?.('alarm');
+          }
+          u.hp = 0;
+        }
+        this.enemyByEntityId.delete(ev.enemyId);
+      } else if (ev.type === 'enemy-damaged') {
+        const u = this.enemyByEntityId.get(ev.enemyId);
+        if (u) {
+          u.hp = ev.remainingHitPoints;
+          u.hitFlash = 1;
+        }
+      }
+    }
+
+    const burnMult = 1 + this.getMods().burnBonus;
+    for (const u of this.enemies) {
+      const ws = snapMap.get(u.entityId);
+      if (!ws || u.hp <= 0) {
+        u.hp = 0;
+        continue;
+      }
+      const w = gridToWorld(ws.position.x, ws.position.y);
+      const dx = w.x - u.x;
+      const dz = w.z - u.z;
+      if (Math.hypot(dx, dz) > 0.01) {
+        u.yaw = Math.atan2(dx, dz);
+      }
+      u.x = w.x;
+      u.z = w.z;
+      u.elevation = ws.position.z;
+      u.hp = ws.hitPoints;
+      u.hitFlash = Math.max(0, u.hitFlash - dt * 4);
+      u.slowTimer = Math.max(0, u.slowTimer - dt);
+      u.charmTimer = Math.max(0, u.charmTimer - dt);
+
+      if (u.burnTimer > 0) {
+        u.burnTimer -= dt;
+        if (this.simulation.tick % 5 === 0) {
+          this.queueEnemyDamage(u, Math.round(3 * burnMult));
+        }
+      }
+
+      // Charmed turncoat attacks nearest fellow enemy!
+      if (u.charmTimer > 0) {
+        u.attackCd -= dt;
+        if (u.attackCd <= 0) {
+          const victim = this.enemies.find(
+            (o) => o.id !== u.id && o.hp > 0 && o.charmTimer <= 0 && Math.hypot(o.x - u.x, o.z - u.z) < 5.5
+          );
+          if (victim) {
+            this.queueEnemyDamage(victim, Math.round(u.atk * 1.4));
+            this.spawnVfx(victim.x, 1.0, victim.z, 0xd48cff, 1.5, 0.25, 'slash');
+            u.attackCd = 0.7;
+          }
+        }
+      }
+    }
+
+    this.enemies = this.enemies.filter((u) => u.hp > 0 && this.enemyByEntityId.has(u.entityId));
+  }
+
+  private updateAllies(dt: number): void {
+    for (let i = this.allies.length - 1; i >= 0; i--) {
+      const a = this.allies[i];
+      a.hitFlash = Math.max(0, a.hitFlash - dt * 4);
+      a.attackCd = Math.max(0, a.attackCd - dt);
+      if (a.lifeTimer > 0) {
+        a.lifeTimer -= dt;
+        if (a.lifeTimer <= 0) {
+          this.allies.splice(i, 1);
+          continue;
+        }
+      }
+
+      // Pick target: enemy units first, OR Enemy Camps in counter-attack mode!
+      let targetX = 0;
+      let targetZ = 0;
+      let nearestEnemy: EnemyUnit | null = null;
+      let bestD = this.counterAttackMode ? 8 : 16;
+
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || e.charmTimer > 0) continue;
+        const d = Math.hypot(e.x - a.x, e.z - a.z);
+        if (d < bestD) {
+          bestD = d;
+          nearestEnemy = e;
+        }
+      }
+
+      if (nearestEnemy) {
+        targetX = nearestEnemy.x;
+        targetZ = nearestEnemy.z;
+        if (bestD < 1.8) {
+          if (a.attackCd <= 0) {
+            this.queueEnemyDamage(nearestEnemy, a.atk);
+            this.spawnVfx(nearestEnemy.x, 0.9, nearestEnemy.z, 0xffe484, 1.2, 0.22, 'slash');
+            a.attackCd = 0.65;
+          }
+          continue;
+        }
+      } else if (this.counterAttackMode) {
+        const camp = this.camps
+          .filter((c) => !c.destroyed)
+          .sort((c1, c2) => Math.hypot(c1.x - a.x, c1.z - a.z) - Math.hypot(c2.x - a.x, c2.z - a.z))[0];
+        if (camp) {
+          targetX = camp.x;
+          targetZ = camp.z;
+          const dc = Math.hypot(camp.x - a.x, camp.z - a.z);
+          if (dc < 2.6) {
+            if (a.attackCd <= 0) {
+              this.damageCamp(camp, a.atk);
+              this.spawnVfx(camp.x, 1.3, camp.z, 0xffaa44, 1.8, 0.28, 'slash');
+              a.attackCd = 0.7;
+            }
+            continue;
+          }
+        }
+      } else {
+        // Patrol near home pad or hero
+        const pad = this.pads.find((p) => p.id === a.padId);
+        targetX = pad ? pad.x : this.hero.x;
+        targetZ = pad ? pad.z : this.hero.z;
+        if (Math.hypot(targetX - a.x, targetZ - a.z) < 2.2) continue;
+      }
+
+      const dx = targetX - a.x;
+      const dz = targetZ - a.z;
+      const d = Math.hypot(dx, dz) || 1;
+      a.x = clamp(a.x + (dx / d) * a.speed * dt, -22, 22);
+      a.z = clamp(a.z + (dz / d) * a.speed * dt, -22, 22);
+      a.yaw = Math.atan2(dx, dz);
+    }
+  }
+
+  private updateFireOxen(dt: number): void {
+    for (let i = this.fireOxen.length - 1; i >= 0; i--) {
+      const ox = this.fireOxen[i];
+      ox.remaining -= dt;
+      ox.x += ox.vx * dt;
+      ox.z += ox.vz * dt;
+
+      for (const e of this.enemies) {
+        if (e.hp > 0 && Math.hypot(e.x - ox.x, e.z - ox.z) < 2.8) {
+          this.queueEnemyDamage(e, Math.round(ox.damage * dt * 5));
+          e.burnTimer = Math.max(e.burnTimer, 3.5);
+        }
+      }
+      for (const c of this.camps) {
+        if (!c.destroyed && Math.hypot(c.x - ox.x, c.z - ox.z) < 3.4) {
+          this.damageCamp(c, ox.damage * dt * 3);
+        }
+      }
+
+      if (ox.remaining <= 0 || Math.abs(ox.x) > 24 || Math.abs(ox.z) > 24) {
+        this.fireOxen.splice(i, 1);
+      }
+    }
+  }
+
+  private updateProjectilesAndVfx(dt: number): void {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.progress += dt / p.duration;
+      const t = clamp(p.progress, 0, 1);
+      p.x = p.startX + (p.targetX - p.startX) * t;
+      p.z = p.startZ + (p.targetZ - p.startZ) * t;
+      p.y = p.startY + (p.targetY - p.startY) * t + Math.sin(t * Math.PI) * p.arcHeight;
+      if (p.progress >= 1) this.projectiles.splice(i, 1);
+    }
+
+    for (let i = this.vfx.length - 1; i >= 0; i--) {
+      const v = this.vfx[i];
+      v.life += dt;
+      if (v.life >= v.maxLife) this.vfx.splice(i, 1);
+    }
+  }
+
+  private updateWaveDirector(dt: number): void {
+    if (!this.waveActive) {
+      this.prepTimer -= dt;
+      if (this.prepTimer <= 0) {
+        this.startNextWave();
+      }
+      return;
+    }
+
+    this.spawnElapsed += dt;
+    while (this.spawnQueue.length > 0 && this.spawnQueue[0].delay <= this.spawnElapsed) {
+      const item = this.spawnQueue.shift()!;
+      this.spawnWaveEnemy(item.campId, item.archetype);
+    }
+
+    // Wave complete when queue empty and all enemies eliminated!
+    if (this.spawnQueue.length === 0 && this.enemies.length === 0) {
+      this.waveActive = false;
+      // Harvest Farms + replenish Barracks!
+      for (const pad of this.pads) {
+        if (pad.kind === 'farm') {
+          this.dropCoins(pad.x, pad.z, 4 + pad.level * 3, 2 + pad.level);
+        } else if (pad.kind === 'barracks') {
+          this.spawnBarracksSquad(pad);
+        }
+      }
+      if (this.bondCounts.hegemon >= 3) {
+        this.keepHp = Math.min(this.keepMaxHp, this.keepHp + 160);
+      }
+
+      // Offer 3 Roguelike Allusions from the 100-Allusion Deck!
+      const pickedIds = new Set(this.activeAllusions.map((a) => a.id));
+      const pool = ALLUSIONS_100.filter((a) => !pickedIds.has(a.id));
+      const shuffled = [...pool].sort(() => this.rand() - 0.5).slice(0, 3);
+      if (shuffled.length > 0) {
+        this.awaitingDraft = true;
+        this.callbacks.onAllusionDraft?.(shuffled);
+      } else {
+        this.prepTimer = 7;
+      }
+    }
+  }
+
+  private startNextWave(): void {
+    this.wave += 1;
+    this.stats.wave = this.wave;
+    this.waveActive = true;
+    this.spawnElapsed = 0;
+    this.spawnQueue = [];
+
+    const activeCamps = this.camps.filter((c) => !c.destroyed);
+    const sourceCamps = activeCamps.length > 0 ? activeCamps : [this.camps[0]];
+    const totalCount = 7 + this.wave * 4;
+
+    for (let i = 0; i < totalCount; i++) {
+      const camp = sourceCamps[i % sourceCamps.length];
+      let archetype: EnemyArchetype = 'infantry';
+      if (camp.id === 'camp_zhao' && i % 3 === 1) archetype = 'cavalry';
+      else if (camp.id === 'camp_chu' && i % 4 === 2 && this.wave >= 2) archetype = 'chariot';
+      else if (camp.id === 'camp_wei' && i % 3 === 2 && this.wave >= 2) archetype = 'heavy';
+
+      this.spawnQueue.push({
+        delay: 0.4 + i * Math.max(0.32, 0.95 - this.wave * 0.05),
+        campId: camp.id,
+        archetype
+      });
+    }
+
+    // Every 3rd wave spawns a Warring States Boss General!
+    if (this.wave % 3 === 0) {
+      this.spawnQueue.push({
+        delay: totalCount * 0.55,
+        campId: sourceCamps[0].id,
+        archetype: 'boss'
+      });
+    }
+
+    this.callbacks.onSfx?.('horn');
+    this.callbacks.onToast?.(
+      '敌袭',
+      `⚠️ 第 ${this.wave} 波联军来袭（${totalCount} 队）！快骑马督战或施展三十六计！`
+    );
+  }
+
+  private spawnWaveEnemy(campId: string, archetype: EnemyArchetype): void {
+    const camp = this.camps.find((c) => c.id === campId) ?? this.camps[0];
+    const scale = 1 + (this.wave - 1) * 0.22;
+
+    const specs: Record<EnemyArchetype, { hp: number; speed: number; atk: number; coin: number }> = {
+      infantry: { hp: 36, speed: 65, atk: 12, coin: 2 },
+      cavalry: { hp: 32, speed: 95, atk: 14, coin: 2 },
+      heavy: { hp: 64, speed: 52, atk: 18, coin: 3 },
+      chariot: { hp: 92, speed: 58, atk: 24, coin: 4 },
+      boss: { hp: 280, speed: 46, atk: 45, coin: 6 }
+    };
+    const st = specs[archetype];
+    const hp = Math.round(st.hp * scale);
+    const id = this.nextId++;
+    const entityId = `ws_e_${id}`;
+
+    this.pendingCommands.push({
+      type: 'spawn-enemy',
+      enemyId: entityId,
+      pathId: camp.roadId,
+      hitPoints: hp,
+      movementPerTick: st.speed
+    });
+
+    const unit: EnemyUnit = {
+      id,
+      entityId,
+      archetype,
+      factionShort: camp.factionShort,
+      color: camp.color,
+      roadId: camp.roadId,
+      x: camp.x,
+      z: camp.z,
+      elevation: 1,
+      yaw: 0,
+      hp,
+      maxHp: hp,
+      atk: Math.round(st.atk * (1 + (this.wave - 1) * 0.12)),
+      coinValue: st.coin,
+      hitFlash: 0,
+      burnTimer: 0,
+      slowTimer: 0,
+      charmTimer: 0,
+      attackCd: 0.4
+    };
+    this.enemies.push(unit);
+    this.enemyByEntityId.set(entityId, unit);
+  }
+
+  private spawnVfx(
+    x: number,
+    y: number,
+    z: number,
+    color: number,
+    radius: number,
+    maxLife: number,
+    kind: VfxBurst['kind']
+  ): void {
+    this.vfx.push({ id: this.nextId++, x, y, z, color, radius, life: 0, maxLife, kind });
+  }
+
+  private finishBattle(victory: boolean): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.victory = victory;
+    const rewardJade = victory
+      ? 140 + this.wave * 20 + this.stats.campsDestroyed * 40
+      : 30 + this.wave * 15 + this.stats.campsDestroyed * 25;
+    this.callbacks.onSfx?.(victory ? 'victory' : 'defeat');
+    this.callbacks.onBattleEnd?.(victory, { ...this.stats }, rewardJade, this.replayRecorder.exportLog());
+  }
+
+  snapshot() {
+    return {
+      engine: 'Wardspire Core + Procedural Three.js 3D',
+      general: this.generalId,
+      tick: this.simulation.tick,
+      wave: this.wave,
+      gold: this.gold,
+      keepHp: Math.round(this.keepHp),
+      keepMaxHp: this.keepMaxHp,
+      enemiesCount: this.enemies.length,
+      wardspireEntities: this.simulation.snapshot().enemies.length,
+      alliesCount: this.allies.length,
+      towersBuilt: this.stats.towersBuilt,
+      campsAlive: this.camps.filter((c) => !c.destroyed).length,
+      activeAllusions: this.activeAllusions.length,
+      discoveredAllusions: this.meta.discoveredAllusions.length,
+      stats: { ...this.stats }
+    };
+  }
+}

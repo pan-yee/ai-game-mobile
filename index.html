@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#141812" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='52'%3E%F0%9F%8F%AF%3C/text%3E%3C/svg%3E" />
+    <title>战国烽火录 3D · 三十六计百典守城</title>
+    <link rel="preload" as="image" href="./assets/hero-banner.webp" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- ==================== LOBBY SCREEN ==================== -->
+      <section id="screen-lobby" class="screen active">
+        <div class="lobby-backdrop" aria-hidden="true"></div>
+        <div class="lobby-shell">
+          <header class="lobby-header">
+            <div class="lobby-badges">
+              <span id="preload-badge" class="badge-pill gold">⚡ 3D 单包极速预热中...</span>
+              <span class="badge-pill crimson">三十六计</span>
+              <span class="badge-pill jade">百大典故</span>
+              <span class="badge-pill slate">Wardspire 20Hz</span>
+            </div>
+            <h1 class="game-title">战国烽火录 <span>3D</span></h1>
+            <p class="game-subtitle">
+              策马巡城 · 高台塔防 · 全军反推敌营 · 融合《三十六计》与《春秋战国百大典故》
+            </p>
+            <div class="meta-bar">
+              <div class="meta-chip">🪙 和氏璧 <strong id="meta-jade">150</strong></div>
+              <div class="meta-chip">📚 百典图鉴 <strong id="meta-codex">3 / 100</strong></div>
+              <div class="meta-chip">🏆 胜场 <strong id="meta-wins">0</strong></div>
+              <div class="meta-chip">🌊 最高波次 <strong id="meta-best-wave">0</strong></div>
+            </div>
+          </header>
+
+          <section class="lobby-section">
+            <div class="section-head">
+              <h2>选择出征主公</h2>
+              <span class="section-tip">主公亲临 3D 战场：骑马自动斩杀、磁吸拾币、驻足筑城</span>
+            </div>
+            <div id="general-grid" class="general-grid"></div>
+          </section>
+
+          <section class="lobby-section compact">
+            <div class="section-head">
+              <h2>已配装 · 三十六计（可随时更换）</h2>
+              <button id="btn-lobby-stratagems-inline" class="link-btn" type="button">
+                更换计策 ▸
+              </button>
+            </div>
+            <div id="lobby-loadout-strip" class="loadout-strip"></div>
+          </section>
+
+          <footer class="lobby-actions">
+            <button id="btn-start-battle" class="btn-primary-hero" type="button">
+              🥁 策马出征 · 进入 3D 战场
+            </button>
+            <div class="lobby-secondary-row">
+              <button id="btn-open-stratagems" class="btn-secondary" type="button">
+                📜 三十六计 (36)
+              </button>
+              <button id="btn-open-allusions" class="btn-secondary" type="button">
+                📚 百大典故 (<span id="btn-codex-count">3</span>/100)
+              </button>
+              <button id="btn-open-tech" class="btn-secondary" type="button">
+                ⚖️ 变法科技馆
+              </button>
+            </div>
+          </footer>
+        </div>
+      </section>
+
+      <!-- ==================== 3D BATTLE SCREEN ==================== -->
+      <section id="screen-battle" class="screen">
+        <div id="three-stage" class="three-stage"></div>
+
+        <!-- Top HUD -->
+        <header class="battle-hud-top">
+          <div class="hud-left">
+            <div class="keep-hp-box" title="王城耐久">
+              <span class="hp-icon">🏯</span>
+              <div class="hp-track">
+                <div id="hud-keep-fill" class="hp-fill" style="width: 100%"></div>
+                <span id="hud-keep-text" class="hp-text">1000 / 1000</span>
+              </div>
+            </div>
+            <div class="hud-stat gold" title="黄金刀币">
+              🪙 <strong id="hud-gold">46</strong>
+            </div>
+            <div class="hud-stat camps" title="剩余敌国前哨营寨（全毁即大胜）">
+              ⛺ 敌营 <strong id="hud-camps">3/3</strong>
+            </div>
+            <div class="hud-wave-group">
+              <span id="hud-wave-label" class="hud-wave-pill">⏳ 备战 8s</span>
+              <button id="btn-next-wave" class="hud-rush-btn" type="button">⚡ 立刻来敌</button>
+            </div>
+          </div>
+
+          <div class="hud-right">
+            <button id="btn-toggle-grid" class="hud-icon-btn" type="button" title="显示 Wardspire 24×24 高程网格">
+              ⛰️ 高程
+            </button>
+            <button id="btn-speed" class="hud-icon-btn" type="button" title="切换倍速">1x</button>
+            <button id="btn-pause" class="hud-icon-btn" type="button" title="暂停">⏸</button>
+            <button id="btn-mute" class="hud-icon-btn" type="button" title="开关声音">🔊</button>
+            <button id="btn-back-lobby" class="hud-icon-btn" type="button" title="返回主营">☰</button>
+          </div>
+        </header>
+
+        <!-- Active Bonds & Allusions Pill Strip -->
+        <div id="hud-bonds" class="hud-bonds"></div>
+
+        <!-- Floating Battle Toast -->
+        <div id="battle-toast" class="battle-toast hidden" role="status">
+          <span id="toast-tag" class="toast-tag">三十六计</span>
+          <span id="toast-msg" class="toast-msg"></span>
+        </div>
+
+        <!-- Quick Guide Hint (fades after first action) -->
+        <div id="hud-controls-hint" class="hud-controls-hint">
+          🕹️ 摇杆 / WASD / 点击地面骑马驰骋 · 靠近或点击金色地基筑城 · 摧毁 3 座敌营即大捷！
+        </div>
+
+        <!-- Context Build Pad Drawer -->
+        <div id="pad-drawer" class="pad-drawer hidden">
+          <div class="pad-drawer-head">
+            <div>
+              <strong id="pad-drawer-title">崤山西高台</strong>
+              <span id="pad-drawer-elev" class="pad-elev-badge">⛰️ 高地 z=3 · 伤害+30% 射程+28%</span>
+            </div>
+            <button id="btn-close-pad" class="pad-close-btn" type="button">✕</button>
+          </div>
+          <div id="pad-drawer-actions" class="pad-drawer-actions"></div>
+        </div>
+
+        <!-- Bottom Left Mobile Virtual Joystick -->
+        <div id="joystick-zone" class="joystick-zone" aria-label="移动摇杆">
+          <div id="joystick-base" class="joystick-base">
+            <div id="joystick-knob" class="joystick-knob">🐎</div>
+          </div>
+        </div>
+
+        <!-- Bottom Right Tactical Command Dock -->
+        <div class="battle-dock">
+          <div class="dock-top-row">
+            <button id="btn-counter-attack" class="btn-counter" type="button">
+              ⚔️ 全军反攻
+            </button>
+            <button id="btn-battle-allusions" class="btn-mini-pill" type="button">
+              📚 典故(<span id="hud-allusion-count">0</span>)
+            </button>
+            <button id="btn-battle-swap-strat" class="btn-mini-pill" type="button">
+              📜 换计
+            </button>
+          </div>
+          <div id="stratagem-slots" class="stratagem-slots"></div>
+        </div>
+      </section>
+
+      <!-- ==================== MODAL: 36 STRATAGEMS ==================== -->
+      <div id="modal-stratagems" class="modal-overlay hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <div>
+              <h2>📜 三十六计兵法库 · 全36计</h2>
+              <p class="modal-sub">任选 3 计配装上阵，战局中可随时切换！每计均具独立 3D 战场特效</p>
+            </div>
+            <button class="modal-close" data-close-modal="modal-stratagems" type="button">✕</button>
+          </div>
+
+          <div class="slot-selector-bar">
+            <span class="slot-label">当前配装槽位（点击选中后替换）：</span>
+            <div id="strat-active-slots" class="strat-active-slots"></div>
+          </div>
+
+          <div id="strat-category-tabs" class="filter-tabs"></div>
+          <div id="strat-grid" class="codex-grid strat-grid"></div>
+        </div>
+      </div>
+
+      <!-- ==================== MODAL: 100 ALLUSIONS CODEX ==================== -->
+      <div id="modal-allusions" class="modal-overlay hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <div>
+              <h2>📚 春秋战国 · 百大典故图鉴</h2>
+              <p class="modal-sub" id="codex-progress-text">
+                每波战后三选一抽卡习得典故，凑齐 3/6 件激活强力羁绊！
+              </p>
+            </div>
+            <button class="modal-close" data-close-modal="modal-allusions" type="button">✕</button>
+          </div>
+
+          <div class="codex-toolbar">
+            <div id="allusion-bond-tabs" class="filter-tabs"></div>
+            <input
+              id="allusion-search"
+              class="codex-search"
+              type="search"
+              placeholder="搜索典故（如：商鞅、完璧归赵、田单火牛…）"
+            />
+          </div>
+
+          <div id="allusion-bond-summary" class="bond-summary-bar"></div>
+          <div id="allusion-grid" class="codex-grid allusion-grid"></div>
+        </div>
+      </div>
+
+      <!-- ==================== MODAL: BETWEEN-WAVE ALLUSION DRAFT ==================== -->
+      <div id="modal-draft" class="modal-overlay hidden">
+        <div class="modal-card modal-draft-card">
+          <div class="modal-header center">
+            <div>
+              <span class="badge-pill gold">波次凯旋 · 典故三选一</span>
+              <h2>择一战国典故，敕令三军！</h2>
+              <p class="modal-sub">点亮新典故将永久收录至百典图鉴，并累积羁绊共鸣</p>
+            </div>
+          </div>
+          <div id="draft-cards" class="draft-cards"></div>
+        </div>
+      </div>
+
+      <!-- ==================== MODAL: PERMANENT TECH SHOP ==================== -->
+      <div id="modal-tech" class="modal-overlay hidden">
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <h2>⚖️ 商鞅变法 · 永久科技馆</h2>
+              <p class="modal-sub">
+                当前和氏璧：<strong id="tech-jade-val" class="gold-text">150</strong> 🪙
+              </p>
+            </div>
+            <button class="modal-close" data-close-modal="modal-tech" type="button">✕</button>
+          </div>
+          <div id="tech-list" class="tech-list"></div>
+        </div>
+      </div>
+
+      <!-- ==================== MODAL: BATTLE RESULT ==================== -->
+      <div id="modal-result" class="modal-overlay hidden">
+        <div class="modal-card result-card">
+          <div class="result-banner" id="result-banner">大捷 · 荡平六国敌营</div>
+          <p class="result-sub" id="result-sub">王城岿然不动，三军凯旋而归！</p>
+          <div id="result-stats" class="result-stats"></div>
+          <div class="result-actions">
+            <button id="btn-export-replay" class="btn-secondary" type="button">
+              📥 导出 Wardspire 战报
+            </button>
+            <button id="btn-retry-battle" class="btn-primary-hero" type="button">⚔️ 再战一局</button>
+            <button id="btn-result-lobby" class="btn-secondary" type="button">返回主营</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { ALLUSIONS_100, BOND_INFO } from '../src/game/allusions100.ts';
+import { DEFAULT_META } from '../src/game/storage.ts';
+import { STRATAGEMS_36 } from '../src/game/stratagems36.ts';
+import { War3DEngine } from '../src/game/war3dEngine.ts';
+
+describe('Warring States 3D — 36 Stratagems & 100 Allusions Integrity', () => {
+  it('defines all 36 unique stratagems across 6 classical categories', () => {
+    expect(STRATAGEMS_36).toHaveLength(36);
+    const ids = new Set(STRATAGEMS_36.map((s) => s.id));
+    const names = new Set(STRATAGEMS_36.map((s) => s.name));
+    const indices = new Set(STRATAGEMS_36.map((s) => s.index));
+    expect(ids.size).toBe(36);
+    expect(names.size).toBe(36);
+    expect(indices.size).toBe(36);
+
+    const categories = new Set(STRATAGEMS_36.map((s) => s.category));
+    expect(categories.size).toBe(6);
+  });
+
+  it('defines all 100 unique Spring & Autumn / Warring States allusions across 5 bonds', () => {
+    expect(ALLUSIONS_100).toHaveLength(100);
+    const ids = new Set(ALLUSIONS_100.map((a) => a.id));
+    const names = new Set(ALLUSIONS_100.map((a) => a.name));
+    expect(ids.size).toBe(100);
+    expect(names.size).toBe(100);
+    for (let i = 1; i <= 100; i++) {
+      expect(ids.has(i)).toBe(true);
+    }
+
+    const bonds = new Set(ALLUSIONS_100.map((a) => a.bond));
+    expect(bonds.size).toBe(Object.keys(BOND_INFO).length);
+  });
+});
+
+describe('War3DEngine + @wardspire/core Simulation', () => {
+  it('initializes Wardspire 24x24 elevation grid, 10 pads, and 3 enemy camps', () => {
+    const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    expect(engine.grid.width).toBe(24);
+    expect(engine.grid.height).toBe(24);
+    expect(engine.pads).toHaveLength(10);
+    expect(engine.pads.filter((p) => p.elevation === 3)).toHaveLength(4);
+    expect(engine.camps).toHaveLength(3);
+  });
+
+  it('builds elevated towers on Wardspire grid and steps deterministic 20Hz waves', () => {
+    const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    engine.setSeed(2026);
+    engine.gold = 200;
+
+    const beforeBuilt = engine.stats.towersBuilt;
+    const ok1 = engine.buildOrUpgradePad('pad_nw_hill', 'crossbow');
+    const ok2 = engine.buildOrUpgradePad('pad_ne_hill', 'catapult');
+    const ok3 = engine.buildOrUpgradePad('pad_n_gate', 'barracks');
+    expect(ok1).toBe(true);
+    expect(ok2).toBe(true);
+    expect(ok3).toBe(true);
+    expect(engine.stats.towersBuilt).toBe(beforeBuilt + 3);
+
+    engine.triggerNextWaveNow();
+    for (let i = 0; i < 120; i++) {
+      engine.step(0.05);
+    }
+    const snap = engine.snapshot();
+    expect(snap.wave).toBe(1);
+    expect(snap.tick).toBeGreaterThan(100);
+    expect(snap.enemiesCount + snap.stats.enemiesSlain).toBeGreaterThan(0);
+  });
+
+  it('executes every single one of the 36 Stratagems cleanly without throwing', () => {
+    const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    engine.triggerNextWaveNow();
+    for (let i = 0; i < 60; i++) engine.step(0.05);
+
+    for (const s of STRATAGEMS_36) {
+      engine.gold = 999;
+      engine.stratagemCooldowns[s.id] = 0;
+      const cast = engine.castStratagem(s.id);
+      expect(cast).toBe(true);
+      engine.step(0.05);
+    }
+    expect(engine.stats.stratagemsUsed).toBe(36);
+  });
+
+  it('applies Allusions and activates 3-piece Bond Synergies + permanent Codex unlock', () => {
+    const meta = structuredClone(DEFAULT_META);
+    const engine = new War3DEngine(meta);
+    const baseAtk = engine.getMods().heroAtk;
+
+    const milAllusions = ALLUSIONS_100.filter((a) => a.bond === 'military').slice(0, 3);
+    for (const a of milAllusions) {
+      engine.pickAllusion(a.id);
+    }
+
+    expect(engine.bondCounts.military).toBe(3);
+    expect(engine.getMods().heroAtk).toBeGreaterThan(baseAtk + 0.25);
+    for (const a of milAllusions) {
+      expect(meta.discoveredAllusions.includes(a.id)).toBe(true);
+    }
+  });
+});

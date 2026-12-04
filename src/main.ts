@@ -1,0 +1,928 @@
+import './style.css';
+import type { ReplayLog } from '@wardspire/core';
+import {
+  ALLUSIONS_100,
+  BOND_INFO,
+  type AllusionBond,
+  type WarringAllusion
+} from './game/allusions100.ts';
+import { isAssets3DReady, preload3DAssets } from './game/assets3d.ts';
+import { AudioSystem } from './game/audio.ts';
+import { War3DScene } from './game/scene3d.ts';
+import {
+  getTechCost,
+  loadMeta,
+  saveMeta,
+  TECH_CONFIG,
+  type MetaProgress
+} from './game/storage.ts';
+import {
+  STRATAGEM_MAP,
+  STRATAGEMS_36,
+  type StratagemCategory
+} from './game/stratagems36.ts';
+import {
+  GENERAL_PROFILES,
+  PAD_CONFIGS,
+  War3DEngine,
+  type Battle3DStats,
+  type BuildPad,
+  type GeneralId,
+  type PadBuildingKind
+} from './game/war3dEngine.ts';
+
+// ==================== STATE ====================
+let meta: MetaProgress = loadMeta();
+let selectedGeneral: GeneralId = 'baiqi';
+let inBattle = false;
+let lastReplayLog: ReplayLog | null = null;
+let targetSlotIndex = 0;
+let activeStratFilter: 'ALL' | StratagemCategory = 'ALL';
+let activeBondFilter: 'ALL' | AllusionBond = 'ALL';
+let toastTimer = 0;
+
+const audio = new AudioSystem();
+
+// ==================== DOM REFS ====================
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+const screenLobby = $<HTMLElement>('screen-lobby');
+const screenBattle = $<HTMLElement>('screen-battle');
+const threeStage = $<HTMLElement>('three-stage');
+
+const metaJadeEl = $<HTMLElement>('meta-jade');
+const metaCodexEl = $<HTMLElement>('meta-codex');
+const metaWinsEl = $<HTMLElement>('meta-wins');
+const metaBestWaveEl = $<HTMLElement>('meta-best-wave');
+const btnCodexCountEl = $<HTMLElement>('btn-codex-count');
+const generalGridEl = $<HTMLElement>('general-grid');
+const lobbyLoadoutStripEl = $<HTMLElement>('lobby-loadout-strip');
+
+const hudKeepFill = $<HTMLElement>('hud-keep-fill');
+const hudKeepText = $<HTMLElement>('hud-keep-text');
+const hudGoldEl = $<HTMLElement>('hud-gold');
+const hudCampsEl = $<HTMLElement>('hud-camps');
+const hudWaveLabel = $<HTMLElement>('hud-wave-label');
+const btnNextWave = $<HTMLButtonElement>('btn-next-wave');
+const hudBondsEl = $<HTMLElement>('hud-bonds');
+const hudAllusionCountEl = $<HTMLElement>('hud-allusion-count');
+const btnCounterAttack = $<HTMLButtonElement>('btn-counter-attack');
+const stratagemSlotsEl = $<HTMLElement>('stratagem-slots');
+const padDrawerEl = $<HTMLElement>('pad-drawer');
+const padDrawerTitle = $<HTMLElement>('pad-drawer-title');
+const padDrawerElev = $<HTMLElement>('pad-drawer-elev');
+const padDrawerActions = $<HTMLElement>('pad-drawer-actions');
+const battleToastEl = $<HTMLElement>('battle-toast');
+const toastTagEl = $<HTMLElement>('toast-tag');
+const toastMsgEl = $<HTMLElement>('toast-msg');
+const controlsHintEl = $<HTMLElement>('hud-controls-hint');
+
+// Modals
+const modalStratagems = $<HTMLElement>('modal-stratagems');
+const modalAllusions = $<HTMLElement>('modal-allusions');
+const modalDraft = $<HTMLElement>('modal-draft');
+const modalTech = $<HTMLElement>('modal-tech');
+const modalResult = $<HTMLElement>('modal-result');
+
+// ==================== ENGINE & 3D SCENE ====================
+let scene3d: War3DScene | null = null;
+
+const engine = new War3DEngine(meta, {
+  onSfx: (sfx) => audio.play(sfx),
+  onToast: (tag, msg) => showToast(tag, msg),
+  onAllusionDraft: (choices) => openDraftModal(choices),
+  onBattleEnd: (victory, stats, rewardJade, replayLog) => {
+    lastReplayLog = replayLog;
+    meta.jade += rewardJade;
+    if (victory) meta.wins += 1;
+    if (stats.wave > meta.bestWave) meta.bestWave = stats.wave;
+    saveMeta(meta);
+    openResultModal(victory, stats, rewardJade);
+  }
+});
+
+function ensureScene3D(): War3DScene {
+  if (!scene3d) {
+    scene3d = new War3DScene(threeStage, engine, {
+      onSelectPad: (padId) => {
+        engine.selectedPadId = padId;
+        if (padId) {
+          controlsHintEl.classList.add('hidden');
+          renderPadDrawer();
+        } else {
+          padDrawerEl.classList.add('hidden');
+        }
+      },
+      onGroundTap: (wx, wz) => {
+        engine.hero.moveTargetX = wx;
+        engine.hero.moveTargetZ = wz;
+        controlsHintEl.classList.add('hidden');
+      }
+    });
+  }
+  return scene3d;
+}
+
+// ==================== TOAST ====================
+function showToast(tag: string, msg: string): void {
+  toastTagEl.textContent = tag;
+  toastMsgEl.textContent = msg;
+  battleToastEl.classList.remove('hidden');
+  toastTimer = 3.2;
+}
+
+// ==================== LOBBY RENDERING ====================
+function renderLobby(): void {
+  metaJadeEl.textContent = String(meta.jade);
+  metaCodexEl.textContent = `${meta.discoveredAllusions.length} / 100`;
+  btnCodexCountEl.textContent = String(meta.discoveredAllusions.length);
+  metaWinsEl.textContent = String(meta.wins);
+  metaBestWaveEl.textContent = String(meta.bestWave);
+
+  // Generals
+  generalGridEl.innerHTML = '';
+  (Object.keys(GENERAL_PROFILES) as GeneralId[]).forEach((gid) => {
+    const g = GENERAL_PROFILES[gid];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `general-card${selectedGeneral === gid ? ' selected' : ''}`;
+    btn.innerHTML = `
+      <img class="general-avatar" src="${g.portrait}" alt="${g.name}" width="58" height="58" />
+      <div class="general-info">
+        <h3>${g.name}</h3>
+        <div class="general-title">${g.title}</div>
+        <div class="general-skill">${g.skillDesc}</div>
+      </div>
+    `;
+    btn.addEventListener('click', () => {
+      selectedGeneral = gid;
+      audio.play('march');
+      renderLobby();
+    });
+    generalGridEl.appendChild(btn);
+  });
+
+  // Equipped 3 Stratagems Preview
+  lobbyLoadoutStripEl.innerHTML = '';
+  meta.equippedStratagems.forEach((sid, idx) => {
+    const s = STRATAGEM_MAP[sid] ?? STRATAGEMS_36[idx];
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'loadout-pill';
+    el.innerHTML = `
+      <span class="loadout-icon">${s.icon}</span>
+      <div class="loadout-text">
+        <strong>槽位${idx + 1} · ${s.name}</strong>
+        <small>${s.category} · ${s.cost}🪙 · ${s.cooldown}s</small>
+      </div>
+    `;
+    el.addEventListener('click', () => {
+      targetSlotIndex = idx;
+      openStratagemsModal();
+    });
+    lobbyLoadoutStripEl.appendChild(el);
+  });
+}
+
+// ==================== BATTLE LIFECYCLE ====================
+let startingBattle = false;
+
+async function startBattle(): Promise<void> {
+  if (startingBattle) return;
+  startingBattle = true;
+  const startBtn = $<HTMLButtonElement>('btn-start-battle');
+  const origLabel = startBtn.textContent;
+
+  if (!isAssets3DReady()) {
+    startBtn.disabled = true;
+    await preload3DAssets((p) => {
+      startBtn.textContent = `⏳ 正在装载 3D 战国城防模型 ${Math.round(p * 100)}%...`;
+    });
+    startBtn.disabled = false;
+    startBtn.textContent = origLabel;
+  }
+
+  startingBattle = false;
+  audio.unlockAndStartBgm();
+  audio.play('drum');
+
+  screenLobby.classList.remove('active');
+  screenBattle.classList.add('active');
+  inBattle = true;
+  closeAllModals();
+
+  engine.startNewRun(selectedGeneral, meta);
+  const sc = ensureScene3D();
+  sc.rebuildWorldHooks();
+  sc.resize();
+  controlsHintEl.classList.remove('hidden');
+  padDrawerEl.classList.add('hidden');
+  renderBattleStratagemDock();
+  syncBattleHud();
+}
+
+function returnToLobby(): void {
+  inBattle = false;
+  engine.paused = false;
+  closeAllModals();
+  screenBattle.classList.remove('active');
+  screenLobby.classList.add('active');
+  saveMeta(meta);
+  renderLobby();
+}
+
+// ==================== BATTLE HUD & DOCK ====================
+let lastPadDrawerKey = '';
+
+function renderBattleStratagemDock(): void {
+  stratagemSlotsEl.innerHTML = '';
+  meta.equippedStratagems.forEach((sid, idx) => {
+    const s = STRATAGEM_MAP[sid] ?? STRATAGEMS_36[idx];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'strat-btn';
+    btn.dataset.stratId = s.id;
+    btn.innerHTML = `
+      <span class="sb-key">${idx + 1}</span>
+      <span class="sb-icon">${s.icon}</span>
+      <span class="sb-name">${s.name}</span>
+      <span class="sb-cost">🪙 ${s.cost}</span>
+      <span class="sb-cd-overlay hidden"></span>
+    `;
+    btn.addEventListener('click', () => {
+      if (engine.castStratagem(s.id)) {
+        controlsHintEl.classList.add('hidden');
+        syncBattleHud();
+      } else {
+        showToast('军费不足', `施展【${s.name}】需 ${s.cost} 刀币且冷却就绪！`);
+      }
+    });
+    stratagemSlotsEl.appendChild(btn);
+  });
+}
+
+function renderPadDrawer(): void {
+  const pad = engine.pads.find((p) => p.id === engine.selectedPadId);
+  if (!pad) {
+    padDrawerEl.classList.add('hidden');
+    return;
+  }
+  padDrawerEl.classList.remove('hidden');
+
+  const curTitle = pad.kind
+    ? `${pad.name} · ${PAD_CONFIGS[pad.kind].name} Lv.${pad.level}`
+    : `${pad.name}（空地基）`;
+  padDrawerTitle.textContent = curTitle;
+
+  if (pad.elevation >= 3) {
+    padDrawerElev.textContent = `⛰️ Wardspire 高地 z=${pad.elevation} · 射程+28% 伤害+30%`;
+  } else if (pad.elevation === 2) {
+    padDrawerElev.textContent = `🧱 要冲高台 z=${pad.elevation} · 射程+14% 伤害+15%`;
+  } else {
+    padDrawerElev.textContent = `🌾 平原阵地 z=${pad.elevation} · 适合屯田/兵营`;
+  }
+
+  padDrawerActions.innerHTML = '';
+  const options: PadBuildingKind[] = pad.kind ? [pad.kind] : pad.allowedKinds;
+
+  for (const kind of options) {
+    const cfg = PAD_CONFIGS[kind];
+    const cost = engine.getPadCost(pad, kind);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pad-build-btn';
+
+    if (cost === null) {
+      btn.disabled = true;
+      btn.innerHTML = `
+        <div class="pb-top"><span>${cfg.icon} ${cfg.shortName}</span><span class="pb-cost">已满级</span></div>
+        <div class="pb-desc">${cfg.desc}</div>
+      `;
+    } else {
+      const canAfford = engine.gold >= cost;
+      btn.disabled = !canAfford;
+      const actionLabel = pad.kind ? `升至 Lv.${pad.level + 1}` : cfg.shortName;
+      btn.innerHTML = `
+        <div class="pb-top"><span>${cfg.icon} ${actionLabel}</span><span class="pb-cost">🪙 ${cost}</span></div>
+        <div class="pb-desc">${cfg.desc}</div>
+      `;
+      btn.addEventListener('click', () => {
+        if (engine.buildOrUpgradePad(pad.id, kind)) {
+          lastPadDrawerKey = '';
+          renderPadDrawer();
+          syncBattleHud();
+        }
+      });
+    }
+    padDrawerActions.appendChild(btn);
+  }
+}
+
+function syncBattleHud(): void {
+  const hpPct = Math.max(0, Math.min(100, (engine.keepHp / Math.max(1, engine.keepMaxHp)) * 100));
+  hudKeepFill.style.width = `${hpPct}%`;
+  hudKeepText.textContent = `${Math.round(engine.keepHp)} / ${engine.keepMaxHp}`;
+  hudGoldEl.textContent = String(engine.gold);
+
+  const aliveCamps = engine.camps.filter((c) => !c.destroyed).length;
+  hudCampsEl.textContent = `${aliveCamps}/${engine.camps.length}`;
+
+  if (engine.waveActive) {
+    hudWaveLabel.textContent = `🔥 第 ${engine.wave} 波 · 敌军 ${engine.enemies.length}`;
+    btnNextWave.classList.add('hidden');
+  } else {
+    hudWaveLabel.textContent = `⏳ 第 ${engine.wave + 1} 波备战 ${Math.ceil(Math.max(0, engine.prepTimer))}s`;
+    btnNextWave.classList.remove('hidden');
+  }
+
+  hudAllusionCountEl.textContent = String(engine.activeAllusions.length);
+
+  // Counter-attack button state
+  btnCounterAttack.classList.toggle('active', engine.counterAttackMode);
+  btnCounterAttack.textContent = engine.counterAttackMode ? '🛡️ 召回防守' : '⚔️ 全军反攻';
+
+  // Stratagem cooldowns & affordability
+  const buttons = stratagemSlotsEl.querySelectorAll<HTMLButtonElement>('.strat-btn');
+  buttons.forEach((btn) => {
+    const sid = btn.dataset.stratId!;
+    const s = STRATAGEM_MAP[sid];
+    if (!s) return;
+    const cd = engine.stratagemCooldowns[sid] ?? 0;
+    const cdOverlay = btn.querySelector<HTMLElement>('.sb-cd-overlay')!;
+    if (cd > 0.05) {
+      cdOverlay.textContent = `${Math.ceil(cd)}s`;
+      cdOverlay.classList.remove('hidden');
+      btn.disabled = true;
+    } else {
+      cdOverlay.classList.add('hidden');
+      btn.disabled = engine.gold < s.cost || engine.ended;
+    }
+  });
+
+  // Bond pills
+  const bondHtml: string[] = [];
+  (Object.keys(BOND_INFO) as AllusionBond[]).forEach((b) => {
+    const count = engine.bondCounts[b];
+    if (count > 0) {
+      const info = BOND_INFO[b];
+      const active = count >= 3 ? ' active-synergy' : '';
+      bondHtml.push(
+        `<button class="bond-pill${active}" data-bond="${b}" type="button">${info.icon} ${info.name} ${count}/3</button>`
+      );
+    }
+  });
+  const nextBondStr = bondHtml.join('');
+  if (hudBondsEl.dataset.prev !== nextBondStr) {
+    hudBondsEl.dataset.prev = nextBondStr;
+    hudBondsEl.innerHTML = nextBondStr;
+    hudBondsEl.querySelectorAll<HTMLButtonElement>('.bond-pill').forEach((p) => {
+      p.addEventListener('click', () => {
+        activeBondFilter = (p.dataset.bond as AllusionBond) || 'ALL';
+        openAllusionsModal();
+      });
+    });
+  }
+
+  // Keep Pad drawer cost affordability fresh if open
+  if (engine.selectedPadId) {
+    const pad = engine.pads.find((p) => p.id === engine.selectedPadId);
+    const key = pad ? `${pad.id}_${pad.kind}_${pad.level}_${engine.gold}` : '';
+    if (key !== lastPadDrawerKey) {
+      lastPadDrawerKey = key;
+      renderPadDrawer();
+    }
+  }
+}
+
+// ==================== MODAL: 36 STRATAGEMS ====================
+function openStratagemsModal(): void {
+  if (inBattle) engine.paused = true;
+  modalStratagems.classList.remove('hidden');
+  renderStratagemsModal();
+}
+
+function renderStratagemsModal(): void {
+  const activeSlotsEl = $<HTMLElement>('strat-active-slots');
+  activeSlotsEl.innerHTML = '';
+  meta.equippedStratagems.forEach((sid, idx) => {
+    const s = STRATAGEM_MAP[sid] ?? STRATAGEMS_36[idx];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `slot-chip${targetSlotIndex === idx ? ' targeting' : ''}`;
+    btn.textContent = `槽位${idx + 1}: ${s.icon} ${s.name}`;
+    btn.addEventListener('click', () => {
+      targetSlotIndex = idx;
+      renderStratagemsModal();
+    });
+    activeSlotsEl.appendChild(btn);
+  });
+
+  const categories: Array<'ALL' | StratagemCategory> = [
+    'ALL',
+    '胜战计',
+    '敌战计',
+    '攻战计',
+    '混战计',
+    '并战计',
+    '败战计'
+  ];
+  const tabsEl = $<HTMLElement>('strat-category-tabs');
+  tabsEl.innerHTML = '';
+  categories.forEach((cat) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-tab${activeStratFilter === cat ? ' active' : ''}`;
+    btn.textContent = cat === 'ALL' ? '全部 36 计' : cat;
+    btn.addEventListener('click', () => {
+      activeStratFilter = cat;
+      renderStratagemsModal();
+    });
+    tabsEl.appendChild(btn);
+  });
+
+  const gridEl = $<HTMLElement>('strat-grid');
+  gridEl.innerHTML = '';
+  const list =
+    activeStratFilter === 'ALL'
+      ? STRATAGEMS_36
+      : STRATAGEMS_36.filter((s) => s.category === activeStratFilter);
+
+  for (const s of list) {
+    const eqIdx = meta.equippedStratagems.indexOf(s.id);
+    const card = document.createElement('div');
+    card.className = `codex-card${eqIdx >= 0 ? ' equipped' : ''}`;
+    card.innerHTML = `
+      <div class="cc-head">
+        <span class="cc-title">${String(s.index).padStart(2, '0')} ${s.icon} ${s.name}</span>
+        <span class="cc-tag">${s.category}</span>
+      </div>
+      <div class="cc-quote">“${s.quote}”</div>
+      <div class="cc-desc">${s.desc}</div>
+      <div class="cc-foot">
+        <span>🪙 ${s.cost} · ⏱ ${s.cooldown}s</span>
+        <button class="cc-equip-btn" type="button">
+          ${eqIdx >= 0 ? `已装备于槽位${eqIdx + 1}` : `装备至槽位${targetSlotIndex + 1}`}
+        </button>
+      </div>
+    `;
+    card.querySelector('.cc-equip-btn')!.addEventListener('click', () => {
+      const next = [...meta.equippedStratagems] as [string, string, string];
+      const prevIdx = next.indexOf(s.id);
+      if (prevIdx >= 0 && prevIdx !== targetSlotIndex) {
+        next[prevIdx] = next[targetSlotIndex];
+      }
+      next[targetSlotIndex] = s.id;
+      meta.equippedStratagems = next;
+      engine.setEquippedStratagems(next);
+      saveMeta(meta);
+      audio.play('build');
+      renderStratagemsModal();
+      renderLobby();
+      if (inBattle) renderBattleStratagemDock();
+    });
+    gridEl.appendChild(card);
+  }
+}
+
+// ==================== MODAL: 100 ALLUSIONS CODEX ====================
+function openAllusionsModal(): void {
+  if (inBattle) engine.paused = true;
+  modalAllusions.classList.remove('hidden');
+  renderAllusionsModal();
+}
+
+function renderAllusionsModal(): void {
+  const discovered = new Set(meta.discoveredAllusions);
+  const activeRunIds = new Set(engine.activeAllusions.map((a) => a.id));
+
+  $<HTMLElement>('codex-progress-text').textContent =
+    `已永久点亮 ${discovered.size} / 100 典故 · 本局已激活 ${activeRunIds.size} 项典故`;
+
+  const bonds: Array<'ALL' | AllusionBond> = [
+    'ALL',
+    'military',
+    'defense',
+    'economy',
+    'scheme',
+    'hegemon'
+  ];
+  const tabsEl = $<HTMLElement>('allusion-bond-tabs');
+  tabsEl.innerHTML = '';
+  bonds.forEach((b) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-tab${activeBondFilter === b ? ' active' : ''}`;
+    btn.textContent = b === 'ALL' ? '全部 100 典' : `${BOND_INFO[b].icon} ${BOND_INFO[b].name}`;
+    btn.addEventListener('click', () => {
+      activeBondFilter = b;
+      renderAllusionsModal();
+    });
+    tabsEl.appendChild(btn);
+  });
+
+  const summaryEl = $<HTMLElement>('allusion-bond-summary');
+  if (activeBondFilter === 'ALL') {
+    summaryEl.textContent =
+      '五大羁绊：强兵锐士 / 墨守雄关 / 变法富国 / 纵横诡道 / 霸主天命（3件与6件触发质变共鸣）';
+  } else {
+    const bi = BOND_INFO[activeBondFilter];
+    summaryEl.textContent = `${bi.icon} ${bi.name} —— ${bi.synergy3} ｜ ${bi.synergy6}`;
+  }
+
+  const query = ($<HTMLInputElement>('allusion-search').value || '').trim().toLowerCase();
+  const gridEl = $<HTMLElement>('allusion-grid');
+  gridEl.innerHTML = '';
+
+  const filtered = ALLUSIONS_100.filter((a) => {
+    if (activeBondFilter !== 'ALL' && a.bond !== activeBondFilter) return false;
+    if (query) {
+      return (
+        a.name.toLowerCase().includes(query) ||
+        a.story.toLowerCase().includes(query) ||
+        a.effectDesc.toLowerCase().includes(query)
+      );
+    }
+    return true;
+  });
+
+  for (const a of filtered) {
+    const isUnlocked = discovered.has(a.id);
+    const isActive = activeRunIds.has(a.id);
+    const bi = BOND_INFO[a.bond];
+    const card = document.createElement('div');
+    card.className = `codex-card${isUnlocked ? ' unlocked' : ' locked'}`;
+    card.innerHTML = `
+      <div class="cc-head">
+        <span class="cc-title">#${String(a.id).padStart(3, '0')} ${a.name}</span>
+        <span class="cc-tag">${bi.icon} ${a.era} · ${a.rarity}</span>
+      </div>
+      <div class="cc-quote">${a.story}</div>
+      <div class="cc-desc">${a.effectDesc}</div>
+      <div class="cc-foot">
+        <span>${bi.name}</span>
+        <span>${isActive ? '⚔️ 本局生效' : isUnlocked ? '✅ 已收录' : '📖 待局内抽取'}</span>
+      </div>
+    `;
+    gridEl.appendChild(card);
+  }
+}
+
+// ==================== MODAL: BETWEEN-WAVE ALLUSION DRAFT ====================
+function openDraftModal(choices: WarringAllusion[]): void {
+  const container = $<HTMLElement>('draft-cards');
+  container.innerHTML = '';
+  choices.forEach((a) => {
+    const bi = BOND_INFO[a.bond];
+    const curCount = engine.bondCounts[a.bond];
+    const isNew = !meta.discoveredAllusions.includes(a.id);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'draft-card';
+    btn.innerHTML = `
+      <div class="cc-head">
+        <span class="badge-pill gold">${bi.icon} ${bi.name} (${curCount}→${curCount + 1})</span>
+        <span class="cc-tag">${a.era} · ${a.rarity}${isNew ? ' · NEW!' : ''}</span>
+      </div>
+      <h3>#${String(a.id).padStart(3, '0')} ${a.name}</h3>
+      <div class="draft-story">${a.story}</div>
+      <div class="draft-effect">✨ ${a.effectDesc}</div>
+    `;
+    btn.addEventListener('click', () => {
+      engine.pickAllusion(a.id);
+      saveMeta(meta);
+      modalDraft.classList.add('hidden');
+      syncBattleHud();
+    });
+    container.appendChild(btn);
+  });
+  modalDraft.classList.remove('hidden');
+}
+
+// ==================== MODAL: TECH SHOP ====================
+function openTechModal(): void {
+  modalTech.classList.remove('hidden');
+  renderTechModal();
+}
+
+function renderTechModal(): void {
+  $<HTMLElement>('tech-jade-val').textContent = String(meta.jade);
+  const listEl = $<HTMLElement>('tech-list');
+  listEl.innerHTML = '';
+
+  TECH_CONFIG.forEach((cfg) => {
+    const lv = meta.techLevels[cfg.key];
+    const maxed = lv >= cfg.maxLevel;
+    const cost = getTechCost(cfg.baseCost, lv);
+    const item = document.createElement('div');
+    item.className = 'tech-item';
+    item.innerHTML = `
+      <h3>${cfg.icon} ${cfg.name} (Lv.${lv}/${cfg.maxLevel})</h3>
+      <p>${cfg.desc}</p>
+      <button class="tech-buy-btn" type="button" ${maxed || meta.jade < cost ? 'disabled' : ''}>
+        ${maxed ? '✅ 已达最高级' : `研习升级 · 🪙 ${cost} 和氏璧`}
+      </button>
+    `;
+    item.querySelector('button')!.addEventListener('click', () => {
+      if (maxed || meta.jade < cost) return;
+      meta.jade -= cost;
+      meta.techLevels[cfg.key] += 1;
+      saveMeta(meta);
+      audio.play('build');
+      renderTechModal();
+      renderLobby();
+    });
+    listEl.appendChild(item);
+  });
+}
+
+// ==================== MODAL: RESULT ====================
+function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: number): void {
+  const banner = $<HTMLElement>('result-banner');
+  const sub = $<HTMLElement>('result-sub');
+  banner.textContent = victory ? '🏆 天下归心 · 荡平六国敌营！' : '🔥 孤城血战 · 虽败犹荣';
+  sub.textContent = victory
+    ? `王城岿然不动，主公率三军拔除全部前哨大营！赏赐和氏璧 +${rewardJade}`
+    : `坚守至第 ${stats.wave} 波，已获和氏璧 +${rewardJade}，速往变法科技馆强军再战！`;
+
+  const statsEl = $<HTMLElement>('result-stats');
+  statsEl.innerHTML = `
+    <div class="res-stat-box"><span>坚守波次</span><strong>第 ${stats.wave} 波</strong></div>
+    <div class="res-stat-box"><span>斩杀敌军</span><strong>${stats.enemiesSlain}</strong></div>
+    <div class="res-stat-box"><span>拔除敌营</span><strong>${stats.campsDestroyed} / 3</strong></div>
+    <div class="res-stat-box"><span>施展计策</span><strong>${stats.stratagemsUsed} 次</strong></div>
+    <div class="res-stat-box"><span>习得典故</span><strong>${stats.allusionsPicked} 项</strong></div>
+    <div class="res-stat-box"><span>和氏璧奖赏</span><strong>+${rewardJade} 🪙</strong></div>
+  `;
+  modalResult.classList.remove('hidden');
+}
+
+function closeAllModals(): void {
+  modalStratagems.classList.add('hidden');
+  modalAllusions.classList.add('hidden');
+  modalDraft.classList.add('hidden');
+  modalTech.classList.add('hidden');
+  modalResult.classList.add('hidden');
+  if (inBattle && !engine.awaitingDraft) {
+    engine.paused = false;
+  }
+}
+
+// ==================== INPUT: KEYBOARD & VIRTUAL JOYSTICK ====================
+const keysDown = new Set<string>();
+let joyVecX = 0;
+let joyVecZ = 0;
+
+function syncHeroInput(): void {
+  let x = joyVecX;
+  let z = joyVecZ;
+  if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) x -= 1;
+  if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) x += 1;
+  if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) z -= 1;
+  if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) z += 1;
+  engine.inputMoveX = x;
+  engine.inputMoveZ = z;
+  if (Math.hypot(x, z) > 0.1) {
+    controlsHintEl.classList.add('hidden');
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  if (!inBattle) return;
+  keysDown.add(e.code);
+  syncHeroInput();
+
+  if (e.code === 'Digit1') engine.castStratagem(meta.equippedStratagems[0]);
+  if (e.code === 'Digit2') engine.castStratagem(meta.equippedStratagems[1]);
+  if (e.code === 'Digit3') engine.castStratagem(meta.equippedStratagems[2]);
+  if (e.code === 'Space') {
+    e.preventDefault();
+    engine.toggleCounterAttack();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keysDown.delete(e.code);
+  syncHeroInput();
+});
+
+// Touch/Pointer Virtual Joystick
+const joystickZone = $<HTMLElement>('joystick-zone');
+const joystickKnob = $<HTMLElement>('joystick-knob');
+let joyPointerId: number | null = null;
+const MAX_JOY_RADIUS = 36;
+
+function updateJoystickFromClient(clientX: number, clientY: number): void {
+  const rect = joystickZone.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let dx = clientX - cx;
+  let dy = clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > MAX_JOY_RADIUS) {
+    dx = (dx / dist) * MAX_JOY_RADIUS;
+    dy = (dy / dist) * MAX_JOY_RADIUS;
+  }
+  joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joyVecX = dx / MAX_JOY_RADIUS;
+  joyVecZ = dy / MAX_JOY_RADIUS;
+  syncHeroInput();
+}
+
+function resetJoystick(): void {
+  joyPointerId = null;
+  joyVecX = 0;
+  joyVecZ = 0;
+  joystickKnob.style.transform = 'translate(0px, 0px)';
+  syncHeroInput();
+}
+
+joystickZone.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  joyPointerId = e.pointerId;
+  joystickZone.setPointerCapture(e.pointerId);
+  updateJoystickFromClient(e.clientX, e.clientY);
+});
+
+joystickZone.addEventListener('pointermove', (e) => {
+  if (joyPointerId !== e.pointerId) return;
+  e.stopPropagation();
+  updateJoystickFromClient(e.clientX, e.clientY);
+});
+
+joystickZone.addEventListener('pointerup', (e) => {
+  if (joyPointerId === e.pointerId) resetJoystick();
+});
+joystickZone.addEventListener('pointercancel', resetJoystick);
+
+// ==================== BUTTON WIRING ====================
+$<HTMLButtonElement>('btn-start-battle').addEventListener('click', startBattle);
+$<HTMLButtonElement>('btn-open-stratagems').addEventListener('click', openStratagemsModal);
+$<HTMLButtonElement>('btn-lobby-stratagems-inline').addEventListener('click', openStratagemsModal);
+$<HTMLButtonElement>('btn-open-allusions').addEventListener('click', openAllusionsModal);
+$<HTMLButtonElement>('btn-open-tech').addEventListener('click', openTechModal);
+
+$<HTMLButtonElement>('btn-next-wave').addEventListener('click', () => {
+  engine.triggerNextWaveNow();
+  syncBattleHud();
+});
+
+$<HTMLButtonElement>('btn-toggle-grid').addEventListener('click', (e) => {
+  const active = ensureScene3D().toggleElevationGrid();
+  (e.currentTarget as HTMLButtonElement).classList.toggle('active', active);
+});
+
+$<HTMLButtonElement>('btn-speed').addEventListener('click', (e) => {
+  engine.speedMult = engine.speedMult === 1 ? 2 : 1;
+  (e.currentTarget as HTMLButtonElement).textContent = `${engine.speedMult}x`;
+  (e.currentTarget as HTMLButtonElement).classList.toggle('active', engine.speedMult > 1);
+});
+
+$<HTMLButtonElement>('btn-pause').addEventListener('click', (e) => {
+  engine.paused = !engine.paused;
+  (e.currentTarget as HTMLButtonElement).textContent = engine.paused ? '▶' : '⏸';
+  (e.currentTarget as HTMLButtonElement).classList.toggle('active', engine.paused);
+});
+
+$<HTMLButtonElement>('btn-mute').addEventListener('click', (e) => {
+  const muted = audio.toggleMute();
+  (e.currentTarget as HTMLButtonElement).textContent = muted ? '🔇' : '🔊';
+});
+
+$<HTMLButtonElement>('btn-back-lobby').addEventListener('click', returnToLobby);
+$<HTMLButtonElement>('btn-close-pad').addEventListener('click', () => {
+  engine.selectedPadId = null;
+  padDrawerEl.classList.add('hidden');
+});
+
+btnCounterAttack.addEventListener('click', () => {
+  engine.toggleCounterAttack();
+  syncBattleHud();
+});
+
+$<HTMLButtonElement>('btn-battle-allusions').addEventListener('click', openAllusionsModal);
+$<HTMLButtonElement>('btn-battle-swap-strat').addEventListener('click', openStratagemsModal);
+
+$<HTMLInputElement>('allusion-search').addEventListener('input', renderAllusionsModal);
+
+document.querySelectorAll<HTMLButtonElement>('[data-close-modal]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const id = btn.dataset.closeModal!;
+    $(id).classList.add('hidden');
+    if (inBattle && !engine.awaitingDraft) {
+      engine.paused = false;
+    }
+  });
+});
+
+$<HTMLButtonElement>('btn-retry-battle').addEventListener('click', startBattle);
+$<HTMLButtonElement>('btn-result-lobby').addEventListener('click', returnToLobby);
+$<HTMLButtonElement>('btn-export-replay').addEventListener('click', () => {
+  if (!lastReplayLog) return;
+  const blob = new Blob([JSON.stringify(lastReplayLog, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `zhanguo-3d-wardspire-replay-w${engine.wave}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+window.addEventListener('resize', () => {
+  if (scene3d) scene3d.resize();
+});
+
+// ==================== MAIN 60FPS RENDER LOOP ====================
+let lastTs = performance.now();
+let hudAcc = 0;
+
+function tick(now: number): void {
+  const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
+  lastTs = now;
+
+  if (toastTimer > 0) {
+    toastTimer -= dt;
+    if (toastTimer <= 0) battleToastEl.classList.add('hidden');
+  }
+
+  if (inBattle) {
+    engine.step(dt);
+    ensureScene3D().render();
+    hudAcc += dt;
+    if (hudAcc >= 0.1) {
+      hudAcc = 0;
+      syncBattleHud();
+    }
+  }
+
+  requestAnimationFrame(tick);
+}
+
+// ==================== PLAYTEST AUTOMATION HOOK ====================
+declare global {
+  interface Window {
+    __OHMYGAME_PLAYTEST__?: {
+      snapshot: () => ReturnType<War3DEngine['snapshot']>;
+      reset: (general?: GeneralId) => Promise<void>;
+      setSeed: (seed: number) => void;
+      step: (ms: number) => void;
+      startBattle: () => Promise<void>;
+      buildPad: (padId: string, kind: PadBuildingKind) => boolean;
+      castStratagem: (id: string) => boolean;
+      triggerWave: () => void;
+      toggleCounterAttack: () => boolean;
+      toggleElevationGrid: () => boolean;
+      getPads: () => BuildPad[];
+    };
+  }
+}
+
+window.__OHMYGAME_PLAYTEST__ = {
+  snapshot: () => engine.snapshot(),
+  reset: async (general = 'baiqi') => {
+    selectedGeneral = general;
+    await startBattle();
+  },
+  setSeed: (seed: number) => engine.setSeed(seed),
+  step: (ms: number) => {
+    const steps = Math.max(1, Math.round(ms / 50));
+    for (let i = 0; i < steps; i++) engine.step(0.05);
+    if (inBattle) {
+      ensureScene3D().render();
+      syncBattleHud();
+    }
+  },
+  startBattle,
+  buildPad: (padId, kind) => {
+    const ok = engine.buildOrUpgradePad(padId, kind);
+    syncBattleHud();
+    return ok;
+  },
+  castStratagem: (id) => {
+    const ok = engine.castStratagem(id);
+    syncBattleHud();
+    return ok;
+  },
+  triggerWave: () => {
+    engine.triggerNextWaveNow();
+    syncBattleHud();
+  },
+  toggleCounterAttack: () => {
+    const active = engine.toggleCounterAttack();
+    syncBattleHud();
+    return active;
+  },
+  toggleElevationGrid: () => ensureScene3D().toggleElevationGrid(),
+  getPads: () => engine.pads
+};
+
+// Boot! Paint Lobby instantly, then stream single compressed 3D pack in background!
+renderLobby();
+requestAnimationFrame(tick);
+const preloadBadgeEl = document.getElementById('preload-badge');
+setTimeout(() => {
+  preload3DAssets((p) => {
+    if (!preloadBadgeEl) return;
+    preloadBadgeEl.textContent =
+      p >= 1 ? '⚡ 3D 城防引擎就绪 · 秒开' : `⚡ 3D 极速装载 ${Math.round(p * 100)}%`;
+  }).catch(() => {});
+}, 80);
