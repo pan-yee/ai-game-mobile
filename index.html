@@ -37,6 +37,12 @@
               <button id="btn-claim-idle" class="meta-chip idle-btn" type="button">
                 🌾 离线屯田 <strong id="idle-jade-preview">+60🪙</strong>
               </button>
+              <button id="btn-one-tap-power" class="meta-chip power-up-btn" type="button">
+                ⚡ 一键变强
+              </button>
+              <button id="btn-replay-guide" class="meta-chip guide-replay-btn" type="button">
+                ❓ 引导
+              </button>
             </div>
           </header>
 
@@ -233,6 +239,9 @@
         <!-- Bottom Right Tactical Command Dock -->
         <div class="battle-dock">
           <div class="dock-top-row">
+            <button id="btn-quick-build" class="btn-quick-build" type="button" title="傻瓜式一键在最优位置建塔或升级">
+              ⚡ 一键升级
+            </button>
             <button id="btn-counter-attack" class="btn-counter" type="button">
               ⚔️ 全军反攻
             </button>
@@ -312,7 +321,7 @@
             <div>
               <span class="badge-pill gold">波次凯旋 · 典故三选一</span>
               <h2>择一战国典故，敕令三军！</h2>
-              <p class="modal-sub">点亮新典故将永久收录至百典图鉴，并累积羁绊共鸣</p>
+              <p class="modal-sub" id="draft-countdown-sub">点亮新典故永久收录百典图鉴（6 秒后自动选【⭐ 推荐】）</p>
             </div>
           </div>
           <div id="draft-cards" class="draft-cards"></div>
@@ -431,6 +440,18 @@
           </div>
 
           <div id="daily-quests-list" class="tech-list"></div>
+        </div>
+      </div>
+
+      <!-- ==================== NON-BLOCKING 4-STEP SPOTLIGHT ONBOARDING GUIDE ==================== -->
+      <div id="guide-bar" class="guide-bar hidden" role="dialog" aria-label="新手操作引导">
+        <div class="guide-body">
+          <span id="guide-step-badge" class="badge-pill gold">新手引导 1/4</span>
+          <p id="guide-text" class="guide-text"></p>
+        </div>
+        <div class="guide-actions">
+          <button id="btn-guide-next" class="btn-guide-next" type="button">知道了 · 下一步 ▸</button>
+          <button id="btn-guide-skip" class="btn-guide-skip" type="button">跳过</button>
         </div>
       </div>
     </div>

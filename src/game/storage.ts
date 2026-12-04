@@ -32,6 +32,7 @@ export interface MetaProgress {
   dailyChallengeClearedDate: string;
   lastIdleClaimMs: number;
   dailyProgressDate: string;
+  onboardingDone: boolean;
   dailyProgress: {
     kills: number;
     stratagems: number;
@@ -190,6 +191,7 @@ export const DEFAULT_META: MetaProgress = {
   dailyChallengeClearedDate: '',
   lastIdleClaimMs: Date.now() - 45 * 60 * 1000, // Start with 45 min warm granary reward ready to claim!
   dailyProgressDate: '',
+  onboardingDone: false,
   dailyProgress: {
     kills: 0,
     stratagems: 0,
@@ -334,6 +336,7 @@ export function loadMeta(): MetaProgress {
           : Date.now() - 45 * 60 * 1000,
       dailyProgressDate:
         typeof parsed.dailyProgressDate === 'string' ? parsed.dailyProgressDate : '',
+      onboardingDone: Boolean(parsed.onboardingDone),
       dailyProgress:
         parsed.dailyProgress && typeof parsed.dailyProgress === 'object'
           ? {

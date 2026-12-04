@@ -434,14 +434,16 @@ export class War3DEngine {
   killComboTimer = 0;
   activeBoss: { name: string; hp: number; maxHp: number } | null = null;
 
-  // Autonomous Commander & Path-Planning AI (ON by default!)
+  // Autonomous Commander, Auto-Upgrade Steward & Path-Planning AI (ON by default!)
   autoBattle = true;
+  autoUpgrade = true;
   manualOverrideTimer = 0;
   autoIntentText = '巡城备战 · 搜集刀币';
   autoPlanWaypoints: Array<{ x: number; z: number }> = [];
   private autoTargetPadId: string | null = null;
   private autoTargetPadKind: PadBuildingKind | null = null;
   private autoDecisionCd = 0;
+  private autoUpgradeCd = 1.6;
 
   // 100 Allusions active run deck + bond counts
   activeAllusions: WarringAllusion[] = [];
@@ -628,6 +630,7 @@ export class War3DEngine {
     this.autoTargetPadId = null;
     this.autoTargetPadKind = null;
     this.autoDecisionCd = 0;
+    this.autoUpgradeCd = 1.6;
 
     const tech = this.meta.techLevels;
     const relic = computeRelicTotals(this.meta.relicLevels);
@@ -1312,6 +1315,17 @@ export class War3DEngine {
     this.globalFearTimer = Math.max(0, this.globalFearTimer - dt);
     this.feverTimer = Math.max(0, this.feverTimer - dt);
     this.updateTreasureChests(dt);
+    if (this.autoBattle && this.autoUpgrade) {
+      this.autoUpgradeCd -= dt;
+      if (this.autoUpgradeCd <= 0) {
+        this.autoUpgradeCd = 1.75;
+        const plan = this.getBestBuildRecommendation();
+        // Steward auto-builds/upgrades when gold comfortably covers it (keeps hero moving smoothly!)
+        if (plan && this.gold >= plan.cost) {
+          this.buildOrUpgradePad(plan.pad.id, plan.kind);
+        }
+      }
+    }
     if (this.waveActive) {
       this.heroRage = Math.min(100, this.heroRage + dt * 1.8);
     }
@@ -1548,21 +1562,28 @@ export class War3DEngine {
     return [{ x: tx, z: tz }];
   }
 
-  private pickOptimalAutoPad(): { pad: BuildPad; kind: PadBuildingKind; label: string } | null {
+  /** Public foolproof 1-tap helper: returns the single best next build/upgrade recommendation */
+  getBestBuildRecommendation(): {
+    pad: BuildPad;
+    kind: PadBuildingKind;
+    cost: number;
+    shortLabel: string;
+    label: string;
+  } | null {
     const farmCount = this.pads.filter((p) => p.kind === 'farm').length;
     const barracksCount = this.pads.filter((p) => p.kind === 'barracks').length;
     const towerCount = this.pads.filter(
       (p) => p.kind === 'crossbow' || p.kind === 'catapult' || p.kind === 'beacon'
     ).length;
 
-    const candidates: Array<{ pad: BuildPad; kind: PadBuildingKind; score: number }> = [];
+    const candidates: Array<{ pad: BuildPad; kind: PadBuildingKind; cost: number; score: number }> = [];
 
     for (const pad of this.pads) {
       if (pad.level >= 3) continue;
       if (!pad.kind) {
         for (const k of pad.allowedKinds) {
           const cost = this.getPadCost(pad, k);
-          if (cost === null || this.gold < cost) continue;
+          if (cost === null) continue;
           let score = 10;
           if (k === 'farm' && farmCount < 2) score += farmCount === 0 ? 85 : 42;
           if (pad.elevation >= 3 && (k === 'crossbow' || k === 'catapult' || k === 'beacon')) {
@@ -1571,25 +1592,44 @@ export class War3DEngine {
             if (k === 'beacon' && towerCount === 2) score += 10;
           }
           if (k === 'barracks' && barracksCount < 2) score += barracksCount === 0 ? 68 : 35;
-          score -= Math.hypot(pad.x - this.hero.x, pad.z - this.hero.z) * 0.4;
-          candidates.push({ pad, kind: k, score });
+          if (this.gold >= cost) score += 30;
+          score -= Math.hypot(pad.x - this.hero.x, pad.z - this.hero.z) * 0.35;
+          candidates.push({ pad, kind: k, cost, score });
         }
       } else {
         const cost = this.getPadCost(pad, pad.kind);
-        if (cost === null || this.gold < cost) continue;
+        if (cost === null) continue;
         let score = 48 + (pad.elevation >= 3 ? 20 : 0) - pad.level * 8;
-        score -= Math.hypot(pad.x - this.hero.x, pad.z - this.hero.z) * 0.35;
-        candidates.push({ pad, kind: pad.kind, score });
+        if (this.gold >= cost) score += 30;
+        score -= Math.hypot(pad.x - this.hero.x, pad.z - this.hero.z) * 0.3;
+        candidates.push({ pad, kind: pad.kind, cost, score });
       }
     }
 
     if (candidates.length === 0) return null;
     candidates.sort((a, b) => b.score - a.score);
     const best = candidates[0];
-    const action = best.pad.kind
-      ? `升级${PAD_CONFIGS[best.kind].shortName}`
-      : `抢筑${PAD_CONFIGS[best.kind].shortName}`;
-    return { pad: best.pad, kind: best.kind, label: `${action}（${best.pad.name}）` };
+    const cfg = PAD_CONFIGS[best.kind];
+    const verb = best.pad.kind ? '升' : '建';
+    return {
+      pad: best.pad,
+      kind: best.kind,
+      cost: best.cost,
+      shortLabel: `${verb}${cfg.shortName}`,
+      label: `${best.pad.kind ? '升级' : '抢筑'}${cfg.shortName}（${best.pad.name}）`
+    };
+  }
+
+  quickBestBuildOrUpgrade(): boolean {
+    const rec = this.getBestBuildRecommendation();
+    if (!rec || this.gold < rec.cost) return false;
+    return this.buildOrUpgradePad(rec.pad.id, rec.kind);
+  }
+
+  private pickOptimalAutoPad(): { pad: BuildPad; kind: PadBuildingKind; label: string } | null {
+    const rec = this.getBestBuildRecommendation();
+    if (!rec || this.gold < rec.cost) return null;
+    return { pad: rec.pad, kind: rec.kind, label: rec.label };
   }
 
   private updateAutoCommander(dt: number): void {

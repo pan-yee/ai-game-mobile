@@ -137,7 +137,14 @@ const minimapCtx = minimapCanvas.getContext('2d')!;
 const btnQualityEl = $<HTMLButtonElement>('btn-quality');
 const btnAutoBattleEl = $<HTMLButtonElement>('btn-auto-battle');
 const hudAutoIntentEl = $<HTMLElement>('hud-auto-intent');
+const btnQuickBuildEl = $<HTMLButtonElement>('btn-quick-build');
+const guideBarEl = $<HTMLElement>('guide-bar');
+const guideStepBadgeEl = $<HTMLElement>('guide-step-badge');
+const guideTextEl = $<HTMLElement>('guide-text');
+const btnGuideNextEl = $<HTMLButtonElement>('btn-guide-next');
 let cutinTimer = 0;
+let draftAutoTimer: number | null = null;
+let guideStep = 0; // 0 = inactive, 1..4 = active steps
 
 // ==================== ENGINE & 3D SCENE ====================
 let scene3d: War3DScene | null = null;
@@ -519,12 +526,17 @@ async function startBattle(
   padDrawerEl.classList.add('hidden');
   renderBattleStratagemDock();
   syncBattleHud();
+  if (guideStep === 1 || guideStep === 2) {
+    showGuideStep(3);
+  }
 }
 
 function returnToLobby(): void {
+  clearDraftAutoTimer();
   inBattle = false;
   engine.paused = false;
   closeAllModals();
+  if (guideStep >= 3) showGuideStep(0);
   screenBattle.classList.remove('active');
   screenLobby.classList.add('active');
   saveMeta(meta);
@@ -674,12 +686,22 @@ function syncBattleHud(): void {
     feverOverlayEl.classList.add('hidden');
   }
 
-  // Autonomous Commander HUD state
+  // Autonomous Commander HUD state & Foolproof 1-Tap Quick Build/Upgrade button
   btnAutoBattleEl.classList.toggle('active', engine.autoBattle);
   btnAutoBattleEl.textContent = engine.autoBattle ? '🤖 巡战' : '🖐️ 手动';
   hudAutoIntentEl.textContent = engine.autoBattle
-    ? `🤖 ${engine.autoIntentText}`
+    ? `🤖 自动升级中 · ${engine.autoIntentText}`
     : '🖐️ 手动操马模式（点击顶部可重开巡战）';
+
+  const rec = engine.getBestBuildRecommendation();
+  if (rec) {
+    const canAfford = engine.gold >= rec.cost && !engine.ended;
+    btnQuickBuildEl.disabled = !canAfford;
+    btnQuickBuildEl.textContent = `⚡ ${rec.shortLabel} ${rec.cost}🪙`;
+  } else {
+    btnQuickBuildEl.disabled = true;
+    btnQuickBuildEl.textContent = '✅ 全图满级';
+  }
 
   // Redraw Tactical Minimap Radar
   drawMinimap();
@@ -910,35 +932,84 @@ function renderAllusionsModal(): void {
   }
 }
 
-// ==================== MODAL: BETWEEN-WAVE ALLUSION DRAFT ====================
+// ==================== MODAL: BETWEEN-WAVE ALLUSION DRAFT (WITH 6S AUTO-PICK!) ====================
+function clearDraftAutoTimer(): void {
+  if (draftAutoTimer !== null) {
+    window.clearInterval(draftAutoTimer);
+    draftAutoTimer = null;
+  }
+}
+
 function openDraftModal(choices: WarringAllusion[]): void {
+  clearDraftAutoTimer();
   const container = $<HTMLElement>('draft-cards');
   container.innerHTML = '';
-  choices.forEach((a) => {
+
+  // Score best synergy card for foolproof ⭐ Recommended badge + auto-pick!
+  const rarityScore: Record<string, number> = { 良策: 1, 奇谋: 2, 国士: 3, 天命: 4 };
+  let bestIdx = 0;
+  let bestScore = -1;
+  choices.forEach((a, idx) => {
+    const bondCount = engine.bondCounts[a.bond];
+    const score = (bondCount === 2 || bondCount === 5 ? 10 : bondCount * 2) + (rarityScore[a.rarity] || 1);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = idx;
+    }
+  });
+
+  const choose = (a: WarringAllusion) => {
+    clearDraftAutoTimer();
+    engine.pickAllusion(a.id);
+    saveMeta(meta);
+    modalDraft.classList.add('hidden');
+    syncBattleHud();
+  };
+
+  choices.forEach((a, idx) => {
     const bi = BOND_INFO[a.bond];
     const curCount = engine.bondCounts[a.bond];
     const isNew = !meta.discoveredAllusions.includes(a.id);
+    const isRec = idx === bestIdx;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'draft-card';
+    btn.className = `draft-card${isRec ? ' recommended' : ''}`;
     btn.innerHTML = `
       <div class="cc-head">
         <span class="badge-pill gold">${bi.icon} ${bi.name} (${curCount}→${curCount + 1})</span>
-        <span class="cc-tag">${a.era} · ${a.rarity}${isNew ? ' · NEW!' : ''}</span>
+        <span class="cc-tag">${isRec ? '⭐ 推荐 · ' : ''}${a.era} · ${a.rarity}${isNew ? ' · NEW' : ''}</span>
       </div>
       <h3>#${String(a.id).padStart(3, '0')} ${a.name}</h3>
       <div class="draft-story">${a.story}</div>
       <div class="draft-effect">✨ ${a.effectDesc}</div>
     `;
-    btn.addEventListener('click', () => {
-      engine.pickAllusion(a.id);
-      saveMeta(meta);
-      modalDraft.classList.add('hidden');
-      syncBattleHud();
-    });
+    btn.addEventListener('click', () => choose(a));
     container.appendChild(btn);
   });
+
   modalDraft.classList.remove('hidden');
+
+  // Foolproof 6-second auto-pick countdown so hands-free players never get stuck!
+  let secs = 6;
+  const subEl = $<HTMLElement>('draft-countdown-sub');
+  const bestCard = choices[bestIdx];
+  const updateSub = () => {
+    subEl.textContent = engine.autoBattle
+      ? `点选任意典故，或 ${secs} 秒后自动习得【⭐ ${bestCard.name}】继续战斗！`
+      : '点亮新典故将永久收录至百典图鉴，并累积羁绊共鸣';
+  };
+  updateSub();
+
+  if (engine.autoBattle) {
+    draftAutoTimer = window.setInterval(() => {
+      secs -= 1;
+      if (secs <= 0) {
+        choose(bestCard);
+      } else {
+        updateSub();
+      }
+    }, 1000);
+  }
 }
 
 // ==================== MODAL: TECH SHOP ====================
@@ -1018,6 +1089,142 @@ function openCampaignsModal(): void {
   }
 }
 
+// ==================== 4-STEP INTERACTIVE SPOTLIGHT ONBOARDING GUIDE ====================
+function clearGuideSpotlights(): void {
+  document.querySelectorAll('.guide-spotlight').forEach((el) => el.classList.remove('guide-spotlight'));
+}
+
+function showGuideStep(step: number): void {
+  clearGuideSpotlights();
+  guideStep = step;
+  if (step <= 0 || step > 4) {
+    guideBarEl.classList.add('hidden');
+    meta.onboardingDone = true;
+    saveMeta(meta);
+    return;
+  }
+
+  guideBarEl.classList.remove('hidden');
+  guideStepBadgeEl.textContent = `新手引导 ${step} / 4`;
+
+  let targetId = '';
+  if (step === 1) {
+    targetId = 'btn-open-relics';
+    guideTextEl.textContent =
+      '👆 新主公豪礼！先点下方高亮的【🎰 虎符寻宝】免费五连抽传世神兵，或点顶部【⚡ 一键变强】秒升战力！';
+    btnGuideNextEl.textContent = '下一步 ▸';
+  } else if (step === 2) {
+    targetId = 'btn-start-battle';
+    guideTextEl.textContent =
+      '👆 点高亮的【🥁 出征第 1 关】进入 3D 战场！已默认开启【🤖 自主巡战 + 自动升级】，躺着也能爽推敌营！';
+    btnGuideNextEl.textContent = '直接出征 ▸';
+  } else if (step === 3) {
+    targetId = 'btn-quick-build';
+    guideTextEl.textContent =
+      '👆 战场傻瓜式操作：主公会自动打怪建塔，你随时可点【⚡ 一键建/升】秒筑高台，怒气满点【Q 无双】清屏！';
+    btnGuideNextEl.textContent = '下一步 ▸';
+  } else if (step === 4) {
+    targetId = 'btn-counter-attack';
+    guideTextEl.textContent =
+      '👆 最后一招：点【⚔️ 全军反攻】率锐士推平敌营即大捷！右下角【三十六计】火烧敌阵爽度拉满！';
+    btnGuideNextEl.textContent = '完成引导 ✓';
+  }
+
+  const target = document.getElementById(targetId);
+  if (target) {
+    target.classList.add('guide-spotlight');
+    target.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+// ==================== LOBBY 1-TAP FOOLPROOF POWER-UP ====================
+function runOneTapPowerUp(): void {
+  ensureDailyReset(meta);
+  const beforePower = computeAccountPower(meta);
+  let gainedJade = 0;
+  let gainedTickets = 0;
+  let techUpgrades = 0;
+
+  // 1. Claim offline idle granary
+  const idle = computeIdleGranaryReward(meta);
+  if (idle.jade > 0) {
+    meta.jade += idle.jade;
+    meta.tickets += idle.tickets;
+    meta.lastIdleClaimMs = Date.now();
+    gainedJade += idle.jade;
+    gainedTickets += idle.tickets;
+  }
+
+  // 2. Claim daily sign-in supply
+  const daily = claimDailySupply(meta);
+  if (daily > 0) gainedJade += daily;
+
+  // 3. Claim ready daily quests + 100 activity grand chest
+  let activity = 0;
+  for (const q of DAILY_QUESTS) {
+    const claimed = meta.dailyProgress.claimedQuestIds.includes(q.id);
+    if (claimed) {
+      activity += q.activity;
+    } else if (q.getCurrent(meta) >= q.target) {
+      meta.dailyProgress.claimedQuestIds.push(q.id);
+      meta.jade += q.rewardJade;
+      gainedJade += q.rewardJade;
+      activity += q.activity;
+    }
+  }
+  if (activity >= 100 && !meta.dailyProgress.claimedGrandChest) {
+    meta.dailyProgress.claimedGrandChest = true;
+    meta.jade += 200;
+    meta.tickets += 3;
+    gainedJade += 200;
+    gainedTickets += 3;
+  }
+
+  // 4. Claim ready achievements
+  for (const ach of ACHIEVEMENTS) {
+    if (meta.claimedAchievements.includes(ach.id)) continue;
+    const { current, target } = ach.check(meta);
+    if (current >= target) {
+      meta.claimedAchievements.push(ach.id);
+      meta.jade += ach.rewardJade;
+      gainedJade += ach.rewardJade;
+    }
+  }
+
+  // 5. Auto-upgrade cheapest available Shang Yang Tech!
+  while (true) {
+    const affordable = TECH_CONFIG.map((cfg) => {
+      const lv = meta.techLevels[cfg.key];
+      const cost = getTechCost(cfg.baseCost, lv);
+      return { cfg, lv, cost };
+    })
+      .filter((x) => x.lv < x.cfg.maxLevel && meta.jade >= x.cost)
+      .sort((a, b) => a.cost - b.cost);
+    if (affordable.length === 0) break;
+    const pick = affordable[0];
+    meta.jade -= pick.cost;
+    meta.techLevels[pick.cfg.key] += 1;
+    techUpgrades += 1;
+  }
+
+  saveMeta(meta);
+  renderLobby();
+  const deltaPower = computeAccountPower(meta) - beforePower;
+  audio.play(techUpgrades > 0 || gainedJade > 0 ? 'ultimate' : 'ui');
+
+  if (techUpgrades === 0 && gainedJade === 0 && gainedTickets === 0) {
+    if (meta.tickets > 0) {
+      openRelicsModal();
+    } else {
+      alert('✨ 当前奖励已全领、和氏璧已尽数升级！快点击「出征」赢取更多和氏璧与虎符吧！');
+    }
+  } else {
+    alert(
+      `⚡ 一键变强完成！\n${gainedJade > 0 ? `• 自动领奖：+${gainedJade} 和氏璧${gainedTickets > 0 ? ` +${gainedTickets} 虎符` : ''}\n` : ''}${techUpgrades > 0 ? `• 商鞅科技自动连升：+${techUpgrades} 级\n` : ''}• 综合战力暴涨：+${deltaPower}（当前 ${computeAccountPower(meta).toLocaleString()}）！`
+    );
+  }
+}
+
 // ==================== MODAL: 16 WARRING RELICS GACHA ====================
 function openRelicsModal(lastPulls?: PullResult[]): void {
   modalRelics.classList.remove('hidden');
@@ -1080,6 +1287,7 @@ function handleRelicPull(count: 1 | 5): void {
   audio.play(results.some((r) => r.relic.rarity === '传国' || r.relic.rarity === '绝世') ? 'ultimate' : 'victory');
   openRelicsModal(results);
   renderLobby();
+  if (guideStep === 1) showGuideStep(2);
 }
 
 // ==================== MODAL: DAILY QUESTS ====================
@@ -1324,6 +1532,29 @@ $<HTMLButtonElement>('btn-open-relics').addEventListener('click', () => {
   audio.play('ui');
   openRelicsModal();
 });
+$<HTMLButtonElement>('btn-one-tap-power').addEventListener('click', runOneTapPowerUp);
+$<HTMLButtonElement>('btn-replay-guide').addEventListener('click', () => {
+  audio.play('ui');
+  showGuideStep(1);
+});
+btnQuickBuildEl.addEventListener('click', () => {
+  if (engine.quickBestBuildOrUpgrade()) {
+    syncBattleHud();
+    if (guideStep === 3) showGuideStep(4);
+  }
+});
+btnGuideNextEl.addEventListener('click', () => {
+  audio.play('ui');
+  if (guideStep === 2 && !inBattle) {
+    startBattle('campaign');
+  } else {
+    showGuideStep(guideStep + 1);
+  }
+});
+$<HTMLButtonElement>('btn-guide-skip').addEventListener('click', () => {
+  audio.play('ui');
+  showGuideStep(0);
+});
 $<HTMLButtonElement>('btn-pull-1').addEventListener('click', () => handleRelicPull(1));
 $<HTMLButtonElement>('btn-pull-5').addEventListener('click', () => handleRelicPull(5));
 $<HTMLButtonElement>('btn-open-quests').addEventListener('click', () => {
@@ -1436,6 +1667,7 @@ $<HTMLButtonElement>('btn-close-pad').addEventListener('click', () => {
 
 btnCounterAttack.addEventListener('click', () => {
   engine.toggleCounterAttack();
+  if (guideStep === 4) showGuideStep(0);
   syncBattleHud();
 });
 
@@ -1579,9 +1811,12 @@ window.__OHMYGAME_PLAYTEST__ = {
   getPads: () => engine.pads
 };
 
-// Boot! Paint Lobby instantly, then stream single compressed 3D pack in background!
+// Boot! Paint Lobby instantly, show 4-step guide for first-time players, then stream 3D pack!
 renderLobby();
 requestAnimationFrame(tick);
+if (!meta.onboardingDone) {
+  setTimeout(() => showGuideStep(1), 280);
+}
 const preloadBadgeEl = document.getElementById('preload-badge');
 setTimeout(() => {
   preload3DAssets((p) => {

@@ -210,4 +210,27 @@ describe('War3DEngine + @wardspire/core Simulation', () => {
     engine.castStratagem('weiwei_jiuzhao');
     expect(engine.ended).toBe(false);
   });
+
+  it('supports foolproof 1-tap quickBestBuildOrUpgrade and background steward autoUpgrade', () => {
+    const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    engine.setSeed(2026);
+    engine.gold = 120;
+
+    const rec1 = engine.getBestBuildRecommendation();
+    expect(rec1).not.toBeNull();
+    expect(rec1!.cost).toBeGreaterThan(0);
+
+    const beforeBuilt = engine.stats.towersBuilt;
+    expect(engine.quickBestBuildOrUpgrade()).toBe(true);
+    expect(engine.stats.towersBuilt).toBe(beforeBuilt + 1);
+
+    // Verify steward autoUpgrade automatically upgrades structures when gold is abundant
+    engine.gold = 350;
+    const totalLevelsBefore = engine.pads.reduce((sum, p) => sum + p.level, 0);
+    for (let i = 0; i < 120; i++) {
+      engine.step(0.05);
+    }
+    const totalLevelsAfter = engine.pads.reduce((sum, p) => sum + p.level, 0);
+    expect(totalLevelsAfter).toBeGreaterThan(totalLevelsBefore + 1);
+  });
 });
