@@ -420,6 +420,15 @@ export class War3DEngine {
   killComboTimer = 0;
   activeBoss: { name: string; hp: number; maxHp: number } | null = null;
 
+  // Autonomous Commander & Path-Planning AI (ON by default!)
+  autoBattle = true;
+  manualOverrideTimer = 0;
+  autoIntentText = '巡城备战 · 搜集刀币';
+  autoPlanWaypoints: Array<{ x: number; z: number }> = [];
+  private autoTargetPadId: string | null = null;
+  private autoTargetPadKind: PadBuildingKind | null = null;
+  private autoDecisionCd = 0;
+
   // 100 Allusions active run deck + bond counts
   activeAllusions: WarringAllusion[] = [];
   bondCounts: Record<AllusionBond, number> = {
@@ -554,7 +563,7 @@ export class War3DEngine {
 
     this.wave = 0;
     this.waveActive = false;
-    this.prepTimer = 8;
+    this.prepTimer = 5;
     this.spawnQueue = [];
     this.counterAttackMode = false;
     this.selectedPadId = null;
@@ -572,6 +581,12 @@ export class War3DEngine {
     this.killCombo = 0;
     this.killComboTimer = 0;
     this.activeBoss = null;
+    this.manualOverrideTimer = 0;
+    this.autoIntentText = '智能规划：搜集刀币与抢筑高台';
+    this.autoPlanWaypoints = [];
+    this.autoTargetPadId = null;
+    this.autoTargetPadKind = null;
+    this.autoDecisionCd = 0;
 
     const tech = this.meta.techLevels;
     this.gold = this.stage.startGold + tech.shangYangTax * 15;
@@ -811,6 +826,32 @@ export class War3DEngine {
         : '全军回防王城要冲，固守高台防线！'
     );
     return this.counterAttackMode;
+  }
+
+  toggleAutoBattle(): boolean {
+    this.autoBattle = !this.autoBattle;
+    this.manualOverrideTimer = 0;
+    if (!this.autoBattle) {
+      this.autoPlanWaypoints = [];
+      this.autoIntentText = '手动操马模式';
+    } else {
+      this.autoDecisionCd = 0;
+      this.autoIntentText = '智能巡战已接管';
+    }
+    this.callbacks.onSfx?.('ui');
+    this.callbacks.onToast?.(
+      this.autoBattle ? '智能巡战' : '手动模式',
+      this.autoBattle
+        ? '🤖 主公已开启自主战斗与路线规划（随时摇杆/点击可瞬时接管）'
+        : '🖐️ 已切换为纯手动控制模式'
+    );
+    return this.autoBattle;
+  }
+
+  notifyManualControl(duration = 4.5): void {
+    this.manualOverrideTimer = duration;
+    this.autoPlanWaypoints = [];
+    this.autoIntentText = '手动接管中…';
   }
 
   castStratagem(stratagemId: string): boolean {
@@ -1261,16 +1302,33 @@ export class War3DEngine {
     if (Math.hypot(vx, vz) > 0.05) {
       this.hero.moveTargetX = null;
       this.hero.moveTargetZ = null;
-    } else if (this.hero.moveTargetX !== null && this.hero.moveTargetZ !== null) {
-      const dx = this.hero.moveTargetX - this.hero.x;
-      const dz = this.hero.moveTargetZ - this.hero.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 0.6) {
-        this.hero.moveTargetX = null;
-        this.hero.moveTargetZ = null;
-      } else {
-        vx = dx / d;
-        vz = dz / d;
+      this.manualOverrideTimer = 4.5;
+      this.autoPlanWaypoints = [];
+      this.autoIntentText = '手动操马中…';
+    } else {
+      if (this.manualOverrideTimer > 0) {
+        this.manualOverrideTimer = Math.max(0, this.manualOverrideTimer - dt);
+      }
+      if (this.autoBattle && this.manualOverrideTimer <= 0) {
+        this.updateAutoCommander(dt);
+      }
+
+      if (this.hero.moveTargetX !== null && this.hero.moveTargetZ !== null) {
+        const dx = this.hero.moveTargetX - this.hero.x;
+        const dz = this.hero.moveTargetZ - this.hero.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.65) {
+          this.hero.moveTargetX = null;
+          this.hero.moveTargetZ = null;
+          if (this.autoPlanWaypoints.length > 1) {
+            this.autoPlanWaypoints.shift();
+            this.hero.moveTargetX = this.autoPlanWaypoints[0].x;
+            this.hero.moveTargetZ = this.autoPlanWaypoints[0].z;
+          }
+        } else {
+          vx = dx / d;
+          vz = dz / d;
+        }
       }
     }
 
@@ -1279,8 +1337,15 @@ export class War3DEngine {
       const speed = 9.2 * mods.heroSpeed;
       const nx = vx / Math.max(1, len);
       const nz = vz / Math.max(1, len);
-      this.hero.x = clamp(this.hero.x + nx * speed * dt, -22, 22);
-      this.hero.z = clamp(this.hero.z + nz * speed * dt, -22, 22);
+      let nextX = clamp(this.hero.x + nx * speed * dt, -22, 22);
+      let nextZ = clamp(this.hero.z + nz * speed * dt, -22, 22);
+      const keepDist = Math.hypot(nextX, nextZ);
+      if (keepDist < 3.6 && keepDist > 0.01) {
+        nextX = (nextX / keepDist) * 3.6;
+        nextZ = (nextZ / keepDist) * 3.6;
+      }
+      this.hero.x = nextX;
+      this.hero.z = nextZ;
       this.hero.yaw = Math.atan2(nx, nz);
     }
 
@@ -1292,11 +1357,20 @@ export class War3DEngine {
     for (const pad of this.pads) {
       pad.fireFlash = Math.max(0, pad.fireFlash - dt * 3);
       const d = Math.hypot(this.hero.x - pad.x, this.hero.z - pad.z);
-      const cost = this.getPadCost(pad);
-      if (d < 2.2 && cost !== null && this.gold >= cost) {
+      const preferredKind =
+        this.autoBattle && pad.id === this.autoTargetPadId && this.autoTargetPadKind
+          ? this.autoTargetPadKind
+          : undefined;
+      const cost = this.getPadCost(pad, preferredKind);
+      if (d < 2.35 && cost !== null && this.gold >= cost) {
         pad.standProgress = Math.min(1, pad.standProgress + dt * 1.65);
         if (pad.standProgress >= 1) {
-          this.buildOrUpgradePad(pad.id);
+          this.buildOrUpgradePad(pad.id, preferredKind);
+          if (pad.id === this.autoTargetPadId) {
+            this.autoTargetPadId = null;
+            this.autoTargetPadKind = null;
+            this.autoDecisionCd = 0;
+          }
         }
       } else {
         pad.standProgress = Math.max(0, pad.standProgress - dt * 2.5);
@@ -1367,6 +1441,172 @@ export class War3DEngine {
         }
       }
     }
+  }
+
+  private buildSafeRoute(tx: number, tz: number): Array<{ x: number; z: number }> {
+    const sx = this.hero.x;
+    const sz = this.hero.z;
+    const dx = tx - sx;
+    const dz = tz - sz;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.8) return [{ x: tx, z: tz }];
+
+    const tProj = clamp(-(sx * dx + sz * dz) / (len * len), 0, 1);
+    const closestX = sx + dx * tProj;
+    const closestZ = sz + dz * tProj;
+    const closestDist = Math.hypot(closestX, closestZ);
+
+    if (closestDist < 4.5 && len > 3.5) {
+      const perpX = -dz / len;
+      const perpZ = dx / len;
+      const sign = closestX * perpX + closestZ * perpZ >= 0 ? 1 : -1;
+      const wpX = clamp(perpX * sign * 5.6, -20, 20);
+      const wpZ = clamp(perpZ * sign * 5.6, -20, 20);
+      return [
+        { x: wpX, z: wpZ },
+        { x: tx, z: tz }
+      ];
+    }
+    return [{ x: tx, z: tz }];
+  }
+
+  private pickOptimalAutoPad(): { pad: BuildPad; kind: PadBuildingKind; label: string } | null {
+    const farmCount = this.pads.filter((p) => p.kind === 'farm').length;
+    const barracksCount = this.pads.filter((p) => p.kind === 'barracks').length;
+    const towerCount = this.pads.filter(
+      (p) => p.kind === 'crossbow' || p.kind === 'catapult' || p.kind === 'beacon'
+    ).length;
+
+    const candidates: Array<{ pad: BuildPad; kind: PadBuildingKind; score: number }> = [];
+
+    for (const pad of this.pads) {
+      if (pad.level >= 3) continue;
+      if (!pad.kind) {
+        for (const k of pad.allowedKinds) {
+          const cost = this.getPadCost(pad, k);
+          if (cost === null || this.gold < cost) continue;
+          let score = 10;
+          if (k === 'farm' && farmCount < 2) score += farmCount === 0 ? 85 : 42;
+          if (pad.elevation >= 3 && (k === 'crossbow' || k === 'catapult' || k === 'beacon')) {
+            score += 75 - towerCount * 6;
+            if (k === 'catapult' && towerCount === 1) score += 12;
+            if (k === 'beacon' && towerCount === 2) score += 10;
+          }
+          if (k === 'barracks' && barracksCount < 2) score += barracksCount === 0 ? 68 : 35;
+          score -= Math.hypot(pad.x - this.hero.x, pad.z - this.hero.z) * 0.4;
+          candidates.push({ pad, kind: k, score });
+        }
+      } else {
+        const cost = this.getPadCost(pad, pad.kind);
+        if (cost === null || this.gold < cost) continue;
+        let score = 48 + (pad.elevation >= 3 ? 20 : 0) - pad.level * 8;
+        score -= Math.hypot(pad.x - this.hero.x, pad.z - this.hero.z) * 0.35;
+        candidates.push({ pad, kind: pad.kind, score });
+      }
+    }
+
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => b.score - a.score);
+    const best = candidates[0];
+    const action = best.pad.kind
+      ? `升级${PAD_CONFIGS[best.kind].shortName}`
+      : `抢筑${PAD_CONFIGS[best.kind].shortName}`;
+    return { pad: best.pad, kind: best.kind, label: `${action}（${best.pad.name}）` };
+  }
+
+  private updateAutoCommander(dt: number): void {
+    this.autoDecisionCd -= dt;
+    if (this.autoDecisionCd > 0) return;
+    this.autoDecisionCd = 0.35;
+
+    const liveEnemies = this.enemies.filter((e) => e.hp > 0 && e.charmTimer <= 0);
+    if (this.heroRage >= 100 && (liveEnemies.length >= 4 || this.activeBoss !== null)) {
+      this.castHeroUltimate();
+    }
+
+    if ((liveEnemies.length >= 6 || this.activeBoss !== null) && this.gold >= 38) {
+      for (const sid of this.meta.equippedStratagems) {
+        if (this.castStratagem(sid)) break;
+      }
+    }
+
+    const aliveCamps = this.camps.filter((c) => !c.destroyed);
+    const builtCount = this.pads.filter((p) => p.kind !== null).length;
+    if (!this.counterAttackMode && aliveCamps.length > 0 && builtCount >= 3 && this.allies.length >= 2 && liveEnemies.length <= 5) {
+      this.counterAttackMode = true;
+    } else if (this.counterAttackMode && this.keepHp < this.keepMaxHp * 0.45 && liveEnemies.length >= 8) {
+      this.counterAttackMode = false;
+    }
+
+    const urgentEnemies = [...liveEnemies].sort(
+      (a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)
+    );
+    if (urgentEnemies[0] && Math.hypot(urgentEnemies[0].x, urgentEnemies[0].z) < 9.8) {
+      const target = urgentEnemies[0];
+      const d = Math.hypot(target.x - this.hero.x, target.z - this.hero.z);
+      const standX = target.x + ((this.hero.x - target.x) / (d || 1)) * 3.8;
+      const standZ = target.z + ((this.hero.z - target.z) / (d || 1)) * 3.8;
+      this.autoPlanWaypoints = this.buildSafeRoute(clamp(standX, -20, 20), clamp(standZ, -20, 20));
+      this.hero.moveTargetX = this.autoPlanWaypoints[0].x;
+      this.hero.moveTargetZ = this.autoPlanWaypoints[0].z;
+      this.autoIntentText = '紧急回防：拦截逼近王城的敌军';
+      return;
+    }
+
+    const padPlan = this.pickOptimalAutoPad();
+    if (padPlan) {
+      this.autoTargetPadId = padPlan.pad.id;
+      this.autoTargetPadKind = padPlan.kind;
+      this.autoPlanWaypoints = this.buildSafeRoute(padPlan.pad.x, padPlan.pad.z);
+      this.hero.moveTargetX = this.autoPlanWaypoints[0].x;
+      this.hero.moveTargetZ = this.autoPlanWaypoints[0].z;
+      this.autoIntentText = `筑城规划：${padPlan.label}`;
+      return;
+    }
+
+    if (this.coins.length > 0) {
+      let bestCoin = this.coins[0];
+      let bestD = Infinity;
+      for (const c of this.coins) {
+        const d = Math.hypot(c.x - this.hero.x, c.z - this.hero.z);
+        if (d < bestD) {
+          bestD = d;
+          bestCoin = c;
+        }
+      }
+      this.autoPlanWaypoints = this.buildSafeRoute(bestCoin.x, bestCoin.z);
+      this.hero.moveTargetX = this.autoPlanWaypoints[0].x;
+      this.hero.moveTargetZ = this.autoPlanWaypoints[0].z;
+      this.autoIntentText = `经济规划：驰骋收割 ${this.coins.length} 枚黄金刀币`;
+      return;
+    }
+
+    if (urgentEnemies[0]) {
+      const target = urgentEnemies[0];
+      const ang = Math.atan2(target.z, target.x);
+      const interceptX = clamp(target.x - Math.cos(ang) * 4.2, -20, 20);
+      const interceptZ = clamp(target.z - Math.sin(ang) * 4.2, -20, 20);
+      this.autoPlanWaypoints = this.buildSafeRoute(interceptX, interceptZ);
+      this.hero.moveTargetX = this.autoPlanWaypoints[0].x;
+      this.hero.moveTargetZ = this.autoPlanWaypoints[0].z;
+      this.autoIntentText = `前线督战：迎击${target.factionShort}军先锋`;
+      return;
+    }
+
+    if (aliveCamps.length > 0) {
+      const weakestCamp = [...aliveCamps].sort((a, b) => a.hp - b.hp)[0];
+      const len = Math.hypot(weakestCamp.x, weakestCamp.z) || 1;
+      const siegeX = weakestCamp.x - (weakestCamp.x / len) * 4.8;
+      const siegeZ = weakestCamp.z - (weakestCamp.z / len) * 4.8;
+      this.autoPlanWaypoints = this.buildSafeRoute(siegeX, siegeZ);
+      this.hero.moveTargetX = this.autoPlanWaypoints[0].x;
+      this.hero.moveTargetZ = this.autoPlanWaypoints[0].z;
+      this.autoIntentText = `全军反攻：直捣「${weakestCamp.name}」`;
+      return;
+    }
+
+    this.autoPlanWaypoints = [];
+    this.autoIntentText = '巡守王城要冲';
   }
 
   private updateCoins(dt: number): void {
@@ -1912,6 +2152,9 @@ export class War3DEngine {
       campsTotal: this.camps.length,
       heroRage: Math.round(this.heroRage),
       killCombo: this.killCombo,
+      autoBattle: this.autoBattle,
+      autoIntent: this.autoIntentText,
+      autoPlanWaypoints: this.autoPlanWaypoints.length,
       activeBoss: this.activeBoss ? { ...this.activeBoss } : null,
       activeAllusions: this.activeAllusions.length,
       discoveredAllusions: this.meta.discoveredAllusions.length,

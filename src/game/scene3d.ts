@@ -162,8 +162,10 @@ export class War3DScene {
   private lastGoldSeen = 0;
   private dustCooldown = 0;
 
-  // Tactical Wardspire high-ground range indicator ring
+  // Tactical Wardspire high-ground range indicator ring & Autonomous Route Trail
   private rangeRing!: THREE.Mesh;
+  private routeDotsMesh!: THREE.InstancedMesh;
+  private routeTargetRing!: THREE.Mesh;
 
   private padVisuals = new Map<string, PadVisual>();
   private campVisuals = new Map<string, CampVisual>();
@@ -236,6 +238,7 @@ export class War3DScene {
     this.buildHero();
     this.buildCoinPool();
     this.buildRangeRing();
+    this.buildAutoRouteVisuals();
     this.rebuildWorldHooks();
     this.bindInput();
     this.resize();
@@ -732,6 +735,71 @@ export class War3DScene {
     this.rangeRing.rotation.x = -Math.PI / 2;
     this.rangeRing.visible = false;
     this.scene.add(this.rangeRing);
+  }
+
+  private buildAutoRouteVisuals(): void {
+    const dotGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.05, 8);
+    const dotMat = new THREE.MeshBasicMaterial({
+      color: '#7ef5b4',
+      transparent: true,
+      opacity: 0.85
+    });
+    this.routeDotsMesh = new THREE.InstancedMesh(dotGeo, dotMat, 36);
+    this.routeDotsMesh.frustumCulled = false;
+    this.routeDotsMesh.count = 0;
+    this.scene.add(this.routeDotsMesh);
+
+    this.routeTargetRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.82, 24),
+      new THREE.MeshBasicMaterial({
+        color: '#7ef5b4',
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    this.routeTargetRing.rotation.x = -Math.PI / 2;
+    this.routeTargetRing.visible = false;
+    this.scene.add(this.routeTargetRing);
+  }
+
+  private syncAutoRoute(t: number): void {
+    const wps = this.engine.autoPlanWaypoints;
+    if (!wps || wps.length === 0) {
+      this.routeDotsMesh.count = 0;
+      this.routeTargetRing.visible = false;
+      return;
+    }
+
+    const pts = [{ x: this.engine.hero.x, z: this.engine.hero.z }, ...wps];
+    const spacing = 1.25;
+    const phase = (t * 3.2) % spacing;
+    let idx = 0;
+
+    for (let s = 0; s < pts.length - 1 && idx < 36; s++) {
+      const a = pts[s];
+      const b = pts[s + 1];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 0.4) continue;
+      for (let d = phase; d < segLen && idx < 36; d += spacing) {
+        const k = d / segLen;
+        this.tmpPos.set(a.x + dx * k, 0.14, a.z + dz * k);
+        this.tmpQuat.identity();
+        const pulse = 0.78 + Math.sin(t * 6 - idx * 0.4) * 0.22;
+        this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale.setScalar(pulse));
+        this.routeDotsMesh.setMatrixAt(idx++, this.tmpMat);
+      }
+    }
+    this.routeDotsMesh.count = idx;
+    if (idx > 0) this.routeDotsMesh.instanceMatrix.needsUpdate = true;
+
+    const end = pts[pts.length - 1];
+    this.routeTargetRing.visible = true;
+    this.routeTargetRing.position.set(end.x, 0.15, end.z);
+    this.routeTargetRing.scale.setScalar(0.9 + Math.sin(t * 5.5) * 0.18);
   }
 
   // ==================== 5. FLOATING POPUPS, WEATHER & DUST JUICE ====================
@@ -1505,6 +1573,7 @@ export class War3DScene {
     this.syncProjectiles();
     this.syncFireOxen(t);
     this.syncVfx();
+    this.syncAutoRoute(t);
     this.updateJuice(animDt);
     this.updateWeather(animDt, t);
 

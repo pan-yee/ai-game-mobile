@@ -118,6 +118,9 @@
           </div>
 
           <div class="hud-right">
+            <button id="btn-auto-battle" class="hud-icon-btn active" type="button" title="开关主公自主战斗与自动规划路线">
+              🤖 巡战
+            </button>
             <button id="btn-toggle-grid" class="hud-icon-btn" type="button" title="显示 Wardspire 24×24 高程网格">
               ⛰️ 高程
             </button>
@@ -158,8 +161,11 @@
           <span class="minimap-caption">战局雷达</span>
         </div>
 
-        <!-- Active Bonds & Allusions Pill Strip -->
-        <div id="hud-bonds" class="hud-bonds"></div>
+        <!-- Active Bonds & Autonomous Commander Plan Strip -->
+        <div class="hud-sub-strip">
+          <div id="hud-auto-intent" class="auto-intent-pill">🤖 智能规划：搜集刀币与抢筑高台</div>
+          <div id="hud-bonds" class="hud-bonds-inline"></div>
+        </div>
 
         <!-- Floating Battle Toast -->
         <div id="battle-toast" class="battle-toast hidden" role="status">

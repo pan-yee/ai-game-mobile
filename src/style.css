@@ -893,11 +893,30 @@ body,
   color: var(--gold-bright);
 }
 
-.hud-bonds {
+.hud-sub-strip {
   position: absolute;
   top: calc(max(8px, env(safe-area-inset-top)) + 44px);
   left: 10px;
   z-index: 9;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.auto-intent-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(16, 28, 22, 0.86);
+  border: 1px solid rgba(126, 245, 180, 0.55);
+  color: #b4ffd6;
+  font-size: 11px;
+  font-weight: 800;
+  backdrop-filter: blur(5px);
+}
+
+.hud-bonds-inline {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
@@ -1667,8 +1686,9 @@ body,
     width: 82px;
   }
 
-  .hud-bonds {
+  .hud-sub-strip {
     top: calc(max(8px, env(safe-area-inset-top)) + 108px);
+    max-width: calc(100% - 100px);
   }
 
   .battle-toast {

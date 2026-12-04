@@ -113,6 +113,8 @@ const ultPctEl = $<HTMLElement>('ult-pct');
 const minimapCanvas = $<HTMLCanvasElement>('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d')!;
 const btnQualityEl = $<HTMLButtonElement>('btn-quality');
+const btnAutoBattleEl = $<HTMLButtonElement>('btn-auto-battle');
+const hudAutoIntentEl = $<HTMLElement>('hud-auto-intent');
 let cutinTimer = 0;
 
 // ==================== ENGINE & 3D SCENE ====================
@@ -161,6 +163,7 @@ function ensureScene3D(): War3DScene {
         }
       },
       onGroundTap: (wx, wz) => {
+        engine.notifyManualControl(4.5);
         engine.hero.moveTargetX = wx;
         engine.hero.moveTargetZ = wz;
         controlsHintEl.classList.add('hidden');
@@ -243,6 +246,22 @@ function drawMinimap(): void {
     minimapCtx.beginPath();
     minimapCtx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
     minimapCtx.fill();
+  }
+
+  // Planned Autonomous Route on Tactical Minimap!
+  if (engine.autoPlanWaypoints.length > 0) {
+    const startPt = toMap(engine.hero.x, engine.hero.z);
+    minimapCtx.strokeStyle = '#7ef5b4';
+    minimapCtx.lineWidth = 1.6;
+    minimapCtx.setLineDash([3, 2]);
+    minimapCtx.beginPath();
+    minimapCtx.moveTo(startPt.x, startPt.y);
+    for (const wp of engine.autoPlanWaypoints) {
+      const p = toMap(wp.x, wp.z);
+      minimapCtx.lineTo(p.x, p.y);
+    }
+    minimapCtx.stroke();
+    minimapCtx.setLineDash([]);
   }
 
   // Hero position (bright white-gold ring)
@@ -542,6 +561,13 @@ function syncBattleHud(): void {
   } else {
     hudComboEl.classList.add('hidden');
   }
+
+  // Autonomous Commander HUD state
+  btnAutoBattleEl.classList.toggle('active', engine.autoBattle);
+  btnAutoBattleEl.textContent = engine.autoBattle ? '🤖 巡战' : '🖐️ 手动';
+  hudAutoIntentEl.textContent = engine.autoBattle
+    ? `🤖 ${engine.autoIntentText}`
+    : '🖐️ 手动操马模式（点击顶部可重开巡战）';
 
   // Redraw Tactical Minimap Radar
   drawMinimap();
@@ -1102,6 +1128,7 @@ minimapCanvas.addEventListener('pointerdown', (e) => {
   const rect = minimapCanvas.getBoundingClientRect();
   const nx = (e.clientX - rect.left) / rect.width;
   const nz = (e.clientY - rect.top) / rect.height;
+  engine.notifyManualControl(5.0);
   engine.hero.moveTargetX = Math.max(-22, Math.min(22, nx * 48 - 24));
   engine.hero.moveTargetZ = Math.max(-22, Math.min(22, nz * 48 - 24));
   audio.play('march');
@@ -1115,6 +1142,11 @@ $<HTMLButtonElement>('btn-next-wave').addEventListener('click', () => {
 $<HTMLButtonElement>('btn-toggle-grid').addEventListener('click', (e) => {
   const active = ensureScene3D().toggleElevationGrid();
   (e.currentTarget as HTMLButtonElement).classList.toggle('active', active);
+});
+
+btnAutoBattleEl.addEventListener('click', () => {
+  engine.toggleAutoBattle();
+  syncBattleHud();
 });
 
 $<HTMLButtonElement>('btn-speed').addEventListener('click', (e) => {

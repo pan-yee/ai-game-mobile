@@ -93,10 +93,13 @@ describe('War3DEngine + @wardspire/core Simulation', () => {
 
   it('executes every single one of the 36 Stratagems cleanly without throwing', () => {
     const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    engine.autoBattle = false;
     engine.triggerNextWaveNow();
     for (let i = 0; i < 60; i++) engine.step(0.05);
 
     for (const s of STRATAGEMS_36) {
+      engine.ended = false;
+      engine.awaitingDraft = false;
       engine.gold = 999;
       engine.stratagemCooldowns[s.id] = 0;
       const cast = engine.castStratagem(s.id);
@@ -141,5 +144,26 @@ describe('War3DEngine + @wardspire/core Simulation', () => {
       expect(engine.heroRage).toBe(0);
     }
     expect(meta.totalUltimates).toBe(3);
+  });
+
+  it('runs autonomous combat & path-planning by default with zero manual input', () => {
+    const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    engine.setSeed(2026);
+    expect(engine.autoBattle).toBe(true);
+    const startX = engine.hero.x;
+    const startZ = engine.hero.z;
+    const initialBuilt = engine.stats.towersBuilt;
+
+    // Step 14 seconds with ZERO manual input: AI must plan routes, move, collect coins, build towers & fight!
+    for (let i = 0; i < 280; i++) {
+      engine.step(0.05);
+    }
+
+    const movedDist = Math.hypot(engine.hero.x - startX, engine.hero.z - startZ);
+    expect(movedDist).toBeGreaterThan(2);
+    expect(engine.stats.coinsCollected).toBeGreaterThan(0);
+    expect(engine.stats.towersBuilt).toBeGreaterThan(initialBuilt);
+    expect(engine.wave).toBeGreaterThanOrEqual(1);
+    expect(engine.stats.enemiesSlain + engine.enemies.length).toBeGreaterThan(0);
   });
 });
