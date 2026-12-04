@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ALLUSIONS_100, BOND_INFO } from '../src/game/allusions100.ts';
 import { CAMPAIGNS_10 } from '../src/game/campaigns10.ts';
-import { DEFAULT_META } from '../src/game/storage.ts';
+import {
+  ACHIEVEMENTS,
+  canClaimDaily,
+  claimDailySupply,
+  DEFAULT_META
+} from '../src/game/storage.ts';
 import { STRATAGEMS_36 } from '../src/game/stratagems36.ts';
 import { War3DEngine } from '../src/game/war3dEngine.ts';
 
@@ -116,5 +121,25 @@ describe('War3DEngine + @wardspire/core Simulation', () => {
     for (const a of milAllusions) {
       expect(meta.discoveredAllusions.includes(a.id)).toBe(true);
     }
+  });
+
+  it('executes all 3 Hero Musou Ultimates & tracks Achievements + Daily Supply', () => {
+    const meta = structuredClone(DEFAULT_META);
+    expect(ACHIEVEMENTS).toHaveLength(12);
+    expect(canClaimDaily(meta)).toBe(true);
+    const dailyReward = claimDailySupply(meta);
+    expect(dailyReward).toBeGreaterThanOrEqual(125);
+    expect(canClaimDaily(meta)).toBe(false);
+
+    const engine = new War3DEngine(meta);
+    for (const gid of ['baiqi', 'sunbin', 'limu'] as const) {
+      engine.startNewRun(gid, meta, 2);
+      engine.triggerNextWaveNow();
+      for (let i = 0; i < 40; i++) engine.step(0.05);
+      engine.heroRage = 100;
+      expect(engine.castHeroUltimate()).toBe(true);
+      expect(engine.heroRage).toBe(0);
+    }
+    expect(meta.totalUltimates).toBe(3);
   });
 });

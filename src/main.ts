@@ -11,6 +11,10 @@ import { AudioSystem } from './game/audio.ts';
 import { CAMPAIGNS_10, getCampaignStage } from './game/campaigns10.ts';
 import { War3DScene } from './game/scene3d.ts';
 import {
+  ACHIEVEMENTS,
+  canClaimDaily,
+  claimDailySupply,
+  countClaimableAchievements,
   getTechCost,
   loadMeta,
   saveMeta,
@@ -89,6 +93,27 @@ const modalDraft = $<HTMLElement>('modal-draft');
 const modalTech = $<HTMLElement>('modal-tech');
 const modalResult = $<HTMLElement>('modal-result');
 const modalCampaigns = $<HTMLElement>('modal-campaigns');
+const modalAchievements = $<HTMLElement>('modal-achievements');
+
+// Commercial Battle HUD refs
+const bossHpBarEl = $<HTMLElement>('boss-hp-bar');
+const bossHpNameEl = $<HTMLElement>('boss-hp-name');
+const bossHpValEl = $<HTMLElement>('boss-hp-val');
+const bossHpFillEl = $<HTMLElement>('boss-hp-fill');
+const cutinBannerEl = $<HTMLElement>('cutin-banner');
+const cutinTagEl = $<HTMLElement>('cutin-tag');
+const cutinTitleEl = $<HTMLElement>('cutin-title');
+const cutinSubEl = $<HTMLElement>('cutin-sub');
+const hudComboEl = $<HTMLElement>('hud-combo');
+const btnHeroUlt = $<HTMLButtonElement>('btn-hero-ult');
+const ultIconEl = $<HTMLElement>('ult-icon');
+const ultNameEl = $<HTMLElement>('ult-name');
+const ultBarFillEl = $<HTMLElement>('ult-bar-fill');
+const ultPctEl = $<HTMLElement>('ult-pct');
+const minimapCanvas = $<HTMLCanvasElement>('minimap-canvas');
+const minimapCtx = minimapCanvas.getContext('2d')!;
+const btnQualityEl = $<HTMLButtonElement>('btn-quality');
+let cutinTimer = 0;
 
 // ==================== ENGINE & 3D SCENE ====================
 let scene3d: War3DScene | null = null;
@@ -96,6 +121,15 @@ let scene3d: War3DScene | null = null;
 const engine = new War3DEngine(meta, {
   onSfx: (sfx) => audio.play(sfx),
   onToast: (tag, msg) => showToast(tag, msg),
+  onBossSpawn: (bossName, maxHp) => {
+    showCutIn('敌军统帅亲临', `👑 ${bossName}`, `生命值 ${maxHp} · 斩将夺旗可爆出满地黄金刀币！`);
+  },
+  onUltimateCast: (genName, ultName, desc) => {
+    showCutIn('主公无双觉醒', `🔥 ${genName} · 【${ultName}】`, desc);
+  },
+  onDamageFloat: (x, z, amount, isCrit) => {
+    scene3d?.spawnDamagePopup(x, z, amount, isCrit);
+  },
   onAllusionDraft: (choices) => openDraftModal(choices),
   onBattleEnd: (victory, stats, rewardJade, replayLog, stars) => {
     lastReplayLog = replayLog;
@@ -144,6 +178,84 @@ function showToast(tag: string, msg: string): void {
   toastTimer = 3.2;
 }
 
+function showCutIn(tag: string, title: string, sub: string): void {
+  cutinTagEl.textContent = tag;
+  cutinTitleEl.textContent = title;
+  cutinSubEl.textContent = sub;
+  cutinBannerEl.classList.remove('hidden');
+  cutinTimer = 2.4;
+}
+
+// ==================== TACTICAL MINIMAP RADAR ====================
+function drawMinimap(): void {
+  const w = minimapCanvas.width;
+  const h = minimapCanvas.height;
+  const theme = engine.stage.theme;
+
+  minimapCtx.fillStyle = theme.forestColor;
+  minimapCtx.fillRect(0, 0, w, h);
+
+  const toMap = (wx: number, wz: number) => ({
+    x: ((wx + 24) / 48) * w,
+    y: ((wz + 24) / 48) * h
+  });
+
+  // Central courtyard circle
+  minimapCtx.fillStyle = theme.courtColor;
+  minimapCtx.beginPath();
+  minimapCtx.arc(w * 0.5, h * 0.5, w * 0.23, 0, Math.PI * 2);
+  minimapCtx.fill();
+
+  // Build Pads
+  for (const p of engine.pads) {
+    const pt = toMap(p.x, p.z);
+    minimapCtx.fillStyle = p.kind ? '#6ee7b7' : 'rgba(255,255,255,0.45)';
+    minimapCtx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
+  }
+
+  // Royal Keep center
+  minimapCtx.fillStyle = '#ffd859';
+  minimapCtx.fillRect(w * 0.5 - 4, h * 0.5 - 4, 8, 8);
+
+  // Enemy Camps
+  for (const c of engine.camps) {
+    if (c.destroyed) continue;
+    const pt = toMap(c.x, c.z);
+    minimapCtx.fillStyle = `#${c.color.toString(16).padStart(6, '0')}`;
+    minimapCtx.fillRect(pt.x - 4, pt.y - 4, 8, 8);
+    minimapCtx.strokeStyle = '#fff';
+    minimapCtx.lineWidth = 1;
+    minimapCtx.strokeRect(pt.x - 4, pt.y - 4, 8, 8);
+  }
+
+  // Allies
+  minimapCtx.fillStyle = '#4ef5a8';
+  for (const a of engine.allies) {
+    const pt = toMap(a.x, a.z);
+    minimapCtx.fillRect(pt.x - 1.5, pt.y - 1.5, 3, 3);
+  }
+
+  // Enemies
+  for (const e of engine.enemies) {
+    const pt = toMap(e.x, e.z);
+    minimapCtx.fillStyle = e.archetype === 'boss' ? '#ffb733' : '#ff4030';
+    const r = e.archetype === 'boss' ? 4 : 2;
+    minimapCtx.beginPath();
+    minimapCtx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+    minimapCtx.fill();
+  }
+
+  // Hero position (bright white-gold ring)
+  const hp = toMap(engine.hero.x, engine.hero.z);
+  minimapCtx.fillStyle = '#ffffff';
+  minimapCtx.beginPath();
+  minimapCtx.arc(hp.x, hp.y, 3.4, 0, Math.PI * 2);
+  minimapCtx.fill();
+  minimapCtx.strokeStyle = '#ff3828';
+  minimapCtx.lineWidth = 1.4;
+  minimapCtx.stroke();
+}
+
 // ==================== LOBBY RENDERING ====================
 function renderLobby(): void {
   const totalStars = Object.values(meta.levelStars).reduce((a, b) => a + b, 0);
@@ -158,6 +270,18 @@ function renderLobby(): void {
 
   const unlockBtn = $<HTMLButtonElement>('btn-unlock-all-stages');
   unlockBtn.classList.toggle('hidden', meta.unlockedLevel >= CAMPAIGNS_10.length);
+
+  // Commercial red dots for Achievements & Daily Supply
+  const claimableAch = countClaimableAchievements(meta);
+  const achDot = $<HTMLElement>('ach-red-dot');
+  achDot.textContent = String(claimableAch);
+  achDot.classList.toggle('hidden', claimableAch === 0);
+
+  const dailyReady = canClaimDaily(meta);
+  const dailyDot = $<HTMLElement>('daily-red-dot');
+  dailyDot.classList.toggle('hidden', !dailyReady);
+  const dailyBtn = $<HTMLButtonElement>('btn-daily-supply');
+  dailyBtn.firstChild!.textContent = dailyReady ? '🎁 每日军饷 ' : `✅ 已领(${meta.dailyStreak}天) `;
 
   // 10-Stage Horizontal Strip
   campaignStripEl.innerHTML = '';
@@ -196,6 +320,7 @@ function renderLobby(): void {
         <h3>${g.name}</h3>
         <div class="general-title">${g.title}</div>
         <div class="general-skill">${g.skillDesc}</div>
+        <div class="general-skill" style="color:#ffd87a">🔥 无双·${g.ultimateName}</div>
       </div>
     `;
     btn.addEventListener('click', () => {
@@ -257,10 +382,16 @@ async function startBattle(): Promise<void> {
 
   engine.startNewRun(selectedGeneral, meta, selectedLevel);
   hudStagePill.textContent = `第${engine.stage.id}关 · ${engine.stage.name}`;
+  const gProf = GENERAL_PROFILES[selectedGeneral];
+  ultIconEl.textContent = gProf.ultimateIcon;
+  ultNameEl.textContent = gProf.ultimateName;
   const sc = ensureScene3D();
+  sc.setGraphicsQuality(meta.graphicsQuality);
+  btnQualityEl.textContent = meta.graphicsQuality === 'high' ? '✨高清' : '🔋省电';
   sc.rebuildWorldHooks();
   sc.resize();
   controlsHintEl.classList.remove('hidden');
+  setTimeout(() => controlsHintEl.classList.add('hidden'), 6500);
   padDrawerEl.classList.add('hidden');
   renderBattleStratagemDock();
   syncBattleHud();
@@ -385,6 +516,35 @@ function syncBattleHud(): void {
   // Counter-attack button state
   btnCounterAttack.classList.toggle('active', engine.counterAttackMode);
   btnCounterAttack.textContent = engine.counterAttackMode ? '🛡️ 召回防守' : '⚔️ 全军反攻';
+
+  // Hero Musou Ultimate button state
+  const ragePct = Math.round(engine.heroRage);
+  const ultReady = ragePct >= 100 && !engine.ended;
+  ultBarFillEl.style.width = `${ragePct}%`;
+  ultPctEl.textContent = ultReady ? '🔥 就绪!' : `${ragePct}%`;
+  btnHeroUlt.disabled = !ultReady;
+  btnHeroUlt.classList.toggle('ready', ultReady);
+
+  // Boss HP bar
+  if (engine.activeBoss) {
+    bossHpBarEl.classList.remove('hidden');
+    bossHpNameEl.textContent = `👑 ${engine.activeBoss.name}`;
+    bossHpValEl.textContent = `${engine.activeBoss.hp} / ${engine.activeBoss.maxHp}`;
+    bossHpFillEl.style.width = `${Math.max(2, (engine.activeBoss.hp / Math.max(1, engine.activeBoss.maxHp)) * 100)}%`;
+  } else {
+    bossHpBarEl.classList.add('hidden');
+  }
+
+  // Kill Combo pill
+  if (engine.killCombo >= 3) {
+    hudComboEl.classList.remove('hidden');
+    hudComboEl.textContent = `🔥 ${engine.killCombo} 连斩`;
+  } else {
+    hudComboEl.classList.add('hidden');
+  }
+
+  // Redraw Tactical Minimap Radar
+  drawMinimap();
 
   // Stratagem cooldowns & affordability
   const buttons = stratagemSlotsEl.querySelectorAll<HTMLButtonElement>('.strat-btn');
@@ -720,6 +880,43 @@ function openCampaignsModal(): void {
   }
 }
 
+// ==================== MODAL: 12 ACHIEVEMENTS ====================
+function openAchievementsModal(): void {
+  modalAchievements.classList.remove('hidden');
+  const grid = $<HTMLElement>('achievements-grid');
+  grid.innerHTML = '';
+  for (const ach of ACHIEVEMENTS) {
+    const claimed = meta.claimedAchievements.includes(ach.id);
+    const { current, target } = ach.check(meta);
+    const done = current >= target;
+    const card = document.createElement('div');
+    card.className = `codex-card${done && !claimed ? ' equipped' : claimed ? ' unlocked' : ' locked'}`;
+    card.innerHTML = `
+      <div class="cc-head">
+        <span class="cc-title">${ach.icon} ${ach.title}</span>
+        <span class="cc-tag">🪙 +${ach.rewardJade}</span>
+      </div>
+      <div class="cc-desc">${ach.desc}</div>
+      <div class="cc-foot">
+        <span>进度：${Math.min(current, target)} / ${target}</span>
+        <button class="cc-equip-btn" type="button" ${!done || claimed ? 'disabled' : ''}>
+          ${claimed ? '✅ 已领取' : done ? '🎁 领取和氏璧' : '未达成'}
+        </button>
+      </div>
+    `;
+    card.querySelector('.cc-equip-btn')!.addEventListener('click', () => {
+      if (!done || claimed) return;
+      meta.claimedAchievements.push(ach.id);
+      meta.jade += ach.rewardJade;
+      saveMeta(meta);
+      audio.play('victory');
+      openAchievementsModal();
+      renderLobby();
+    });
+    grid.appendChild(card);
+  }
+}
+
 // ==================== MODAL: RESULT ====================
 function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: number, stars = 0): void {
   const banner = $<HTMLElement>('result-banner');
@@ -759,6 +956,7 @@ function closeAllModals(): void {
   modalTech.classList.add('hidden');
   modalResult.classList.add('hidden');
   modalCampaigns.classList.add('hidden');
+  modalAchievements.classList.add('hidden');
   if (inBattle && !engine.awaitingDraft) {
     engine.paused = false;
   }
@@ -791,6 +989,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Digit1') engine.castStratagem(meta.equippedStratagems[0]);
   if (e.code === 'Digit2') engine.castStratagem(meta.equippedStratagems[1]);
   if (e.code === 'Digit3') engine.castStratagem(meta.equippedStratagems[2]);
+  if (e.code === 'KeyQ') engine.castHeroUltimate();
   if (e.code === 'Space') {
     e.preventDefault();
     engine.toggleCounterAttack();
@@ -870,6 +1069,43 @@ $<HTMLButtonElement>('btn-open-stratagems').addEventListener('click', openStrata
 $<HTMLButtonElement>('btn-lobby-stratagems-inline').addEventListener('click', openStratagemsModal);
 $<HTMLButtonElement>('btn-open-allusions').addEventListener('click', openAllusionsModal);
 $<HTMLButtonElement>('btn-open-tech').addEventListener('click', openTechModal);
+$<HTMLButtonElement>('btn-open-achievements').addEventListener('click', () => {
+  audio.play('ui');
+  openAchievementsModal();
+});
+$<HTMLButtonElement>('btn-daily-supply').addEventListener('click', () => {
+  const reward = claimDailySupply(meta);
+  if (reward > 0) {
+    audio.play('victory');
+    renderLobby();
+    alert(`🎁 每日军饷领取成功！连续签到第 ${meta.dailyStreak} 天，获得 +${reward} 和氏璧！`);
+  }
+});
+
+btnHeroUlt.addEventListener('click', () => {
+  if (engine.castHeroUltimate()) {
+    syncBattleHud();
+  }
+});
+
+btnQualityEl.addEventListener('click', () => {
+  meta.graphicsQuality = meta.graphicsQuality === 'high' ? 'eco' : 'high';
+  saveMeta(meta);
+  btnQualityEl.textContent = meta.graphicsQuality === 'high' ? '✨高清' : '🔋省电';
+  scene3d?.setGraphicsQuality(meta.graphicsQuality);
+  audio.play('ui');
+  showToast('画质切换', meta.graphicsQuality === 'high' ? '已切换至【高清画质 + 3D 天气粒子】' : '已切换至【省电流畅模式】');
+});
+
+minimapCanvas.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  const rect = minimapCanvas.getBoundingClientRect();
+  const nx = (e.clientX - rect.left) / rect.width;
+  const nz = (e.clientY - rect.top) / rect.height;
+  engine.hero.moveTargetX = Math.max(-22, Math.min(22, nx * 48 - 24));
+  engine.hero.moveTargetZ = Math.max(-22, Math.min(22, nz * 48 - 24));
+  audio.play('march');
+});
 
 $<HTMLButtonElement>('btn-next-wave').addEventListener('click', () => {
   engine.triggerNextWaveNow();
@@ -953,6 +1189,10 @@ function tick(now: number): void {
     toastTimer -= dt;
     if (toastTimer <= 0) battleToastEl.classList.add('hidden');
   }
+  if (cutinTimer > 0) {
+    cutinTimer -= dt;
+    if (cutinTimer <= 0) cutinBannerEl.classList.add('hidden');
+  }
 
   if (inBattle) {
     engine.step(dt);
@@ -979,6 +1219,8 @@ declare global {
       startBattle: () => Promise<void>;
       buildPad: (padId: string, kind: PadBuildingKind) => boolean;
       castStratagem: (id: string) => boolean;
+      castHeroUltimate: () => boolean;
+      fillRage: () => void;
       triggerWave: () => void;
       toggleCounterAttack: () => boolean;
       toggleElevationGrid: () => boolean;
@@ -1018,6 +1260,15 @@ window.__OHMYGAME_PLAYTEST__ = {
     const ok = engine.castStratagem(id);
     syncBattleHud();
     return ok;
+  },
+  castHeroUltimate: () => {
+    const ok = engine.castHeroUltimate();
+    syncBattleHud();
+    return ok;
+  },
+  fillRage: () => {
+    engine.heroRage = 100;
+    syncBattleHud();
   },
   triggerWave: () => {
     engine.triggerNextWaveNow();

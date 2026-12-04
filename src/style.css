@@ -418,6 +418,32 @@ body,
   gap: 8px;
 }
 
+.lobby-secondary-row.commercial-row {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.btn-secondary.has-dot {
+  position: relative;
+}
+
+.red-dot {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff4733, #d91c1c);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(255, 50, 30, 0.65);
+}
+
 .btn-secondary {
   padding: 10px 12px;
   border-radius: 10px;
@@ -491,6 +517,217 @@ body,
 
 .world-float-pop.build {
   color: #98f7c4;
+}
+
+.world-float-pop.dmg {
+  color: #fff6e0;
+  font-size: 12px;
+}
+
+.world-float-pop.crit {
+  color: #ff6238;
+  font-size: 16px;
+  letter-spacing: 0.5px;
+  text-shadow: 0 0 8px rgba(255, 210, 80, 0.9), 0 2px 4px #000;
+}
+
+/* ==================== COMMERCIAL BOSS BAR, CUT-IN, MINIMAP & MUSOU ==================== */
+.boss-hp-bar {
+  position: absolute;
+  top: calc(max(8px, env(safe-area-inset-top)) + 44px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  width: min(360px, calc(100% - 140px));
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(24, 12, 10, 0.92);
+  border: 1.5px solid #ff7a45;
+  box-shadow: 0 6px 22px rgba(224, 58, 43, 0.45);
+  pointer-events: none;
+}
+
+.boss-hp-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffe299;
+  margin-bottom: 4px;
+}
+
+.boss-hp-track {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.boss-hp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #d9251c, #ff8f2b, #ffd54f);
+  transition: width 0.16s ease;
+}
+
+.cutin-banner {
+  position: absolute;
+  top: 26%;
+  left: 0;
+  right: 0;
+  z-index: 25;
+  padding: 14px 20px;
+  text-align: center;
+  background: linear-gradient(90deg, transparent 0%, rgba(28, 12, 8, 0.92) 18%, rgba(168, 34, 24, 0.92) 50%, rgba(28, 12, 8, 0.92) 82%, transparent 100%);
+  border-top: 2px solid #ffd859;
+  border-bottom: 2px solid #ffd859;
+  pointer-events: none;
+  animation: cutinSlide 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes cutinSlide {
+  from {
+    opacity: 0;
+    transform: scaleX(0.85) translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1) translateY(0);
+  }
+}
+
+.cutin-tag {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #ffd859;
+  color: #241008;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+.cutin-title {
+  margin-top: 4px;
+  font-size: clamp(20px, 3.6vw, 30px);
+  font-weight: 900;
+  color: #fff6dc;
+  letter-spacing: 2px;
+  text-shadow: 0 3px 12px rgba(0, 0, 0, 0.85);
+}
+
+.cutin-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: #ffe3a8;
+}
+
+.hud-combo {
+  position: absolute;
+  left: 14px;
+  top: calc(max(8px, env(safe-area-inset-top)) + 84px);
+  z-index: 12;
+  padding: 5px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(224, 74, 58, 0.92), rgba(208, 132, 24, 0.92));
+  border: 1.5px solid #ffe58f;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+  box-shadow: 0 4px 16px rgba(224, 74, 58, 0.45);
+  pointer-events: none;
+}
+
+.minimap-wrap {
+  position: absolute;
+  top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+  right: 12px;
+  z-index: 11;
+  width: 114px;
+  height: 114px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1.5px solid var(--border-gold);
+  background: rgba(16, 24, 14, 0.85);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+#minimap-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.minimap-caption {
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 800;
+  color: rgba(255, 243, 210, 0.85);
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
+
+.dock-bottom-row {
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.hero-ult-btn {
+  position: relative;
+  width: 86px;
+  padding: 6px 5px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 130, 80, 0.65);
+  background: linear-gradient(180deg, rgba(64, 24, 18, 0.95), rgba(26, 12, 10, 0.96));
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: transform 0.14s ease, box-shadow 0.2s ease;
+}
+
+.hero-ult-btn.ready {
+  border-color: #ffe57f;
+  background: linear-gradient(135deg, #d92e22, #e08d1e);
+  box-shadow: 0 0 18px rgba(255, 196, 56, 0.78);
+  animation: ultPulse 1.2s infinite ease-in-out;
+}
+
+@keyframes ultPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+.hero-ult-btn:disabled {
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+.ult-bar-track {
+  width: 82%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.ult-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ff6b2b, #ffe566);
+  transition: width 0.16s ease;
 }
 
 .world-pad-tag.afford {
@@ -714,13 +951,12 @@ body,
 
 .hud-controls-hint {
   position: absolute;
-  bottom: 138px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 136px;
+  left: 16px;
   z-index: 8;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(16, 20, 14, 0.72);
+  padding: 5px 11px;
+  border-radius: 10px;
+  background: rgba(16, 20, 14, 0.78);
   border: 1px solid var(--border-soft);
   font-size: 11px;
   color: var(--text-dim);
@@ -1393,8 +1629,27 @@ body,
     grid-template-columns: 1fr;
   }
 
-  .lobby-secondary-row {
-    grid-template-columns: 1fr;
+  .lobby-secondary-row,
+  .lobby-secondary-row.commercial-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .minimap-wrap {
+    top: calc(max(8px, env(safe-area-inset-top)) + 114px);
+    right: 8px;
+    width: 78px;
+    height: 78px;
+  }
+
+  .boss-hp-bar {
+    top: calc(max(8px, env(safe-area-inset-top)) + 114px);
+    left: 10px;
+    transform: none;
+    width: calc(100% - 102px);
+  }
+
+  .hero-ult-btn {
+    width: 68px;
   }
 
   .battle-hud-top {

@@ -44,6 +44,9 @@ export interface GeneralProfile {
   towerRateMult: number;
   goldMult: number;
   skillDesc: string;
+  ultimateName: string;
+  ultimateIcon: string;
+  ultimateDesc: string;
 }
 
 export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
@@ -57,7 +60,10 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     heroSpeedMult: 1.05,
     towerRateMult: 1.05,
     goldMult: 1.15,
-    skillDesc: '主公斩杀伤害+25%，击杀敌军爆币+15%'
+    skillDesc: '主公斩杀伤害+25%，击杀敌军爆币+15%',
+    ultimateName: '长平杀阵',
+    ultimateIcon: '🩸',
+    ultimateDesc: '爆发血色剑阵重创周身大范围敌军，直接处决 25% 血以下敌兵并护体 4 秒'
   },
   sunbin: {
     id: 'sunbin',
@@ -69,7 +75,10 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     heroSpeedMult: 1.1,
     towerRateMult: 1.22,
     goldMult: 1.12,
-    skillDesc: '三十六计冷却-18%，全高台防御塔攻速+22%'
+    skillDesc: '三十六计冷却-18%，全高台防御塔攻速+22%',
+    ultimateName: '天雷阵图',
+    ultimateIcon: '⚡',
+    ultimateDesc: '降下 8 道天雷劈杀敌军与敌营，并立刻缩减全部三十六计 50% 冷却'
   },
   limu: {
     id: 'limu',
@@ -81,7 +90,10 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     heroSpeedMult: 1.24,
     towerRateMult: 1.18,
     goldMult: 1.05,
-    skillDesc: '骑射移速+24%，高台箭楼攻速+18%，王城更耐打'
+    skillDesc: '骑射移速+24%，高台箭楼攻速+18%，王城更耐打',
+    ultimateName: '雁门铁骑',
+    ultimateIcon: '🐎',
+    ultimateDesc: '召来 6 名黄金精英铁骑护驾冲锋，修复王城 160 耐久并获 6 秒金身疾行'
   }
 };
 
@@ -199,6 +211,7 @@ export interface EnemyUnit {
   slowTimer: number;
   charmTimer: number; // >0 means turned coat by 借刀杀人 / 反间计 / 美人计!
   attackCd: number;
+  bossSkillCd?: number;
 }
 
 export interface AllyUnit {
@@ -302,6 +315,9 @@ export interface War3DCallbacks {
   onSfx?: (sfx: string) => void;
   onAllusionDraft?: (options: WarringAllusion[]) => void;
   onToast?: (tag: string, text: string) => void;
+  onBossSpawn?: (bossName: string, maxHp: number) => void;
+  onUltimateCast?: (generalName: string, ultName: string, desc: string) => void;
+  onDamageFloat?: (x: number, z: number, amount: number, isCrit: boolean) => void;
   onBattleEnd?: (
     victory: boolean,
     stats: Battle3DStats,
@@ -394,11 +410,15 @@ export class War3DEngine {
   time = 0;
   shake = 0;
 
-  // 36 Stratagems runtime
+  // 36 Stratagems & Hero Musou runtime
   stratagemCooldowns: Record<string, number> = {};
   towerOverdriveTimer = 0;
   doubleLootTimer = 0;
   globalFearTimer = 0;
+  heroRage = 55;
+  killCombo = 0;
+  killComboTimer = 0;
+  activeBoss: { name: string; hp: number; maxHp: number } | null = null;
 
   // 100 Allusions active run deck + bond counts
   activeAllusions: WarringAllusion[] = [];
@@ -548,6 +568,10 @@ export class War3DEngine {
     this.towerOverdriveTimer = 0;
     this.doubleLootTimer = 0;
     this.globalFearTimer = 0;
+    this.heroRage = 55;
+    this.killCombo = 0;
+    this.killComboTimer = 0;
+    this.activeBoss = null;
 
     const tech = this.meta.techLevels;
     this.gold = this.stage.startGold + tech.shangYangTax * 15;
@@ -800,6 +824,7 @@ export class War3DEngine {
     this.gold -= s.cost;
     this.stratagemCooldowns[stratagemId] = Math.max(4, s.cooldown * (1 - mods.stratagemCd));
     this.stats.stratagemsUsed += 1;
+    this.meta.totalStratagems = (this.meta.totalStratagems || 0) + 1;
 
     this.executeStratagemEffect(s, mods.burnBonus);
 
@@ -809,6 +834,79 @@ export class War3DEngine {
     }
 
     this.callbacks.onToast?.(`三十六计`, `施展【${s.name}】—— ${s.quote}`);
+    return true;
+  }
+
+  castHeroUltimate(): boolean {
+    if (this.ended || this.awaitingDraft || this.heroRage < 100) return false;
+    this.heroRage = 0;
+    this.meta.totalUltimates = (this.meta.totalUltimates || 0) + 1;
+    const g = GENERAL_PROFILES[this.generalId];
+    const mods = this.getMods();
+
+    if (this.generalId === 'baiqi') {
+      const baseDmg = Math.round(135 * mods.heroAtk);
+      this.hero.shieldTimer = Math.max(this.hero.shieldTimer, 4.5);
+      this.spawnVfx(this.hero.x, 0.9, this.hero.z, 0xe03a2b, 9.5, 0.7, 'ring');
+      this.spawnVfx(this.hero.x, 1.4, this.hero.z, 0xff5a36, 5.5, 0.55, 'explosion');
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - this.hero.x, e.z - this.hero.z) <= 10.5) {
+          const exec = e.hp <= e.maxHp * 0.25 ? e.hp + 50 : baseDmg;
+          this.queueEnemyDamage(e, exec);
+          this.callbacks.onDamageFloat?.(e.x, e.z, exec, true);
+        }
+      }
+      for (const c of this.camps) {
+        if (!c.destroyed && Math.hypot(c.x - this.hero.x, c.z - this.hero.z) <= 10.5) {
+          this.damageCamp(c, Math.round(120 * mods.heroAtk));
+        }
+      }
+    } else if (this.generalId === 'sunbin') {
+      const boltDmg = Math.round(125 * mods.heroAtk);
+      const targets = [...this.enemies].filter((e) => e.hp > 0).slice(0, 8);
+      for (const e of targets) {
+        this.queueEnemyDamage(e, boltDmg);
+        this.callbacks.onDamageFloat?.(e.x, e.z, boltDmg, true);
+        this.projectiles.push({
+          id: this.nextId++,
+          kind: 'lightning',
+          startX: e.x,
+          startY: 16,
+          startZ: e.z,
+          x: e.x,
+          y: 16,
+          z: e.z,
+          targetX: e.x,
+          targetY: 0.6,
+          targetZ: e.z,
+          progress: 0,
+          duration: 0.24,
+          arcHeight: 0,
+          color: 0x7ef0ff
+        });
+        this.spawnVfx(e.x, 0.9, e.z, 0x7ef0ff, 3.2, 0.5, 'explosion');
+      }
+      const aliveCamp = this.camps.find((c) => !c.destroyed);
+      if (aliveCamp) {
+        this.damageCamp(aliveCamp, 110);
+        this.spawnVfx(aliveCamp.x, 1.5, aliveCamp.z, 0x7ef0ff, 4.2, 0.6, 'explosion');
+      }
+      for (const k of Object.keys(this.stratagemCooldowns)) {
+        this.stratagemCooldowns[k] *= 0.5;
+      }
+    } else {
+      this.summonGuardsAround(this.hero.x, this.hero.z, 6, 18);
+      this.keepHp = Math.min(this.keepMaxHp, this.keepHp + 160);
+      this.hero.shieldTimer = Math.max(this.hero.shieldTimer, 6);
+      this.hero.speedBoostTimer = Math.max(this.hero.speedBoostTimer, 6);
+      this.spawnVfx(this.hero.x, 1.0, this.hero.z, 0xffd859, 6.8, 0.65, 'ring');
+    }
+
+    this.shake = Math.max(this.shake, 0.95);
+    this.callbacks.onSfx?.('ultimate');
+    this.callbacks.onUltimateCast?.(g.name, g.ultimateName, g.ultimateDesc);
+    this.callbacks.onToast?.('主公无双', `🔥 ${g.name}施展【${g.ultimateName}】！${g.ultimateDesc}`);
     return true;
   }
 
@@ -1095,6 +1193,13 @@ export class War3DEngine {
     this.towerOverdriveTimer = Math.max(0, this.towerOverdriveTimer - dt);
     this.doubleLootTimer = Math.max(0, this.doubleLootTimer - dt);
     this.globalFearTimer = Math.max(0, this.globalFearTimer - dt);
+    if (this.waveActive) {
+      this.heroRage = Math.min(100, this.heroRage + dt * 1.8);
+    }
+    if (this.killComboTimer > 0) {
+      this.killComboTimer -= dt;
+      if (this.killComboTimer <= 0) this.killCombo = 0;
+    }
 
     for (const k of Object.keys(this.stratagemCooldowns)) {
       this.stratagemCooldowns[k] = Math.max(0, this.stratagemCooldowns[k] - dt);
@@ -1215,6 +1320,7 @@ export class War3DEngine {
         const isCrit = this.rand() < mods.critChance;
         const dmg = Math.round(28 * mods.heroAtk * (isCrit ? 1.85 : 1));
         this.queueEnemyDamage(nearestEnemy, dmg);
+        this.callbacks.onDamageFloat?.(nearestEnemy.x, nearestEnemy.z, dmg, isCrit);
         this.hero.attackCd = Math.max(0.2, 0.42 / mods.heroSpeed);
         this.hero.swingFlash = 1;
         this.hero.yaw = Math.atan2(nearestEnemy.x - this.hero.x, nearestEnemy.z - this.hero.z);
@@ -1245,7 +1351,7 @@ export class War3DEngine {
           arcHeight: 0.7,
           color: isCrit ? 0xffe566 : 0xffaa44
         });
-        this.callbacks.onSfx?.('bolt');
+        this.callbacks.onSfx?.(isCrit ? 'crit' : 'bolt');
       } else {
         // Attack nearby Enemy Camp directly!
         const camp = this.camps.find(
@@ -1283,8 +1389,10 @@ export class War3DEngine {
           const gain = Math.max(1, Math.round(c.value * mods.goldGain));
           this.gold += gain;
           this.stats.coinsCollected += gain;
+          this.meta.totalCoins = (this.meta.totalCoins || 0) + gain;
+          this.heroRage = Math.min(100, this.heroRage + 3);
           this.coins.splice(i, 1);
-          this.callbacks.onSfx?.('build');
+          this.callbacks.onSfx?.('coin');
           continue;
         }
       } else {
@@ -1386,9 +1494,22 @@ export class War3DEngine {
         const u = this.enemyByEntityId.get(ev.enemyId);
         if (u) {
           this.stats.enemiesSlain += 1;
-          const coinCount = u.archetype === 'boss' ? 12 : u.archetype === 'chariot' ? 4 : 2;
+          this.meta.totalKills = (this.meta.totalKills || 0) + 1;
+          this.heroRage = Math.min(100, this.heroRage + (u.archetype === 'boss' ? 25 : 7));
+          this.killCombo += 1;
+          this.killComboTimer = 3.8;
+          if (this.killCombo === 10 || this.killCombo === 25 || this.killCombo === 50) {
+            this.dropCoins(this.hero.x, this.hero.z, 5, 2);
+            this.callbacks.onToast?.('连斩赏金', `🔥 ${this.killCombo} 连斩！三军士气大振，额外掉落黄金刀币！`);
+          }
+          const coinCount = u.archetype === 'boss' ? 14 : u.archetype === 'chariot' ? 4 : 2;
           this.dropCoins(u.x, u.z, coinCount, u.coinValue);
-          this.spawnVfx(u.x, 0.8, u.z, 0xffcc66, u.archetype === 'boss' ? 4.0 : 1.8, 0.4, 'explosion');
+          this.spawnVfx(u.x, 0.8, u.z, 0xffcc66, u.archetype === 'boss' ? 4.8 : 1.8, 0.45, 'explosion');
+          if (u.archetype === 'boss') {
+            this.shake = Math.max(this.shake, 0.9);
+            this.callbacks.onSfx?.('capture');
+            this.callbacks.onToast?.('斩将夺旗', `🏆 斩杀敌军统帅【${this.stage.bossName}】，爆出满地黄金刀币！`);
+          }
           u.hp = 0;
         }
         this.enemyByEntityId.delete(ev.enemyId);
@@ -1441,6 +1562,21 @@ export class War3DEngine {
         }
       }
 
+      // Boss General Ultimate Skill every 8.5s: War Cry Shockwave + Summon 2 Raiders!
+      if (u.archetype === 'boss' && u.charmTimer <= 0) {
+        u.bossSkillCd = (u.bossSkillCd ?? 6.5) - dt;
+        if (u.bossSkillCd <= 0) {
+          u.bossSkillCd = 8.5;
+          this.spawnVfx(u.x, 1.0, u.z, 0xff4938, 5.2, 0.65, 'ring');
+          this.shake = Math.max(this.shake, 0.45);
+          this.callbacks.onSfx?.('drum');
+          const campId = this.camps.find((c) => c.roadId === u.roadId)?.id ?? this.camps[0].id;
+          this.spawnWaveEnemy(campId, 'cavalry');
+          this.spawnWaveEnemy(campId, 'infantry');
+          this.callbacks.onToast?.('敌将技', `⚠️ 【${this.stage.bossName}】擂鼓号令，召唤两队先登死士突阵！`);
+        }
+      }
+
       // Charmed turncoat attacks nearest fellow enemy!
       if (u.charmTimer > 0) {
         u.attackCd -= dt;
@@ -1458,6 +1594,10 @@ export class War3DEngine {
     }
 
     this.enemies = this.enemies.filter((u) => u.hp > 0 && this.enemyByEntityId.has(u.entityId));
+    const liveBoss = this.enemies.find((u) => u.archetype === 'boss');
+    this.activeBoss = liveBoss
+      ? { name: this.stage.bossName, hp: Math.round(liveBoss.hp), maxHp: liveBoss.maxHp }
+      : null;
   }
 
   private updateAllies(dt: number): void {
@@ -1710,10 +1850,15 @@ export class War3DEngine {
       burnTimer: 0,
       slowTimer: 0,
       charmTimer: 0,
-      attackCd: 0.4
+      attackCd: 0.4,
+      bossSkillCd: archetype === 'boss' ? 6.5 : undefined
     };
     this.enemies.push(unit);
     this.enemyByEntityId.set(entityId, unit);
+    if (archetype === 'boss') {
+      this.callbacks.onSfx?.('boss');
+      this.callbacks.onBossSpawn?.(this.stage.bossName, hp);
+    }
   }
 
   private spawnVfx(
@@ -1765,6 +1910,9 @@ export class War3DEngine {
       towersBuilt: this.stats.towersBuilt,
       campsAlive: this.camps.filter((c) => !c.destroyed).length,
       campsTotal: this.camps.length,
+      heroRage: Math.round(this.heroRage),
+      killCombo: this.killCombo,
+      activeBoss: this.activeBoss ? { ...this.activeBoss } : null,
       activeAllusions: this.activeAllusions.length,
       discoveredAllusions: this.meta.discoveredAllusions.length,
       stats: { ...this.stats }

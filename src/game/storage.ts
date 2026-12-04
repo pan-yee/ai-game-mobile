@@ -1,5 +1,7 @@
 import { DEFAULT_LOADOUT_IDS } from './stratagems36.ts';
 
+export type GraphicsQuality = 'high' | 'eco';
+
 export interface MetaProgress {
   jade: number;
   wins: number;
@@ -14,7 +16,134 @@ export interface MetaProgress {
     shangYangTax: number;
     moziFortify: number;
   };
+  // Commercial retention & lifetime stats
+  totalKills: number;
+  totalStratagems: number;
+  totalCoins: number;
+  totalUltimates: number;
+  claimedAchievements: string[];
+  lastDailyDate: string; // YYYY-MM-DD
+  dailyStreak: number;
+  graphicsQuality: GraphicsQuality;
 }
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  icon: string;
+  desc: string;
+  rewardJade: number;
+  check: (m: MetaProgress) => { current: number; target: number };
+}
+
+export const ACHIEVEMENTS: readonly AchievementDef[] = [
+  {
+    id: 'ach_first_win',
+    title: '初露锋芒',
+    icon: '🏆',
+    desc: '累计赢得 1 场战役胜利',
+    rewardJade: 80,
+    check: (m) => ({ current: m.wins, target: 1 })
+  },
+  {
+    id: 'ach_five_wins',
+    title: '百战名将',
+    icon: '🎖️',
+    desc: '累计赢得 5 场战役胜利',
+    rewardJade: 160,
+    check: (m) => ({ current: m.wins, target: 5 })
+  },
+  {
+    id: 'ach_clear_stage5',
+    title: '纵横五国',
+    icon: '🗺️',
+    desc: '解锁至第 5 关《五国伐齐》',
+    rewardJade: 140,
+    check: (m) => ({ current: m.unlockedLevel, target: 5 })
+  },
+  {
+    id: 'ach_clear_stage10',
+    title: '扫平六合',
+    icon: '👑',
+    desc: '通关第 10 关《合纵终战·一统天下》',
+    rewardJade: 350,
+    check: (m) => ({ current: m.levelStars[10] ? 1 : 0, target: 1 })
+  },
+  {
+    id: 'ach_stars_15',
+    title: '星罗棋布',
+    icon: '⭐',
+    desc: '战役累计获得 15 颗星',
+    rewardJade: 200,
+    check: (m) => ({
+      current: Object.values(m.levelStars).reduce((a, b) => a + b, 0),
+      target: 15
+    })
+  },
+  {
+    id: 'ach_kills_100',
+    title: '百人斩首',
+    icon: '⚔️',
+    desc: '累计斩杀 100 名敌军',
+    rewardJade: 100,
+    check: (m) => ({ current: m.totalKills, target: 100 })
+  },
+  {
+    id: 'ach_kills_500',
+    title: '武安神威',
+    icon: '🔥',
+    desc: '累计斩杀 500 名敌军',
+    rewardJade: 240,
+    check: (m) => ({ current: m.totalKills, target: 500 })
+  },
+  {
+    id: 'ach_strat_10',
+    title: '神机妙算',
+    icon: '📜',
+    desc: '累计施展 10 次《三十六计》',
+    rewardJade: 110,
+    check: (m) => ({ current: m.totalStratagems, target: 10 })
+  },
+  {
+    id: 'ach_ult_5',
+    title: '无双觉醒',
+    icon: '⚡',
+    desc: '累计施放 5 次主公无双大招',
+    rewardJade: 120,
+    check: (m) => ({ current: m.totalUltimates, target: 5 })
+  },
+  {
+    id: 'ach_coins_200',
+    title: '富国强兵',
+    icon: '🪙',
+    desc: '累计拾取 200 枚黄金刀币',
+    rewardJade: 120,
+    check: (m) => ({ current: m.totalCoins, target: 200 })
+  },
+  {
+    id: 'ach_codex_12',
+    title: '博古通今',
+    icon: '📚',
+    desc: '永久点亮 12 项春秋战国典故',
+    rewardJade: 160,
+    check: (m) => ({ current: m.discoveredAllusions.length, target: 12 })
+  },
+  {
+    id: 'ach_tech_5',
+    title: '变法大成',
+    icon: '⚖️',
+    desc: '商鞅变法科技累计升级 5 次',
+    rewardJade: 150,
+    check: (m) => ({
+      current:
+        m.techLevels.crossbowMastery +
+        m.techLevels.heroMight +
+        m.techLevels.shangYangTax +
+        m.techLevels.moziFortify,
+      target: 5
+    })
+  }
+];
 
 const STORAGE_KEY = 'zhanguo_3d_wardspire_meta_v3';
 
@@ -24,14 +153,22 @@ export const DEFAULT_META: MetaProgress = {
   bestWave: 0,
   unlockedLevel: 1,
   levelStars: {},
-  discoveredAllusions: [1, 21, 27], // 3 iconic starter allusions unlocked for instant browsing
+  discoveredAllusions: [1, 21, 27],
   equippedStratagems: [...DEFAULT_LOADOUT_IDS] as [string, string, string],
   techLevels: {
     crossbowMastery: 0,
     heroMight: 0,
     shangYangTax: 0,
     moziFortify: 0
-  }
+  },
+  totalKills: 0,
+  totalStratagems: 0,
+  totalCoins: 0,
+  totalUltimates: 0,
+  claimedAchievements: [],
+  lastDailyDate: '',
+  dailyStreak: 0,
+  graphicsQuality: 'high'
 };
 
 export const TECH_CONFIG = [
@@ -69,6 +206,35 @@ export const TECH_CONFIG = [
   }
 ];
 
+export function getTodayStr(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function canClaimDaily(meta: MetaProgress): boolean {
+  return meta.lastDailyDate !== getTodayStr();
+}
+
+export function claimDailySupply(meta: MetaProgress): number {
+  if (!canClaimDaily(meta)) return 0;
+  meta.dailyStreak = Math.min(7, (meta.dailyStreak || 0) + 1);
+  meta.lastDailyDate = getTodayStr();
+  const reward = 100 + meta.dailyStreak * 25;
+  meta.jade += reward;
+  saveMeta(meta);
+  return reward;
+}
+
+export function countClaimableAchievements(meta: MetaProgress): number {
+  let n = 0;
+  for (const a of ACHIEVEMENTS) {
+    if (meta.claimedAchievements.includes(a.id)) continue;
+    const { current, target } = a.check(meta);
+    if (current >= target) n++;
+  }
+  return n;
+}
+
 export function loadMeta(): MetaProgress {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -95,7 +261,17 @@ export function loadMeta(): MetaProgress {
       techLevels: {
         ...DEFAULT_META.techLevels,
         ...(parsed.techLevels || {})
-      }
+      },
+      totalKills: typeof parsed.totalKills === 'number' ? parsed.totalKills : 0,
+      totalStratagems: typeof parsed.totalStratagems === 'number' ? parsed.totalStratagems : 0,
+      totalCoins: typeof parsed.totalCoins === 'number' ? parsed.totalCoins : 0,
+      totalUltimates: typeof parsed.totalUltimates === 'number' ? parsed.totalUltimates : 0,
+      claimedAchievements: Array.isArray(parsed.claimedAchievements)
+        ? [...new Set(parsed.claimedAchievements)]
+        : [],
+      lastDailyDate: typeof parsed.lastDailyDate === 'string' ? parsed.lastDailyDate : '',
+      dailyStreak: typeof parsed.dailyStreak === 'number' ? parsed.dailyStreak : 0,
+      graphicsQuality: parsed.graphicsQuality === 'eco' ? 'eco' : 'high'
     };
   } catch {
     return structuredClone(DEFAULT_META);

@@ -69,7 +69,7 @@
             <button id="btn-start-battle" class="btn-primary-hero" type="button">
               🥁 策马出征 · 进入 3D 战场
             </button>
-            <div class="lobby-secondary-row">
+            <div class="lobby-secondary-row commercial-row">
               <button id="btn-open-stratagems" class="btn-secondary" type="button">
                 📜 三十六计 (36)
               </button>
@@ -78,6 +78,12 @@
               </button>
               <button id="btn-open-tech" class="btn-secondary" type="button">
                 ⚖️ 变法科技馆
+              </button>
+              <button id="btn-open-achievements" class="btn-secondary has-dot" type="button">
+                🎖️ 军功勋章 <span id="ach-red-dot" class="red-dot hidden">0</span>
+              </button>
+              <button id="btn-daily-supply" class="btn-secondary has-dot" type="button">
+                🎁 每日军饷 <span id="daily-red-dot" class="red-dot hidden">领</span>
               </button>
             </div>
           </footer>
@@ -115,12 +121,42 @@
             <button id="btn-toggle-grid" class="hud-icon-btn" type="button" title="显示 Wardspire 24×24 高程网格">
               ⛰️ 高程
             </button>
+            <button id="btn-quality" class="hud-icon-btn" type="button" title="切换高清/省电画质">
+              ✨高清
+            </button>
             <button id="btn-speed" class="hud-icon-btn" type="button" title="切换倍速">1x</button>
             <button id="btn-pause" class="hud-icon-btn" type="button" title="暂停">⏸</button>
             <button id="btn-mute" class="hud-icon-btn" type="button" title="开关声音">🔊</button>
             <button id="btn-back-lobby" class="hud-icon-btn" type="button" title="返回主营">☰</button>
           </div>
         </header>
+
+        <!-- Dedicated Boss General HP Bar -->
+        <div id="boss-hp-bar" class="boss-hp-bar hidden">
+          <div class="boss-hp-head">
+            <span id="boss-hp-name">👑 敌军统帅</span>
+            <span id="boss-hp-val">1000 / 1000</span>
+          </div>
+          <div class="boss-hp-track">
+            <div id="boss-hp-fill" class="boss-hp-fill" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- Dramatic Full-Width Cut-In Banner (Boss Arrival & Hero Musou Ultimate) -->
+        <div id="cutin-banner" class="cutin-banner hidden">
+          <div id="cutin-tag" class="cutin-tag">主公无双</div>
+          <div id="cutin-title" class="cutin-title">白起 · 长平杀阵</div>
+          <div id="cutin-sub" class="cutin-sub"></div>
+        </div>
+
+        <!-- Live Kill Combo Badge -->
+        <div id="hud-combo" class="hud-combo hidden">🔥 5 连斩</div>
+
+        <!-- Interactive Tactical Minimap Radar (Click to gallop anywhere!) -->
+        <div id="minimap-wrap" class="minimap-wrap" title="点击小地图快速策马驰援">
+          <canvas id="minimap-canvas" width="112" height="112"></canvas>
+          <span class="minimap-caption">战局雷达</span>
+        </div>
 
         <!-- Active Bonds & Allusions Pill Strip -->
         <div id="hud-bonds" class="hud-bonds"></div>
@@ -168,7 +204,16 @@
               📜 换计
             </button>
           </div>
-          <div id="stratagem-slots" class="stratagem-slots"></div>
+          <div class="dock-bottom-row">
+            <button id="btn-hero-ult" class="hero-ult-btn" type="button" title="快捷键 Q 施放主公无双大招">
+              <span class="sb-key">Q</span>
+              <span id="ult-icon" class="sb-icon">🩸</span>
+              <span id="ult-name" class="sb-name">长平杀阵</span>
+              <div class="ult-bar-track"><div id="ult-bar-fill" class="ult-bar-fill" style="width: 55%"></div></div>
+              <span id="ult-pct" class="sb-cost">55%</span>
+            </button>
+            <div id="stratagem-slots" class="stratagem-slots"></div>
+          </div>
         </div>
       </section>
 
@@ -279,6 +324,20 @@
             <button class="modal-close" data-close-modal="modal-campaigns" type="button">✕</button>
           </div>
           <div id="campaign-modal-grid" class="codex-grid campaign-modal-grid"></div>
+        </div>
+      </div>
+
+      <!-- ==================== MODAL: 12 ACHIEVEMENTS ==================== -->
+      <div id="modal-achievements" class="modal-overlay hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <div>
+              <h2>🎖️ 战国军功勋章（12 项商业成就）</h2>
+              <p class="modal-sub">达成军功即可领取丰厚和氏璧赏赐，强化商鞅变法科技！</p>
+            </div>
+            <button class="modal-close" data-close-modal="modal-achievements" type="button">✕</button>
+          </div>
+          <div id="achievements-grid" class="codex-grid"></div>
         </div>
       </div>
     </div>

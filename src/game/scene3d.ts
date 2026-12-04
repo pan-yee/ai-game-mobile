@@ -17,6 +17,7 @@ import {
   type EnemyUnit,
   type War3DEngine
 } from './war3dEngine.ts';
+import type { GraphicsQuality } from './storage.ts';
 
 export interface Scene3DHandlers {
   onSelectPad: (padId: string | null) => void;
@@ -191,6 +192,11 @@ export class War3DScene {
 
   private gridOverlayGroup = new THREE.Group();
   showElevationGrid = false;
+
+  // Dynamic per-biome 3D weather particles (1 single GPU draw call!)
+  private weatherPoints: THREE.Points | null = null;
+  private weatherMode: 'snow' | 'embers' | 'leaves' | 'motes' = 'motes';
+  private graphicsQuality: GraphicsQuality = 'high';
 
   constructor(container: HTMLElement, engine: War3DEngine, handlers: Scene3DHandlers) {
     this.container = container;
@@ -728,9 +734,110 @@ export class War3DScene {
     this.scene.add(this.rangeRing);
   }
 
-  // ==================== 5. FLOATING POPUPS & DUST JUICE ====================
+  // ==================== 5. FLOATING POPUPS, WEATHER & DUST JUICE ====================
+  spawnDamagePopup(x: number, z: number, amount: number, isCrit: boolean): void {
+    this.spawnPopup(
+      x + (Math.random() - 0.5) * 0.6,
+      isCrit ? 2.5 : 2.1,
+      z + (Math.random() - 0.5) * 0.6,
+      isCrit ? `💥 -${amount}` : `-${amount}`,
+      isCrit ? 'crit' : 'dmg'
+    );
+  }
+
+  setGraphicsQuality(mode: GraphicsQuality): void {
+    this.graphicsQuality = mode;
+    const pr = mode === 'eco' ? 1.0 : Math.min(window.devicePixelRatio || 1, MOBILE ? 1.35 : 2);
+    this.renderer.setPixelRatio(pr);
+    this.shadowEvery = mode === 'eco' ? 4 : MOBILE ? 2 : 1;
+    if (this.weatherPoints) {
+      this.weatherPoints.visible = mode === 'high';
+    }
+    this.resize();
+  }
+
+  private buildWeatherParticles(): void {
+    if (this.weatherPoints) {
+      this.scene.remove(this.weatherPoints);
+      this.weatherPoints.geometry.dispose();
+      (this.weatherPoints.material as THREE.Material).dispose();
+      this.weatherPoints = null;
+    }
+
+    const name = this.engine.stage.theme.name;
+    let color = '#fff0a8';
+    let size = 0.24;
+    if (name.includes('雪')) {
+      this.weatherMode = 'snow';
+      color = '#ffffff';
+      size = 0.34;
+    } else if (name.includes('赤土') || name.includes('终战')) {
+      this.weatherMode = 'embers';
+      color = '#ff8c38';
+      size = 0.28;
+    } else if (name.includes('秋')) {
+      this.weatherMode = 'leaves';
+      color = '#f09c35';
+      size = 0.32;
+    } else {
+      this.weatherMode = 'motes';
+      color = '#fff4b8';
+      size = 0.22;
+    }
+
+    const count = MOBILE ? 140 : 240;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 52;
+      pos[i * 3 + 1] = 0.5 + Math.random() * 14;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 52;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      color,
+      size,
+      transparent: true,
+      opacity: this.weatherMode === 'snow' ? 0.9 : 0.72,
+      depthWrite: false
+    });
+    this.weatherPoints = new THREE.Points(geo, mat);
+    this.weatherPoints.visible = this.graphicsQuality === 'high';
+    this.scene.add(this.weatherPoints);
+  }
+
+  private updateWeather(dt: number, t: number): void {
+    if (!this.weatherPoints || !this.weatherPoints.visible) return;
+    const attr = this.weatherPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const arr = attr.array as Float32Array;
+    const count = arr.length / 3;
+    for (let i = 0; i < count; i++) {
+      const ix = i * 3;
+      if (this.weatherMode === 'snow') {
+        arr[ix] += Math.sin(t + i) * dt * 0.9;
+        arr[ix + 1] -= dt * 2.6;
+        if (arr[ix + 1] < 0.2) arr[ix + 1] = 14.5;
+      } else if (this.weatherMode === 'embers') {
+        arr[ix] += Math.sin(t * 2 + i) * dt * 1.1;
+        arr[ix + 1] += dt * 2.2;
+        if (arr[ix + 1] > 14.5) arr[ix + 1] = 0.4;
+      } else if (this.weatherMode === 'leaves') {
+        arr[ix] += (1.1 + Math.sin(t + i) * 0.7) * dt;
+        arr[ix + 1] -= dt * 1.4;
+        if (arr[ix + 1] < 0.2) {
+          arr[ix + 1] = 14.0;
+          arr[ix] = (Math.random() - 0.5) * 52;
+        }
+      } else {
+        arr[ix] += Math.sin(t * 0.8 + i) * dt * 0.45;
+        arr[ix + 1] += Math.cos(t * 0.9 + i * 0.7) * dt * 0.3;
+      }
+    }
+    attr.needsUpdate = true;
+  }
+
   private spawnPopup(x: number, y: number, z: number, text: string, cls = 'gold'): void {
-    if (this.popups.length > 18) return;
+    if (this.popups.length > 22) return;
     const el = document.createElement('div');
     el.className = `world-float-pop ${cls}`;
     el.textContent = text;
@@ -765,6 +872,7 @@ export class War3DScene {
   // ==================== 6. BUILD PADS & ENEMY CAMPS ====================
   rebuildWorldHooks(): void {
     this.buildMeadowAndNature();
+    this.buildWeatherParticles();
     const theme = this.engine.stage.theme;
 
     for (const v of this.padVisuals.values()) {
@@ -1288,7 +1396,7 @@ export class War3DScene {
         if (pad.kind) {
           vis.popTimer = 0.36;
           if (hadPrev) {
-            this.spawnPopup(pad.x, vis.hillH + 2.8, pad.z, `🏯 ${PAD_CONFIGS[pad.kind].shortName} Lv.${pad.level}`, 'build');
+            this.spawnPopup(pad.x, vis.hillH + 3.85, pad.z, `🏯 ${PAD_CONFIGS[pad.kind].shortName} Lv.${pad.level}`, 'build');
           }
         }
       }
@@ -1390,7 +1498,7 @@ export class War3DScene {
       }
     }
 
-    // 6. Dynamic Units, Coins, Projectiles, Fire Oxen, VFX, Dust & Popups
+    // 6. Dynamic Units, Coins, Projectiles, Fire Oxen, VFX, Dust, Weather & Popups
     this.syncEnemies(animDt);
     this.syncAllies(animDt);
     this.syncCoins(t);
@@ -1398,6 +1506,7 @@ export class War3DScene {
     this.syncFireOxen(t);
     this.syncVfx();
     this.updateJuice(animDt);
+    this.updateWeather(animDt, t);
 
     this.renderer.render(this.scene, this.camera);
     this.labelRenderer.render(this.scene, this.camera);
@@ -1474,13 +1583,36 @@ export class War3DScene {
         if (leftW) ch.bone('handslotl')?.add(model(leftW));
         ch.play(walkClip, e.archetype === 'cavalry' ? 1.35 : 1.1);
 
-        const hpY = e.archetype === 'boss' ? 3.5 : 2.15;
+        const hpY = e.archetype === 'boss' ? 3.65 : 2.2;
+        const barW = e.archetype === 'boss' ? 2.4 : 1.18;
+        const hpBg = new THREE.Mesh(
+          new THREE.BoxGeometry(barW + 0.08, 0.2, 0.08),
+          new THREE.MeshBasicMaterial({ color: '#171412' })
+        );
+        hpBg.position.set(0, hpY, 0);
+        ch.root.add(hpBg);
+
         const hpBar = new THREE.Mesh(
-          new THREE.BoxGeometry(e.archetype === 'boss' ? 2.2 : 1.15, 0.16, 0.12),
-          new THREE.MeshBasicMaterial({ color: '#ff4938' })
+          new THREE.BoxGeometry(barW, 0.14, 0.12),
+          new THREE.MeshBasicMaterial({ color: e.archetype === 'boss' ? '#ffb733' : '#ff4938' })
         );
         hpBar.position.set(0, hpY, 0);
         ch.root.add(hpBar);
+
+        if (e.archetype === 'boss') {
+          const bossAura = new THREE.Mesh(
+            new THREE.RingGeometry(1.15, 1.5, 24),
+            new THREE.MeshBasicMaterial({
+              color: '#ff422e',
+              transparent: true,
+              opacity: 0.8,
+              side: THREE.DoubleSide
+            })
+          );
+          bossAura.rotation.x = -Math.PI / 2;
+          bossAura.position.y = 0.08;
+          ch.root.add(bossAura);
+        }
 
         const charmHalo = new THREE.Mesh(
           new THREE.TorusGeometry(0.65, 0.08, 6, 16),

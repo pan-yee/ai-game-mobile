@@ -4,6 +4,8 @@ export class AudioSystem {
   muted = false;
   bgmEnabled = true;
   private lastSfxTime: Record<string, number> = {};
+  private coinStreak = 0;
+  private lastCoinTs = 0;
 
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
@@ -55,6 +57,39 @@ export class AudioSystem {
     this.lastSfxTime[sfx] = now;
 
     switch (sfx) {
+      case 'coin': {
+        // Addictive CoinKeep escalating musical chime on rapid gold pickups!
+        if (now - this.lastCoinTs < 0.45) {
+          this.coinStreak = Math.min(10, this.coinStreak + 1);
+        } else {
+          this.coinStreak = 0;
+        }
+        this.lastCoinTs = now;
+        const baseFreq = 784 * Math.pow(1.06, this.coinStreak);
+        this.tone(ctx, baseFreq, baseFreq * 1.25, 0.085, 'triangle', 0.085);
+        break;
+      }
+      case 'crit':
+        this.noiseBurst(ctx, 0.11, 3200, 0.1);
+        this.tone(ctx, 1480, 740, 0.09, 'sawtooth', 0.07);
+        break;
+      case 'ultimate':
+        // Epic Musou bronze gong + thunder chord!
+        this.noiseBurst(ctx, 0.45, 900, 0.22);
+        this.tone(ctx, 146.8, 73.4, 0.55, 'sawtooth', 0.2);
+        this.tone(ctx, 293.6, 587.3, 0.42, 'triangle', 0.16, 0.05);
+        this.tone(ctx, 440, 880, 0.48, 'triangle', 0.14, 0.12);
+        break;
+      case 'boss':
+        // Deep dramatic Warring States war horn + double taiko drum!
+        this.tone(ctx, 98, 46, 0.3, 'sine', 0.28);
+        this.tone(ctx, 98, 46, 0.32, 'sine', 0.28, 0.22);
+        this.tone(ctx, 146.8, 196, 0.65, 'sawtooth', 0.14, 0.18);
+        this.tone(ctx, 196, 174.6, 0.55, 'triangle', 0.12, 0.52);
+        break;
+      case 'ui':
+        this.tone(ctx, 640, 860, 0.045, 'triangle', 0.06);
+        break;
       case 'bolt':
         this.tone(ctx, 880, 320, 0.075, 'triangle', 0.06);
         break;
