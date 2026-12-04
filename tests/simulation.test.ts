@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { ALLUSIONS_100, BOND_INFO } from '../src/game/allusions100.ts';
 import { CAMPAIGNS_10 } from '../src/game/campaigns10.ts';
 import {
+  computeAccountPower,
+  computeIdleGranaryReward,
+  DAILY_QUESTS,
+  getDailyChallenge,
+  pullRelics,
+  WARRING_RELICS
+} from '../src/game/retention.ts';
+import {
   ACHIEVEMENTS,
   canClaimDaily,
   claimDailySupply,
@@ -165,5 +173,41 @@ describe('War3DEngine + @wardspire/core Simulation', () => {
     expect(engine.stats.towersBuilt).toBeGreaterThan(initialBuilt);
     expect(engine.wave).toBeGreaterThanOrEqual(1);
     expect(engine.stats.enemiesSlain + engine.enemies.length).toBeGreaterThan(0);
+  });
+
+  it('validates 16 Relics 5-Pull Gacha, Daily Challenge mutators, Idle Granary & Endless camp regen', () => {
+    const meta = structuredClone(DEFAULT_META);
+    expect(WARRING_RELICS).toHaveLength(16);
+    expect(DAILY_QUESTS).toHaveLength(4);
+
+    // 5-Pull Gacha guarantees at least 1 high-rarity relic & boosts account power
+    const basePower = computeAccountPower(meta);
+    const pulls = pullRelics(meta, 5);
+    expect(pulls).toHaveLength(5);
+    expect(pulls.some((p) => p.relic.rarity !== '良器')).toBe(true);
+    expect(computeAccountPower(meta)).toBeGreaterThan(basePower);
+
+    // Offline Idle Granary reward scales cleanly
+    meta.lastIdleClaimMs = Date.now() - 200 * 60 * 1000;
+    const idle = computeIdleGranaryReward(meta);
+    expect(idle.jade).toBeGreaterThan(200);
+    expect(idle.tickets).toBe(1);
+
+    // Daily Challenge deterministic mutators & Golden Treasure Chest spawn
+    const dc = getDailyChallenge('2026-12-05');
+    expect(dc.stageId).toBeGreaterThanOrEqual(1);
+    expect(dc.stageId).toBeLessThanOrEqual(10);
+    expect(dc.mutators[0].id).not.toBe(dc.mutators[1].id);
+
+    const engine = new War3DEngine(meta);
+    engine.startNewRun('baiqi', meta, dc.stageId, 'daily', dc.mutators);
+    expect(engine.mode).toBe('daily');
+    expect(engine.treasureChests.length).toBeGreaterThanOrEqual(1);
+
+    // Endless Mode regenerates camps instead of ending the game
+    engine.startNewRun('baiqi', meta, 1, 'endless');
+    for (const c of engine.camps) c.hp = 1;
+    engine.castStratagem('weiwei_jiuzhao');
+    expect(engine.ended).toBe(false);
   });
 });

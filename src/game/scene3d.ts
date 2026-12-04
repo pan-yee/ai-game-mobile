@@ -174,6 +174,7 @@ export class War3DScene {
   private projMeshes = new Map<number, THREE.Object3D>();
   private oxMeshes = new Map<number, THREE.Group>();
   private vfxMeshes = new Map<number, THREE.Mesh>();
+  private chestMeshes = new Map<number, THREE.Group>();
 
   // Pooled dust & floating text popups (zero GC churn!)
   private dustGeo = new THREE.IcosahedronGeometry(0.18, 0);
@@ -1573,6 +1574,7 @@ export class War3DScene {
     this.syncProjectiles();
     this.syncFireOxen(t);
     this.syncVfx();
+    this.syncChests(t);
     this.syncAutoRoute(t);
     this.updateJuice(animDt);
     this.updateWeather(animDt, t);
@@ -1855,6 +1857,62 @@ export class War3DScene {
       if (!alive.has(id)) {
         this.scene.remove(m);
         this.oxMeshes.delete(id);
+      }
+    }
+  }
+
+  private syncChests(t: number): void {
+    const alive = new Set<number>();
+    for (const ch of this.engine.treasureChests) {
+      alive.add(ch.id);
+      let g = this.chestMeshes.get(ch.id);
+      if (!g) {
+        g = new THREE.Group();
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, 0.78, 0.82),
+          new THREE.MeshStandardMaterial({ color: '#b82924', roughness: 0.45, metalness: 0.3 })
+        );
+        box.position.y = 0.48;
+        box.castShadow = true;
+        g.add(box);
+
+        const goldBand = new THREE.Mesh(
+          new THREE.BoxGeometry(1.16, 0.22, 0.88),
+          new THREE.MeshStandardMaterial({
+            color: '#ffd859',
+            emissive: '#b57b00',
+            emissiveIntensity: 0.45,
+            metalness: 0.8,
+            roughness: 0.2
+          })
+        );
+        goldBand.position.y = 0.62;
+        g.add(goldBand);
+
+        // Tall vertical golden sky-beam so player spots treasure drops immediately!
+        const beam = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.55, 6.5, 10, 1, true),
+          new THREE.MeshBasicMaterial({
+            color: '#ffe478',
+            transparent: true,
+            opacity: 0.28,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          })
+        );
+        beam.position.y = 3.4;
+        g.add(beam);
+
+        this.chestMeshes.set(ch.id, g);
+        this.scene.add(g);
+      }
+      g.position.set(ch.x, Math.sin(t * 4.5 + ch.id) * 0.14, ch.z);
+      g.rotation.y = t * 1.4;
+    }
+    for (const [id, m] of this.chestMeshes) {
+      if (!alive.has(id)) {
+        this.scene.remove(m);
+        this.chestMeshes.delete(id);
       }
     }
   }

@@ -29,12 +29,36 @@
               策马巡城 · 高台塔防 · 全军反推敌营 · 融合《三十六计》与《春秋战国百大典故》
             </p>
             <div class="meta-bar">
-              <div class="meta-chip">🗺️ 战役星数 <strong id="meta-stars">0 / 30</strong></div>
+              <div class="meta-chip power">⚔️ 战力 <strong id="meta-power">1060</strong></div>
               <div class="meta-chip">🪙 和氏璧 <strong id="meta-jade">150</strong></div>
-              <div class="meta-chip">📚 百典图鉴 <strong id="meta-codex">3 / 100</strong></div>
-              <div class="meta-chip">🏆 胜场 <strong id="meta-wins">0</strong></div>
+              <div class="meta-chip">🐅 虎符 <strong id="meta-tickets">5</strong></div>
+              <div class="meta-chip">🗺️ 星数 <strong id="meta-stars">0 / 30</strong></div>
+              <div class="meta-chip">📚 百典 <strong id="meta-codex">3 / 100</strong></div>
+              <button id="btn-claim-idle" class="meta-chip idle-btn" type="button">
+                🌾 离线屯田 <strong id="idle-jade-preview">+60🪙</strong>
+              </button>
             </div>
           </header>
+
+          <!-- Daily Retention Modes: Daily Mutator Challenge + Endless Tower -->
+          <section class="daily-modes-row">
+            <div class="mode-card daily-card">
+              <div class="mc-left">
+                <span class="badge-pill crimson">每日刷新 · 首通豪礼</span>
+                <h3 id="daily-title">今日奇局 · 加载中…</h3>
+                <p id="daily-desc">每日随机地图 + 2 条疯狂词条，首通赏 260🪙 + 2🐅</p>
+              </div>
+              <button id="btn-start-daily" class="btn-mode-go" type="button">🔥 挑战奇局</button>
+            </div>
+            <div class="mode-card endless-card">
+              <div class="mc-left">
+                <span class="badge-pill jade">无限爬塔 · 永不枯竭</span>
+                <h3>♾️ 无尽烽火守城</h3>
+                <p id="endless-desc">最高记录：第 0 波 · 敌营再生冲榜赢海量虎符</p>
+              </div>
+              <button id="btn-start-endless" class="btn-mode-go endless" type="button">♾️ 无尽冲榜</button>
+            </div>
+          </section>
 
           <section class="lobby-section compact">
             <div class="section-head">
@@ -69,15 +93,21 @@
             <button id="btn-start-battle" class="btn-primary-hero" type="button">
               🥁 策马出征 · 进入 3D 战场
             </button>
-            <div class="lobby-secondary-row commercial-row">
+            <div class="lobby-secondary-row commercial-row retention-row">
+              <button id="btn-open-relics" class="btn-secondary has-dot gold-glow" type="button">
+                🎰 虎符寻宝 <span id="relic-red-dot" class="red-dot hidden">5</span>
+              </button>
+              <button id="btn-open-quests" class="btn-secondary has-dot" type="button">
+                📋 每日悬赏 <span id="quest-red-dot" class="red-dot hidden">!</span>
+              </button>
               <button id="btn-open-stratagems" class="btn-secondary" type="button">
-                📜 三十六计 (36)
+                📜 三十六计
               </button>
               <button id="btn-open-allusions" class="btn-secondary" type="button">
-                📚 百大典故 (<span id="btn-codex-count">3</span>/100)
+                📚 百典(<span id="btn-codex-count">3</span>)
               </button>
               <button id="btn-open-tech" class="btn-secondary" type="button">
-                ⚖️ 变法科技馆
+                ⚖️ 变法科技
               </button>
               <button id="btn-open-achievements" class="btn-secondary has-dot" type="button">
                 🎖️ 军功勋章 <span id="ach-red-dot" class="red-dot hidden">0</span>
@@ -93,6 +123,9 @@
       <!-- ==================== 3D BATTLE SCREEN ==================== -->
       <section id="screen-battle" class="screen">
         <div id="three-stage" class="three-stage"></div>
+        <div id="fever-overlay" class="fever-overlay hidden">
+          <div id="fever-pill" class="fever-pill">🔥 战意沸腾 · 攻速+45% 爆币+50%</div>
+        </div>
 
         <!-- Top HUD -->
         <header class="battle-hud-top">
@@ -344,6 +377,60 @@
             <button class="modal-close" data-close-modal="modal-achievements" type="button">✕</button>
           </div>
           <div id="achievements-grid" class="codex-grid"></div>
+        </div>
+      </div>
+
+      <!-- ==================== MODAL: 16 WARRING RELICS GACHA ==================== -->
+      <div id="modal-relics" class="modal-overlay hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <div>
+              <h2>🎰 战国名宝阁 · 虎符寻宝（16 件传世神兵）</h2>
+              <p class="modal-sub">
+                持有虎符：<strong id="relic-tickets-val" class="gold-text">5</strong> 🐅 ｜
+                和氏璧：<strong id="relic-jade-val" class="gold-text">150</strong> 🪙 ｜
+                所有名宝永久叠加全军属性，重复自动升星（最高 5★）！
+              </p>
+            </div>
+            <button class="modal-close" data-close-modal="modal-relics" type="button">✕</button>
+          </div>
+
+          <div class="gacha-actions">
+            <button id="btn-pull-1" class="btn-secondary" type="button">
+              🐅 单次寻宝（1 虎符 或 100🪙）
+            </button>
+            <button id="btn-pull-5" class="btn-primary-hero gacha-5-btn" type="button">
+              ✨ 虎符五连抽（5 虎符 或 450🪙 · 必出珍宝以上！）
+            </button>
+          </div>
+
+          <div id="gacha-reveal-tray" class="gacha-reveal-tray hidden"></div>
+          <div id="relics-grid" class="codex-grid"></div>
+        </div>
+      </div>
+
+      <!-- ==================== MODAL: DAILY QUESTS & 100-ACTIVITY CHEST ==================== -->
+      <div id="modal-quests" class="modal-overlay hidden">
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <h2>📋 每日悬赏令 · 领黄金大宝箱</h2>
+              <p class="modal-sub">每日零点自动刷新，满 100 活跃必得 +200 和氏璧 + 3 虎符！</p>
+            </div>
+            <button class="modal-close" data-close-modal="modal-quests" type="button">✕</button>
+          </div>
+
+          <div class="activity-chest-bar">
+            <div class="acb-info">
+              <span>今日活跃度：<strong id="daily-act-val" class="gold-text">0 / 100</strong></span>
+              <div class="acb-track"><div id="daily-act-fill" class="acb-fill" style="width: 0%"></div></div>
+            </div>
+            <button id="btn-claim-grand-chest" class="cc-equip-btn" type="button" disabled>
+              🏆 领取 100 活跃金箱
+            </button>
+          </div>
+
+          <div id="daily-quests-list" class="tech-list"></div>
         </div>
       </div>
     </div>

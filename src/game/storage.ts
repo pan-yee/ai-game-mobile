@@ -25,6 +25,21 @@ export interface MetaProgress {
   lastDailyDate: string; // YYYY-MM-DD
   dailyStreak: number;
   graphicsQuality: GraphicsQuality;
+  // Daily Retention, Gacha Relics, Endless & Offline Granary
+  tickets: number; // 虎符抽奖券
+  relicLevels: Record<string, number>; // relicId -> 1..5 stars
+  bestEndlessWave: number;
+  dailyChallengeClearedDate: string;
+  lastIdleClaimMs: number;
+  dailyProgressDate: string;
+  dailyProgress: {
+    kills: number;
+    stratagems: number;
+    ultimates: number;
+    battles: number;
+    claimedQuestIds: string[];
+    claimedGrandChest: boolean;
+  };
 }
 
 export interface AchievementDef {
@@ -168,7 +183,21 @@ export const DEFAULT_META: MetaProgress = {
   claimedAchievements: [],
   lastDailyDate: '',
   dailyStreak: 0,
-  graphicsQuality: 'high'
+  graphicsQuality: 'high',
+  tickets: 5, // Generous 5 starter Tiger Talismans for instant first 5-Pull Relic dopamine!
+  relicLevels: {},
+  bestEndlessWave: 0,
+  dailyChallengeClearedDate: '',
+  lastIdleClaimMs: Date.now() - 45 * 60 * 1000, // Start with 45 min warm granary reward ready to claim!
+  dailyProgressDate: '',
+  dailyProgress: {
+    kills: 0,
+    stratagems: 0,
+    ultimates: 0,
+    battles: 0,
+    claimedQuestIds: [],
+    claimedGrandChest: false
+  }
 };
 
 export const TECH_CONFIG = [
@@ -235,16 +264,35 @@ export function countClaimableAchievements(meta: MetaProgress): number {
   return n;
 }
 
+export function ensureDailyReset(meta: MetaProgress): void {
+  const today = getTodayStr();
+  if (meta.dailyProgressDate !== today) {
+    meta.dailyProgressDate = today;
+    meta.dailyProgress = {
+      kills: 0,
+      stratagems: 0,
+      ultimates: 0,
+      battles: 0,
+      claimedQuestIds: [],
+      claimedGrandChest: false
+    };
+  }
+}
+
 export function loadMeta(): MetaProgress {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_META);
+    if (!raw) {
+      const fresh = structuredClone(DEFAULT_META);
+      ensureDailyReset(fresh);
+      return fresh;
+    }
     const parsed = JSON.parse(raw) as Partial<MetaProgress>;
     const equipped =
       Array.isArray(parsed.equippedStratagems) && parsed.equippedStratagems.length === 3
         ? (parsed.equippedStratagems as [string, string, string])
         : ([...DEFAULT_LOADOUT_IDS] as [string, string, string]);
-    return {
+    const loaded: MetaProgress = {
       jade: typeof parsed.jade === 'number' ? parsed.jade : DEFAULT_META.jade,
       wins: typeof parsed.wins === 'number' ? parsed.wins : 0,
       bestWave: typeof parsed.bestWave === 'number' ? parsed.bestWave : 0,
@@ -271,10 +319,41 @@ export function loadMeta(): MetaProgress {
         : [],
       lastDailyDate: typeof parsed.lastDailyDate === 'string' ? parsed.lastDailyDate : '',
       dailyStreak: typeof parsed.dailyStreak === 'number' ? parsed.dailyStreak : 0,
-      graphicsQuality: parsed.graphicsQuality === 'eco' ? 'eco' : 'high'
+      graphicsQuality: parsed.graphicsQuality === 'eco' ? 'eco' : 'high',
+      tickets: typeof parsed.tickets === 'number' ? parsed.tickets : DEFAULT_META.tickets,
+      relicLevels:
+        parsed.relicLevels && typeof parsed.relicLevels === 'object' ? parsed.relicLevels : {},
+      bestEndlessWave: typeof parsed.bestEndlessWave === 'number' ? parsed.bestEndlessWave : 0,
+      dailyChallengeClearedDate:
+        typeof parsed.dailyChallengeClearedDate === 'string'
+          ? parsed.dailyChallengeClearedDate
+          : '',
+      lastIdleClaimMs:
+        typeof parsed.lastIdleClaimMs === 'number'
+          ? parsed.lastIdleClaimMs
+          : Date.now() - 45 * 60 * 1000,
+      dailyProgressDate:
+        typeof parsed.dailyProgressDate === 'string' ? parsed.dailyProgressDate : '',
+      dailyProgress:
+        parsed.dailyProgress && typeof parsed.dailyProgress === 'object'
+          ? {
+              kills: parsed.dailyProgress.kills || 0,
+              stratagems: parsed.dailyProgress.stratagems || 0,
+              ultimates: parsed.dailyProgress.ultimates || 0,
+              battles: parsed.dailyProgress.battles || 0,
+              claimedQuestIds: Array.isArray(parsed.dailyProgress.claimedQuestIds)
+                ? parsed.dailyProgress.claimedQuestIds
+                : [],
+              claimedGrandChest: Boolean(parsed.dailyProgress.claimedGrandChest)
+            }
+          : structuredClone(DEFAULT_META.dailyProgress)
     };
+    ensureDailyReset(loaded);
+    return loaded;
   } catch {
-    return structuredClone(DEFAULT_META);
+    const fresh = structuredClone(DEFAULT_META);
+    ensureDailyReset(fresh);
+    return fresh;
   }
 }
 

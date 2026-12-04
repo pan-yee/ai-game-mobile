@@ -19,6 +19,7 @@ import {
   type WarringAllusion
 } from './allusions100.ts';
 import { getCampaignStage, type CampaignStage } from './campaigns10.ts';
+import { computeRelicTotals, type DailyMutator } from './retention.ts';
 import type { MetaProgress } from './storage.ts';
 import { STRATAGEM_MAP, type Stratagem36 } from './stratagems36.ts';
 
@@ -28,6 +29,15 @@ export const TICKS_PER_SECOND = 20;
 const FIXED_DT = 1 / TICKS_PER_SECOND;
 
 export type GeneralId = 'baiqi' | 'sunbin' | 'limu';
+
+export type BattleMode = 'campaign' | 'daily' | 'endless';
+
+export interface TreasureChest3D {
+  id: number;
+  x: number;
+  z: number;
+  age: number;
+}
 
 export type PadBuildingKind = 'crossbow' | 'catapult' | 'beacon' | 'barracks' | 'farm';
 
@@ -356,6 +366,8 @@ export class War3DEngine {
   meta: MetaProgress;
   generalId: GeneralId = 'baiqi';
   levelId = 1;
+  mode: BattleMode = 'campaign';
+  activeMutators: DailyMutator[] = [];
   stage: CampaignStage = getCampaignStage(1);
   private callbacks: War3DCallbacks;
 
@@ -393,6 +405,8 @@ export class War3DEngine {
   projectiles: Projectile3D[] = [];
   fireOxen: FireOx[] = [];
   vfx: VfxBurst[] = [];
+  treasureChests: TreasureChest3D[] = [];
+  feverTimer = 0;
 
   // Active state
   wave = 0;
@@ -476,17 +490,34 @@ export class War3DEngine {
   getMods() {
     const g = GENERAL_PROFILES[this.generalId];
     const tech = this.meta.techLevels;
-    let heroAtk = g.heroAtkMult * (1 + tech.heroMight * 0.12);
+    const relic = computeRelicTotals(this.meta.relicLevels);
+    let heroAtk = g.heroAtkMult * (1 + tech.heroMight * 0.12 + relic.heroAtk);
     let heroSpeed = g.heroSpeedMult;
-    let towerDmg = 1 + tech.crossbowMastery * 0.12;
-    let towerRate = g.towerRateMult * (1 + tech.moziFortify * 0.08);
+    let towerDmg = 1 + tech.crossbowMastery * 0.12 + relic.towerDmg;
+    let towerRate = g.towerRateMult * (1 + tech.moziFortify * 0.08 + relic.towerRate);
     let towerRange = 1;
     let buildDiscount = 0;
-    let goldGain = g.goldMult * (1 + tech.shangYangTax * 0.12);
-    let allyPower = 1 + tech.heroMight * 0.12;
-    let stratagemCd = this.generalId === 'sunbin' ? 0.18 : 0;
-    let critChance = 0.08;
+    let goldGain = g.goldMult * (1 + tech.shangYangTax * 0.12 + relic.goldGain);
+    let allyPower = 1 + tech.heroMight * 0.12 + relic.heroAtk * 0.6;
+    let stratagemCd = (this.generalId === 'sunbin' ? 0.18 : 0) + relic.stratagemCd;
+    let critChance = 0.08 + relic.critChance;
     let burnBonus = 0;
+
+    // Daily Challenge Mutators!
+    for (const mut of this.activeMutators) {
+      if (mut.heroAtkMult) heroAtk *= mut.heroAtkMult;
+      if (mut.towerRateMult) towerRate *= mut.towerRateMult;
+      if (mut.goldMult) goldGain *= mut.goldMult;
+      if (mut.stratagemCdBonus) stratagemCd += mut.stratagemCdBonus;
+    }
+
+    // 15-Kill FEVER MODE (战意沸腾)!
+    if (this.feverTimer > 0) {
+      towerRate *= 1.45;
+      heroSpeed *= 1.2;
+      goldGain *= 1.5;
+      critChance += 0.25;
+    }
 
     for (const a of this.activeAllusions) {
       if (a.mod.heroAtk) heroAtk += a.mod.heroAtk;
@@ -543,9 +574,17 @@ export class War3DEngine {
     };
   }
 
-  startNewRun(generalId: GeneralId, metaOverride?: MetaProgress, levelId = 1): void {
+  startNewRun(
+    generalId: GeneralId,
+    metaOverride?: MetaProgress,
+    levelId = 1,
+    mode: BattleMode = 'campaign',
+    dailyMutators: DailyMutator[] = []
+  ): void {
     if (metaOverride) this.meta = metaOverride;
     this.generalId = generalId;
+    this.mode = mode;
+    this.activeMutators = [...dailyMutators];
     this.stage = getCampaignStage(levelId);
     this.levelId = this.stage.id;
 
@@ -556,6 +595,8 @@ export class War3DEngine {
     this.projectiles = [];
     this.fireOxen = [];
     this.vfx = [];
+    this.treasureChests = [];
+    this.feverTimer = 0;
     this.pendingCommands = [];
     this.activeAllusions = [];
     this.bondCounts = { military: 0, defense: 0, economy: 0, scheme: 0, hegemon: 0 };
@@ -589,8 +630,10 @@ export class War3DEngine {
     this.autoDecisionCd = 0;
 
     const tech = this.meta.techLevels;
-    this.gold = this.stage.startGold + tech.shangYangTax * 15;
-    this.keepMaxHp = 1000 + tech.moziFortify * 150 + (generalId === 'limu' ? 200 : 0);
+    const relic = computeRelicTotals(this.meta.relicLevels);
+    const mutGoldBonus = this.activeMutators.reduce((a, m) => a + (m.startGoldBonus || 0), 0);
+    this.gold = this.stage.startGold + tech.shangYangTax * 15 + mutGoldBonus;
+    this.keepMaxHp = 1000 + tech.moziFortify * 150 + relic.keepHp + (generalId === 'limu' ? 200 : 0);
     this.keepHp = this.keepMaxHp;
     this.keepHitFlash = 0;
 
@@ -707,13 +750,33 @@ export class War3DEngine {
     if (!simRes.ok) throw new Error(`Wardspire createSimulation failed: ${simRes.error.code}`);
     this.simulation = simRes.value;
 
-    // Give player 1 starter high-ground Crossbow Tower + welcome golden coins
+    // Give player 1 starter high-ground Crossbow Tower + welcome golden coins + 1 starter Golden Chest!
     this.buildOrUpgradePad(this.pads[0].id, 'crossbow', true);
     this.dropCoins(0, 3.2, 6, 2);
+    this.spawnTreasureChest();
 
+    // Daily Mutator: free starting allusions!
+    const freeAllusions = this.activeMutators.reduce((a, m) => a + (m.freeAllusions || 0), 0);
+    if (freeAllusions > 0) {
+      const picks = [...ALLUSIONS_100].sort(() => this.rand() - 0.5).slice(0, freeAllusions);
+      for (const a of picks) this.pickAllusion(a.id);
+      this.awaitingDraft = false;
+      this.prepTimer = 5;
+    }
+
+    const modeTag =
+      this.mode === 'daily'
+        ? '今日奇局'
+        : this.mode === 'endless'
+          ? '无尽烽火'
+          : `第${this.stage.id}关`;
     this.callbacks.onToast?.(
-      `第${this.stage.id}关`,
-      `【${this.stage.name}】${this.stage.subtitle}`
+      modeTag,
+      this.mode === 'daily'
+        ? `🗓️ 词条生效：${this.activeMutators.map((m) => m.name).join(' × ')}！`
+        : this.mode === 'endless'
+          ? '♾️ 无尽守城模式：敌营无限再生，冲击最高波次与海量虎符！'
+          : `【${this.stage.name}】${this.stage.subtitle}`
     );
   }
 
@@ -866,6 +929,7 @@ export class War3DEngine {
     this.stratagemCooldowns[stratagemId] = Math.max(4, s.cooldown * (1 - mods.stratagemCd));
     this.stats.stratagemsUsed += 1;
     this.meta.totalStratagems = (this.meta.totalStratagems || 0) + 1;
+    this.meta.dailyProgress.stratagems += 1;
 
     this.executeStratagemEffect(s, mods.burnBonus);
 
@@ -882,6 +946,7 @@ export class War3DEngine {
     if (this.ended || this.awaitingDraft || this.heroRage < 100) return false;
     this.heroRage = 0;
     this.meta.totalUltimates = (this.meta.totalUltimates || 0) + 1;
+    this.meta.dailyProgress.ultimates += 1;
     const g = GENERAL_PROFILES[this.generalId];
     const mods = this.getMods();
 
@@ -1207,7 +1272,18 @@ export class War3DEngine {
       this.callbacks.onToast?.('拔寨', `大捷！攻毁「${camp.name}」，爆出海量黄金刀币！`);
 
       if (this.camps.every((c) => c.destroyed)) {
-        this.finishBattle(true);
+        if (this.mode === 'endless') {
+          this.gold += 55;
+          this.meta.tickets = (this.meta.tickets || 0) + 1;
+          this.callbacks.onToast?.('无尽破营', '♾️ 荡平全图敌营！获赠 +55 刀币与 +1 虎符，敌军正重构更强营寨！');
+          for (const c of this.camps) {
+            c.maxHp = Math.round(c.maxHp * 1.45);
+            c.hp = c.maxHp;
+            c.destroyed = false;
+          }
+        } else {
+          this.finishBattle(true);
+        }
       }
     }
   }
@@ -1234,6 +1310,8 @@ export class War3DEngine {
     this.towerOverdriveTimer = Math.max(0, this.towerOverdriveTimer - dt);
     this.doubleLootTimer = Math.max(0, this.doubleLootTimer - dt);
     this.globalFearTimer = Math.max(0, this.globalFearTimer - dt);
+    this.feverTimer = Math.max(0, this.feverTimer - dt);
+    this.updateTreasureChests(dt);
     if (this.waveActive) {
       this.heroRage = Math.min(100, this.heroRage + dt * 1.8);
     }
@@ -1553,6 +1631,16 @@ export class War3DEngine {
       return;
     }
 
+    // Priority 2: Smash 3D Battlefield Golden Treasure Chest for massive coin fountain + rage!
+    if (this.treasureChests.length > 0) {
+      const ch = this.treasureChests[0];
+      this.autoPlanWaypoints = this.buildSafeRoute(ch.x, ch.z);
+      this.hero.moveTargetX = this.autoPlanWaypoints[0].x;
+      this.hero.moveTargetZ = this.autoPlanWaypoints[0].z;
+      this.autoIntentText = '奇遇规划：疾驰劈开黄金宝箱！';
+      return;
+    }
+
     const padPlan = this.pickOptimalAutoPad();
     if (padPlan) {
       this.autoTargetPadId = padPlan.pad.id;
@@ -1607,6 +1695,35 @@ export class War3DEngine {
 
     this.autoPlanWaypoints = [];
     this.autoIntentText = '巡守王城要冲';
+  }
+
+  private spawnTreasureChest(): void {
+    if (this.treasureChests.length >= 2) return;
+    const ang = this.rand() * Math.PI * 2;
+    const r = 6.5 + this.rand() * 5.2;
+    this.treasureChests.push({
+      id: this.nextId++,
+      x: clamp(Math.cos(ang) * r, -16, 16),
+      z: clamp(Math.sin(ang) * r, -16, 16),
+      age: 0
+    });
+  }
+
+  private updateTreasureChests(dt: number): void {
+    for (let i = this.treasureChests.length - 1; i >= 0; i--) {
+      const ch = this.treasureChests[i];
+      ch.age += dt;
+      const d = Math.hypot(this.hero.x - ch.x, this.hero.z - ch.z);
+      if (d < 2.4) {
+        this.treasureChests.splice(i, 1);
+        this.dropCoins(ch.x, ch.z, 14, 2);
+        this.heroRage = Math.min(100, this.heroRage + 35);
+        this.spawnVfx(ch.x, 1.2, ch.z, 0xffe066, 4.5, 0.6, 'explosion');
+        this.shake = Math.max(this.shake, 0.5);
+        this.callbacks.onSfx?.('capture');
+        this.callbacks.onToast?.('黄金宝箱', '🎁 劈开战场空投黄金宝箱！爆出 14 枚刀币喷泉 + 35% 无双怒气！');
+      }
+    }
   }
 
   private updateCoins(dt: number): void {
@@ -1735,12 +1852,23 @@ export class War3DEngine {
         if (u) {
           this.stats.enemiesSlain += 1;
           this.meta.totalKills = (this.meta.totalKills || 0) + 1;
+          this.meta.dailyProgress.kills += 1;
           this.heroRage = Math.min(100, this.heroRage + (u.archetype === 'boss' ? 25 : 7));
           this.killCombo += 1;
-          this.killComboTimer = 3.8;
-          if (this.killCombo === 10 || this.killCombo === 25 || this.killCombo === 50) {
+          this.killComboTimer = 4.2;
+          if (this.killCombo > 0 && this.killCombo % 15 === 0) {
+            this.feverTimer = 8.5;
+            this.dropCoins(this.hero.x, this.hero.z, 8, 2);
+            this.shake = Math.max(this.shake, 0.65);
+            this.callbacks.onSfx?.('ultimate');
+            this.callbacks.onUltimateCast?.(
+              '全军沸腾',
+              `🔥 ${this.killCombo} 连斩 · 战意沸腾！`,
+              '8 秒全塔攻速 +45%、爆币 +50%、暴击 +25%！'
+            );
+          } else if (this.killCombo === 10 || this.killCombo === 25) {
             this.dropCoins(this.hero.x, this.hero.z, 5, 2);
-            this.callbacks.onToast?.('连斩赏金', `🔥 ${this.killCombo} 连斩！三军士气大振，额外掉落黄金刀币！`);
+            this.callbacks.onToast?.('连斩赏金', `🔥 ${this.killCombo} 连斩！额外掉落黄金刀币！`);
           }
           const coinCount = u.archetype === 'boss' ? 14 : u.archetype === 'chariot' ? 4 : 2;
           this.dropCoins(u.x, u.z, coinCount, u.coinValue);
@@ -2026,8 +2154,12 @@ export class War3DEngine {
       });
     }
 
-    // Every 2nd wave (on late chapters) or 3rd wave spawns the Chapter's Historical Boss General!
-    const bossFreq = this.stage.id >= 8 ? 2 : 3;
+    // Spawn a 3D Golden Supply Chest every wave for exciting mid-battle looting!
+    this.spawnTreasureChest();
+
+    // Every 2nd/3rd wave (or EVERY wave with bossEveryWave mutator) spawns Boss General!
+    const bossEveryWave = this.activeMutators.some((m) => m.bossEveryWave);
+    const bossFreq = bossEveryWave ? 1 : this.stage.id >= 8 ? 2 : 3;
     const hasBoss = this.wave % bossFreq === 0;
     if (hasBoss) {
       this.spawnQueue.push({
@@ -2048,7 +2180,8 @@ export class War3DEngine {
 
   private spawnWaveEnemy(campId: string, archetype: EnemyArchetype): void {
     const camp = this.camps.find((c) => c.id === campId) ?? this.camps[0];
-    const scale = (1 + (this.wave - 1) * 0.22) * this.stage.enemyHpScale;
+    const mutHpMult = this.activeMutators.reduce((a, m) => a * (m.enemyHpMult || 1), 1);
+    const scale = (1 + (this.wave - 1) * 0.22) * this.stage.enemyHpScale * mutHpMult;
     const atkScale = (1 + (this.wave - 1) * 0.12) * this.stage.enemyAtkScale;
 
     const specs: Record<EnemyArchetype, { hp: number; speed: number; atk: number; coin: number }> = {
@@ -2135,6 +2268,7 @@ export class War3DEngine {
   snapshot() {
     return {
       engine: 'Wardspire Core + CoinKeep 3D Pack',
+      mode: this.mode,
       levelId: this.levelId,
       stageName: this.stage.name,
       biome: this.stage.theme.name,
@@ -2151,6 +2285,8 @@ export class War3DEngine {
       campsAlive: this.camps.filter((c) => !c.destroyed).length,
       campsTotal: this.camps.length,
       heroRage: Math.round(this.heroRage),
+      feverActive: this.feverTimer > 0,
+      chestsOnField: this.treasureChests.length,
       killCombo: this.killCombo,
       autoBattle: this.autoBattle,
       autoIntent: this.autoIntentText,

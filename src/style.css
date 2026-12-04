@@ -167,6 +167,197 @@ body,
   margin-left: 3px;
 }
 
+.meta-chip.power {
+  border-color: rgba(255, 160, 64, 0.55);
+  background: rgba(255, 145, 48, 0.14);
+}
+
+.meta-chip.idle-btn {
+  cursor: pointer;
+  border-color: #7ef5b4;
+  background: rgba(54, 184, 112, 0.22);
+  color: #dcffec;
+  font-weight: 800;
+  transition: transform 0.14s ease;
+}
+
+.meta-chip.idle-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(54, 184, 112, 0.34);
+}
+
+.daily-modes-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.mode-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-gold);
+  background: linear-gradient(135deg, rgba(168, 42, 28, 0.22), rgba(28, 22, 16, 0.82));
+}
+
+.mode-card.endless-card {
+  border-color: rgba(110, 231, 183, 0.5);
+  background: linear-gradient(135deg, rgba(32, 118, 96, 0.22), rgba(18, 24, 20, 0.82));
+}
+
+.mc-left h3 {
+  margin: 4px 0 2px;
+  font-size: 14px;
+  color: #fff6dc;
+}
+
+.mc-left p {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.3;
+}
+
+.btn-mode-go {
+  flex-shrink: 0;
+  padding: 9px 13px;
+  border-radius: 10px;
+  border: 1.5px solid #ffd86b;
+  background: linear-gradient(135deg, #d93829, #de8b22);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.btn-mode-go.endless {
+  border-color: #9bf7d2;
+  background: linear-gradient(135deg, #1d8f6e, #2fa4b8);
+}
+
+.lobby-secondary-row.retention-row {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.btn-secondary.gold-glow {
+  border-color: #ffe27a;
+  background: linear-gradient(135deg, rgba(245, 206, 107, 0.22), rgba(224, 74, 58, 0.16));
+  color: #fff4cf;
+}
+
+.gacha-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.gacha-5-btn {
+  flex: 1 1 260px;
+  padding: 11px 16px;
+  font-size: 14px;
+}
+
+.gacha-reveal-tray {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(12, 10, 8, 0.65);
+  border: 1.5px solid var(--gold);
+}
+
+.pull-card {
+  padding: 10px 8px;
+  border-radius: 10px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 2px solid var(--border-gold);
+  animation: cutinSlide 0.28s ease;
+}
+
+.pull-card .pc-icon {
+  font-size: 26px;
+}
+
+.pull-card .pc-name {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff;
+  margin-top: 3px;
+}
+
+.pull-card .pc-sub {
+  font-size: 10px;
+  color: var(--gold-bright);
+}
+
+.activity-chest-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(245, 206, 107, 0.1);
+  border: 1px solid var(--border-gold);
+}
+
+.acb-info {
+  flex: 1;
+  font-size: 12px;
+}
+
+.acb-track {
+  margin-top: 5px;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.acb-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ff7b29, #ffd859);
+  transition: width 0.2s ease;
+}
+
+.fever-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  box-shadow: inset 0 0 75px rgba(255, 130, 30, 0.68), inset 0 0 24px rgba(255, 224, 90, 0.75);
+  animation: feverGlow 0.9s infinite ease-in-out;
+}
+
+@keyframes feverGlow {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.fever-pill {
+  position: absolute;
+  bottom: 136px;
+  right: 16px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #e03a2b, #eb981e);
+  border: 1.5px solid #fff0a8;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 0 4px 16px rgba(255, 120, 30, 0.65);
+}
+
 .lobby-section {
   display: flex;
   flex-direction: column;
@@ -1648,8 +1839,13 @@ body,
     grid-template-columns: 1fr;
   }
 
+  .daily-modes-row {
+    grid-template-columns: 1fr;
+  }
+
   .lobby-secondary-row,
-  .lobby-secondary-row.commercial-row {
+  .lobby-secondary-row.commercial-row,
+  .lobby-secondary-row.retention-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

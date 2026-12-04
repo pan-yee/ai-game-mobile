@@ -9,13 +9,25 @@ import {
 import { isAssets3DReady, preload3DAssets } from './game/assets3d.ts';
 import { AudioSystem } from './game/audio.ts';
 import { CAMPAIGNS_10, getCampaignStage } from './game/campaigns10.ts';
+import {
+  computeAccountPower,
+  computeIdleGranaryReward,
+  DAILY_QUESTS,
+  getDailyChallenge,
+  pullRelics,
+  WARRING_RELICS,
+  type DailyMutator,
+  type PullResult
+} from './game/retention.ts';
 import { War3DScene } from './game/scene3d.ts';
 import {
   ACHIEVEMENTS,
   canClaimDaily,
   claimDailySupply,
   countClaimableAchievements,
+  ensureDailyReset,
   getTechCost,
+  getTodayStr,
   loadMeta,
   saveMeta,
   TECH_CONFIG,
@@ -31,6 +43,7 @@ import {
   PAD_CONFIGS,
   War3DEngine,
   type Battle3DStats,
+  type BattleMode,
   type BuildPad,
   type GeneralId,
   type PadBuildingKind
@@ -40,6 +53,8 @@ import {
 let meta: MetaProgress = loadMeta();
 let selectedGeneral: GeneralId = 'baiqi';
 let selectedLevel = Math.min(10, Math.max(1, meta.unlockedLevel));
+let activeMode: BattleMode = 'campaign';
+let activeDailyMutators: DailyMutator[] = [];
 let inBattle = false;
 let lastReplayLog: ReplayLog | null = null;
 let targetSlotIndex = 0;
@@ -56,11 +71,16 @@ const screenLobby = $<HTMLElement>('screen-lobby');
 const screenBattle = $<HTMLElement>('screen-battle');
 const threeStage = $<HTMLElement>('three-stage');
 
+const metaPowerEl = $<HTMLElement>('meta-power');
 const metaStarsEl = $<HTMLElement>('meta-stars');
 const metaJadeEl = $<HTMLElement>('meta-jade');
+const metaTicketsEl = $<HTMLElement>('meta-tickets');
 const metaCodexEl = $<HTMLElement>('meta-codex');
-const metaWinsEl = $<HTMLElement>('meta-wins');
 const btnCodexCountEl = $<HTMLElement>('btn-codex-count');
+const btnClaimIdleEl = $<HTMLButtonElement>('btn-claim-idle');
+const idleJadePreviewEl = $<HTMLElement>('idle-jade-preview');
+const feverOverlayEl = $<HTMLElement>('fever-overlay');
+const feverPillEl = $<HTMLElement>('fever-pill');
 const campaignStripEl = $<HTMLElement>('campaign-strip');
 const generalGridEl = $<HTMLElement>('general-grid');
 const lobbyLoadoutStripEl = $<HTMLElement>('lobby-loadout-strip');
@@ -94,6 +114,8 @@ const modalTech = $<HTMLElement>('modal-tech');
 const modalResult = $<HTMLElement>('modal-result');
 const modalCampaigns = $<HTMLElement>('modal-campaigns');
 const modalAchievements = $<HTMLElement>('modal-achievements');
+const modalRelics = $<HTMLElement>('modal-relics');
+const modalQuests = $<HTMLElement>('modal-quests');
 
 // Commercial Battle HUD refs
 const bossHpBarEl = $<HTMLElement>('boss-hp-bar');
@@ -135,18 +157,36 @@ const engine = new War3DEngine(meta, {
   onAllusionDraft: (choices) => openDraftModal(choices),
   onBattleEnd: (victory, stats, rewardJade, replayLog, stars) => {
     lastReplayLog = replayLog;
-    meta.jade += rewardJade;
-    if (victory) {
+    ensureDailyReset(meta);
+    meta.dailyProgress.battles += 1;
+    let totalJade = rewardJade;
+    if (engine.mode === 'endless') {
+      if (stats.wave > meta.bestEndlessWave) meta.bestEndlessWave = stats.wave;
+      const bonusTickets = Math.floor(stats.wave / 3);
+      if (bonusTickets > 0) meta.tickets += bonusTickets;
+    } else if (victory) {
       meta.wins += 1;
-      const prevStars = meta.levelStars[engine.levelId] ?? 0;
-      meta.levelStars[engine.levelId] = Math.max(prevStars, stars);
-      if (engine.levelId >= meta.unlockedLevel && engine.levelId < CAMPAIGNS_10.length) {
-        meta.unlockedLevel = engine.levelId + 1;
+      meta.tickets += 1; // Every victory grants +1 Tiger Talisman for Relic Gacha!
+      if (engine.mode === 'daily') {
+        const today = getTodayStr();
+        if (meta.dailyChallengeClearedDate !== today) {
+          const dc = getDailyChallenge(today);
+          meta.dailyChallengeClearedDate = today;
+          totalJade += dc.rewardJade;
+          meta.tickets += dc.rewardTickets;
+        }
+      } else {
+        const prevStars = meta.levelStars[engine.levelId] ?? 0;
+        meta.levelStars[engine.levelId] = Math.max(prevStars, stars);
+        if (engine.levelId >= meta.unlockedLevel && engine.levelId < CAMPAIGNS_10.length) {
+          meta.unlockedLevel = engine.levelId + 1;
+        }
       }
     }
+    meta.jade += totalJade;
     if (stats.wave > meta.bestWave) meta.bestWave = stats.wave;
     saveMeta(meta);
-    openResultModal(victory, stats, rewardJade, stars);
+    openResultModal(victory, stats, totalJade, stars);
   }
 });
 
@@ -264,6 +304,19 @@ function drawMinimap(): void {
     minimapCtx.setLineDash([]);
   }
 
+  // 3D Battlefield Golden Treasure Chests on Minimap!
+  for (const ch of engine.treasureChests) {
+    const pt = toMap(ch.x, ch.z);
+    minimapCtx.fillStyle = '#ffe566';
+    minimapCtx.beginPath();
+    minimapCtx.moveTo(pt.x, pt.y - 4);
+    minimapCtx.lineTo(pt.x + 4, pt.y);
+    minimapCtx.lineTo(pt.x, pt.y + 4);
+    minimapCtx.lineTo(pt.x - 4, pt.y);
+    minimapCtx.closePath();
+    minimapCtx.fill();
+  }
+
   // Hero position (bright white-gold ring)
   const hp = toMap(engine.hero.x, engine.hero.z);
   minimapCtx.fillStyle = '#ffffff';
@@ -277,12 +330,52 @@ function drawMinimap(): void {
 
 // ==================== LOBBY RENDERING ====================
 function renderLobby(): void {
+  ensureDailyReset(meta);
   const totalStars = Object.values(meta.levelStars).reduce((a, b) => a + b, 0);
+  metaPowerEl.textContent = computeAccountPower(meta).toLocaleString();
   metaStarsEl.textContent = `${totalStars} / ${CAMPAIGNS_10.length * 3}`;
   metaJadeEl.textContent = String(meta.jade);
+  metaTicketsEl.textContent = String(meta.tickets);
   metaCodexEl.textContent = `${meta.discoveredAllusions.length} / 100`;
   btnCodexCountEl.textContent = String(meta.discoveredAllusions.length);
-  metaWinsEl.textContent = String(meta.wins);
+
+  // Idle Granary offline income pill
+  const idle = computeIdleGranaryReward(meta);
+  if (idle.jade > 0) {
+    idleJadePreviewEl.textContent = `+${idle.jade}🪙${idle.tickets > 0 ? ` +${idle.tickets}🐅` : ''}`;
+    btnClaimIdleEl.disabled = false;
+  } else {
+    idleJadePreviewEl.textContent = '屯田中…';
+    btnClaimIdleEl.disabled = true;
+  }
+
+  // Daily Challenge & Endless Mode cards
+  const today = getTodayStr();
+  const dc = getDailyChallenge(today);
+  const dailyCleared = meta.dailyChallengeClearedDate === today;
+  $<HTMLElement>('daily-title').textContent = dc.title;
+  $<HTMLElement>('daily-desc').textContent = dailyCleared
+    ? `✅ 今日已首通！词条：${dc.mutators[0].icon}${dc.mutators[0].name} · ${dc.mutators[1].icon}${dc.mutators[1].name}`
+    : `${dc.mutators[0].icon}${dc.mutators[0].desc} ｜ 首通赏 +${dc.rewardJade}🪙 +${dc.rewardTickets}🐅`;
+  $<HTMLElement>('endless-desc').textContent =
+    `最高记录：第 ${meta.bestEndlessWave} 波 · 敌营再生冲榜，每 3 波送虎符！`;
+
+  // Red dots for Relics & Daily Quests
+  const relicDot = $<HTMLElement>('relic-red-dot');
+  relicDot.textContent = String(meta.tickets);
+  relicDot.classList.toggle('hidden', meta.tickets <= 0);
+
+  let claimableQuests = 0;
+  let dailyActivity = 0;
+  for (const q of DAILY_QUESTS) {
+    const cur = q.getCurrent(meta);
+    if (meta.dailyProgress.claimedQuestIds.includes(q.id)) dailyActivity += q.activity;
+    else if (cur >= q.target) claimableQuests++;
+  }
+  if (dailyActivity >= 100 && !meta.dailyProgress.claimedGrandChest) claimableQuests++;
+  const questDot = $<HTMLElement>('quest-red-dot');
+  questDot.textContent = String(claimableQuests);
+  questDot.classList.toggle('hidden', claimableQuests === 0);
 
   const curStage = getCampaignStage(selectedLevel);
   btnStartBattleEl.textContent = `🥁 出征第 ${curStage.id} 关 · 【${curStage.name}】`;
@@ -375,9 +468,16 @@ function renderLobby(): void {
 // ==================== BATTLE LIFECYCLE ====================
 let startingBattle = false;
 
-async function startBattle(): Promise<void> {
+async function startBattle(
+  mode: BattleMode = 'campaign',
+  levelOverride?: number,
+  mutators: DailyMutator[] = []
+): Promise<void> {
   if (startingBattle) return;
   startingBattle = true;
+  activeMode = mode;
+  activeDailyMutators = mutators;
+  if (levelOverride !== undefined) selectedLevel = levelOverride;
   const startBtn = $<HTMLButtonElement>('btn-start-battle');
   const origLabel = startBtn.textContent;
 
@@ -399,8 +499,13 @@ async function startBattle(): Promise<void> {
   inBattle = true;
   closeAllModals();
 
-  engine.startNewRun(selectedGeneral, meta, selectedLevel);
-  hudStagePill.textContent = `第${engine.stage.id}关 · ${engine.stage.name}`;
+  engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
+  hudStagePill.textContent =
+    activeMode === 'daily'
+      ? `🗓️ 今日奇局 · ${engine.stage.name}`
+      : activeMode === 'endless'
+        ? `♾️ 无尽烽火 · ${engine.stage.name}`
+        : `第${engine.stage.id}关 · ${engine.stage.name}`;
   const gProf = GENERAL_PROFILES[selectedGeneral];
   ultIconEl.textContent = gProf.ultimateIcon;
   ultNameEl.textContent = gProf.ultimateName;
@@ -554,12 +659,19 @@ function syncBattleHud(): void {
     bossHpBarEl.classList.add('hidden');
   }
 
-  // Kill Combo pill
+  // Kill Combo pill & Fever Mode screen aura!
   if (engine.killCombo >= 3) {
     hudComboEl.classList.remove('hidden');
     hudComboEl.textContent = `🔥 ${engine.killCombo} 连斩`;
   } else {
     hudComboEl.classList.add('hidden');
+  }
+
+  if (engine.feverTimer > 0) {
+    feverOverlayEl.classList.remove('hidden');
+    feverPillEl.textContent = `🔥 战意沸腾 ${Math.ceil(engine.feverTimer)}s · 攻速+45% 爆币+50%`;
+  } else {
+    feverOverlayEl.classList.add('hidden');
   }
 
   // Autonomous Commander HUD state
@@ -906,6 +1018,116 @@ function openCampaignsModal(): void {
   }
 }
 
+// ==================== MODAL: 16 WARRING RELICS GACHA ====================
+function openRelicsModal(lastPulls?: PullResult[]): void {
+  modalRelics.classList.remove('hidden');
+  $<HTMLElement>('relic-tickets-val').textContent = String(meta.tickets);
+  $<HTMLElement>('relic-jade-val').textContent = String(meta.jade);
+
+  const tray = $<HTMLElement>('gacha-reveal-tray');
+  if (lastPulls && lastPulls.length > 0) {
+    tray.classList.remove('hidden');
+    tray.innerHTML = '';
+    for (const r of lastPulls) {
+      const card = document.createElement('div');
+      card.className = 'pull-card';
+      card.style.borderColor = r.relic.color;
+      card.innerHTML = `
+        <div class="pc-icon">${r.relic.icon}</div>
+        <div class="pc-name" style="color:${r.relic.color}">[${r.relic.rarity}] ${r.relic.name}</div>
+        <div class="pc-sub">${r.isNew ? '✨ 新获得 ★1' : r.refundJade > 0 ? `满星折返 +${r.refundJade}🪙` : `升星至 ★${r.newLevel}!`}</div>
+      `;
+      tray.appendChild(card);
+    }
+  } else {
+    tray.classList.add('hidden');
+  }
+
+  const grid = $<HTMLElement>('relics-grid');
+  grid.innerHTML = '';
+  for (const r of WARRING_RELICS) {
+    const lv = meta.relicLevels[r.id] || 0;
+    const card = document.createElement('div');
+    card.className = `codex-card${lv > 0 ? ' unlocked' : ' locked'}`;
+    if (lv > 0) card.style.borderColor = r.color;
+    card.innerHTML = `
+      <div class="cc-head">
+        <span class="cc-title">${r.icon} ${r.name}</span>
+        <span class="cc-tag" style="color:${r.color}">${r.rarity}</span>
+      </div>
+      <div class="cc-desc">${r.desc}</div>
+      <div class="cc-foot">
+        <span>${lv > 0 ? '★'.repeat(lv) + '☆'.repeat(5 - lv) : '未收集'}</span>
+        <span>${lv > 0 ? `当前生效 ×${lv}` : '寻宝获取'}</span>
+      </div>
+    `;
+    grid.appendChild(card);
+  }
+}
+
+function handleRelicPull(count: 1 | 5): void {
+  const jadeCost = count === 5 ? 450 : 100;
+  if (meta.tickets >= count) {
+    meta.tickets -= count;
+  } else if (meta.jade >= jadeCost) {
+    meta.jade -= jadeCost;
+  } else {
+    alert(`虎符与和氏璧不足！需 ${count} 枚虎符或 ${jadeCost} 和氏璧。通关、每日奇局与每日悬赏均可免费获得虎符！`);
+    return;
+  }
+  const results = pullRelics(meta, count);
+  saveMeta(meta);
+  audio.play(results.some((r) => r.relic.rarity === '传国' || r.relic.rarity === '绝世') ? 'ultimate' : 'victory');
+  openRelicsModal(results);
+  renderLobby();
+}
+
+// ==================== MODAL: DAILY QUESTS ====================
+function openQuestsModal(): void {
+  ensureDailyReset(meta);
+  modalQuests.classList.remove('hidden');
+
+  let activity = 0;
+  for (const q of DAILY_QUESTS) {
+    if (meta.dailyProgress.claimedQuestIds.includes(q.id)) activity += q.activity;
+  }
+  $<HTMLElement>('daily-act-val').textContent = `${activity} / 100`;
+  $<HTMLElement>('daily-act-fill').style.width = `${Math.min(100, activity)}%`;
+  const grandBtn = $<HTMLButtonElement>('btn-claim-grand-chest');
+  const canGrand = activity >= 100 && !meta.dailyProgress.claimedGrandChest;
+  grandBtn.disabled = !canGrand;
+  grandBtn.textContent = meta.dailyProgress.claimedGrandChest
+    ? '✅ 今日金箱已领'
+    : '🏆 领取 (+200🪙 +3🐅)';
+
+  const list = $<HTMLElement>('daily-quests-list');
+  list.innerHTML = '';
+  for (const q of DAILY_QUESTS) {
+    const cur = q.getCurrent(meta);
+    const claimed = meta.dailyProgress.claimedQuestIds.includes(q.id);
+    const done = cur >= q.target;
+    const item = document.createElement('div');
+    item.className = 'tech-item';
+    item.innerHTML = `
+      <h3>${q.icon} ${q.title}</h3>
+      <p>进度：${Math.min(cur, q.target)} / ${q.target} ｜ 奖励：+${q.rewardJade}🪙 +${q.activity}活跃</p>
+      <button class="tech-buy-btn" type="button" ${!done || claimed ? 'disabled' : ''}>
+        ${claimed ? '✅ 已领取' : done ? '🎁 领取悬赏' : '进行中'}
+      </button>
+    `;
+    item.querySelector('button')!.addEventListener('click', () => {
+      if (!done || claimed) return;
+      meta.dailyProgress.claimedQuestIds.push(q.id);
+      meta.jade += q.rewardJade;
+      saveMeta(meta);
+      audio.play('victory');
+      openQuestsModal();
+      renderLobby();
+    });
+    list.appendChild(item);
+  }
+}
+
 // ==================== MODAL: 12 ACHIEVEMENTS ====================
 function openAchievementsModal(): void {
   modalAchievements.classList.remove('hidden');
@@ -983,6 +1205,8 @@ function closeAllModals(): void {
   modalResult.classList.add('hidden');
   modalCampaigns.classList.add('hidden');
   modalAchievements.classList.add('hidden');
+  modalRelics.classList.add('hidden');
+  modalQuests.classList.add('hidden');
   if (inBattle && !engine.awaitingDraft) {
     engine.paused = false;
   }
@@ -1077,7 +1301,45 @@ joystickZone.addEventListener('pointerup', (e) => {
 joystickZone.addEventListener('pointercancel', resetJoystick);
 
 // ==================== BUTTON WIRING ====================
-$<HTMLButtonElement>('btn-start-battle').addEventListener('click', startBattle);
+$<HTMLButtonElement>('btn-start-battle').addEventListener('click', () => startBattle('campaign'));
+$<HTMLButtonElement>('btn-start-daily').addEventListener('click', () => {
+  const dc = getDailyChallenge(getTodayStr());
+  startBattle('daily', dc.stageId, dc.mutators);
+});
+$<HTMLButtonElement>('btn-start-endless').addEventListener('click', () => {
+  startBattle('endless', Math.min(10, Math.max(2, meta.unlockedLevel)));
+});
+btnClaimIdleEl.addEventListener('click', () => {
+  const idle = computeIdleGranaryReward(meta);
+  if (idle.jade <= 0) return;
+  meta.jade += idle.jade;
+  meta.tickets += idle.tickets;
+  meta.lastIdleClaimMs = Date.now();
+  saveMeta(meta);
+  audio.play('victory');
+  renderLobby();
+  alert(`🌾 离线屯田收益到账（累计 ${idle.minutes} 分钟）！获得 +${idle.jade} 和氏璧${idle.tickets > 0 ? ` +${idle.tickets} 虎符` : ''}！`);
+});
+$<HTMLButtonElement>('btn-open-relics').addEventListener('click', () => {
+  audio.play('ui');
+  openRelicsModal();
+});
+$<HTMLButtonElement>('btn-pull-1').addEventListener('click', () => handleRelicPull(1));
+$<HTMLButtonElement>('btn-pull-5').addEventListener('click', () => handleRelicPull(5));
+$<HTMLButtonElement>('btn-open-quests').addEventListener('click', () => {
+  audio.play('ui');
+  openQuestsModal();
+});
+$<HTMLButtonElement>('btn-claim-grand-chest').addEventListener('click', () => {
+  if (meta.dailyProgress.claimedGrandChest) return;
+  meta.dailyProgress.claimedGrandChest = true;
+  meta.jade += 200;
+  meta.tickets += 3;
+  saveMeta(meta);
+  audio.play('ultimate');
+  openQuestsModal();
+  renderLobby();
+});
 $<HTMLButtonElement>('btn-open-campaigns').addEventListener('click', openCampaignsModal);
 $<HTMLButtonElement>('btn-unlock-all-stages').addEventListener('click', () => {
   meta.unlockedLevel = CAMPAIGNS_10.length;
@@ -1192,7 +1454,9 @@ document.querySelectorAll<HTMLButtonElement>('[data-close-modal]').forEach((btn)
   });
 });
 
-$<HTMLButtonElement>('btn-retry-battle').addEventListener('click', startBattle);
+$<HTMLButtonElement>('btn-retry-battle').addEventListener('click', () =>
+  startBattle(activeMode, selectedLevel, activeDailyMutators)
+);
 $<HTMLButtonElement>('btn-result-lobby').addEventListener('click', returnToLobby);
 $<HTMLButtonElement>('btn-export-replay').addEventListener('click', () => {
   if (!lastReplayLog) return;
