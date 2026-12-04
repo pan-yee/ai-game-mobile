@@ -8,6 +8,7 @@ import {
 } from './game/allusions100.ts';
 import { isAssets3DReady, preload3DAssets } from './game/assets3d.ts';
 import { AudioSystem } from './game/audio.ts';
+import { CAMPAIGNS_10, getCampaignStage } from './game/campaigns10.ts';
 import { War3DScene } from './game/scene3d.ts';
 import {
   getTechCost,
@@ -34,6 +35,7 @@ import {
 // ==================== STATE ====================
 let meta: MetaProgress = loadMeta();
 let selectedGeneral: GeneralId = 'baiqi';
+let selectedLevel = Math.min(10, Math.max(1, meta.unlockedLevel));
 let inBattle = false;
 let lastReplayLog: ReplayLog | null = null;
 let targetSlotIndex = 0;
@@ -50,14 +52,17 @@ const screenLobby = $<HTMLElement>('screen-lobby');
 const screenBattle = $<HTMLElement>('screen-battle');
 const threeStage = $<HTMLElement>('three-stage');
 
+const metaStarsEl = $<HTMLElement>('meta-stars');
 const metaJadeEl = $<HTMLElement>('meta-jade');
 const metaCodexEl = $<HTMLElement>('meta-codex');
 const metaWinsEl = $<HTMLElement>('meta-wins');
-const metaBestWaveEl = $<HTMLElement>('meta-best-wave');
 const btnCodexCountEl = $<HTMLElement>('btn-codex-count');
+const campaignStripEl = $<HTMLElement>('campaign-strip');
 const generalGridEl = $<HTMLElement>('general-grid');
 const lobbyLoadoutStripEl = $<HTMLElement>('lobby-loadout-strip');
+const btnStartBattleEl = $<HTMLButtonElement>('btn-start-battle');
 
+const hudStagePill = $<HTMLElement>('hud-stage-pill');
 const hudKeepFill = $<HTMLElement>('hud-keep-fill');
 const hudKeepText = $<HTMLElement>('hud-keep-text');
 const hudGoldEl = $<HTMLElement>('hud-gold');
@@ -83,6 +88,7 @@ const modalAllusions = $<HTMLElement>('modal-allusions');
 const modalDraft = $<HTMLElement>('modal-draft');
 const modalTech = $<HTMLElement>('modal-tech');
 const modalResult = $<HTMLElement>('modal-result');
+const modalCampaigns = $<HTMLElement>('modal-campaigns');
 
 // ==================== ENGINE & 3D SCENE ====================
 let scene3d: War3DScene | null = null;
@@ -91,13 +97,20 @@ const engine = new War3DEngine(meta, {
   onSfx: (sfx) => audio.play(sfx),
   onToast: (tag, msg) => showToast(tag, msg),
   onAllusionDraft: (choices) => openDraftModal(choices),
-  onBattleEnd: (victory, stats, rewardJade, replayLog) => {
+  onBattleEnd: (victory, stats, rewardJade, replayLog, stars) => {
     lastReplayLog = replayLog;
     meta.jade += rewardJade;
-    if (victory) meta.wins += 1;
+    if (victory) {
+      meta.wins += 1;
+      const prevStars = meta.levelStars[engine.levelId] ?? 0;
+      meta.levelStars[engine.levelId] = Math.max(prevStars, stars);
+      if (engine.levelId >= meta.unlockedLevel && engine.levelId < CAMPAIGNS_10.length) {
+        meta.unlockedLevel = engine.levelId + 1;
+      }
+    }
     if (stats.wave > meta.bestWave) meta.bestWave = stats.wave;
     saveMeta(meta);
-    openResultModal(victory, stats, rewardJade);
+    openResultModal(victory, stats, rewardJade, stars);
   }
 });
 
@@ -133,11 +146,42 @@ function showToast(tag: string, msg: string): void {
 
 // ==================== LOBBY RENDERING ====================
 function renderLobby(): void {
+  const totalStars = Object.values(meta.levelStars).reduce((a, b) => a + b, 0);
+  metaStarsEl.textContent = `${totalStars} / ${CAMPAIGNS_10.length * 3}`;
   metaJadeEl.textContent = String(meta.jade);
   metaCodexEl.textContent = `${meta.discoveredAllusions.length} / 100`;
   btnCodexCountEl.textContent = String(meta.discoveredAllusions.length);
   metaWinsEl.textContent = String(meta.wins);
-  metaBestWaveEl.textContent = String(meta.bestWave);
+
+  const curStage = getCampaignStage(selectedLevel);
+  btnStartBattleEl.textContent = `🥁 出征第 ${curStage.id} 关 · 【${curStage.name}】`;
+
+  const unlockBtn = $<HTMLButtonElement>('btn-unlock-all-stages');
+  unlockBtn.classList.toggle('hidden', meta.unlockedLevel >= CAMPAIGNS_10.length);
+
+  // 10-Stage Horizontal Strip
+  campaignStripEl.innerHTML = '';
+  for (const st of CAMPAIGNS_10) {
+    const locked = st.id > meta.unlockedLevel;
+    const stars = meta.levelStars[st.id] ?? 0;
+    const starText = stars > 0 ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : locked ? '🔒' : st.difficulty;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.disabled = locked;
+    chip.className = `stage-chip${selectedLevel === st.id ? ' selected' : ''}${locked ? ' locked' : ''}`;
+    chip.innerHTML = `
+      <div class="sc-top"><span>第${st.id}关</span><span>${starText}</span></div>
+      <div class="sc-name">${st.name}</div>
+      <div class="sc-meta"><span>${st.theme.name}</span><span>⛺${st.camps.length}营</span></div>
+    `;
+    chip.addEventListener('click', () => {
+      if (locked) return;
+      selectedLevel = st.id;
+      audio.play('march');
+      renderLobby();
+    });
+    campaignStripEl.appendChild(chip);
+  }
 
   // Generals
   generalGridEl.innerHTML = '';
@@ -211,7 +255,8 @@ async function startBattle(): Promise<void> {
   inBattle = true;
   closeAllModals();
 
-  engine.startNewRun(selectedGeneral, meta);
+  engine.startNewRun(selectedGeneral, meta, selectedLevel);
+  hudStagePill.textContent = `第${engine.stage.id}关 · ${engine.stage.name}`;
   const sc = ensureScene3D();
   sc.rebuildWorldHooks();
   sc.resize();
@@ -635,20 +680,71 @@ function renderTechModal(): void {
   });
 }
 
+// ==================== MODAL: 10 CAMPAIGN STAGES ====================
+function openCampaignsModal(): void {
+  modalCampaigns.classList.remove('hidden');
+  const grid = $<HTMLElement>('campaign-modal-grid');
+  grid.innerHTML = '';
+  for (const st of CAMPAIGNS_10) {
+    const locked = st.id > meta.unlockedLevel;
+    const stars = meta.levelStars[st.id] ?? 0;
+    const card = document.createElement('div');
+    card.className = `codex-card${selectedLevel === st.id ? ' equipped' : ''}${locked ? ' locked' : ''}`;
+    card.innerHTML = `
+      <div class="cc-head">
+        <span class="cc-title">第${String(st.id).padStart(2, '0')}关 · ${st.name}</span>
+        <span class="cc-tag">${st.theme.name} · ${st.difficulty}</span>
+      </div>
+      <div class="cc-quote">${st.eraYear} · 统帅 Boss：${st.bossName}</div>
+      <div class="cc-desc">${st.subtitle}</div>
+      <div class="cc-foot">
+        <span>⛺ ${st.camps.length}敌营 · 🪙 赏${st.rewardJade} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>
+        <button class="cc-equip-btn" type="button" ${locked ? 'disabled' : ''}>
+          ${locked ? '🔒 需通关前关' : selectedLevel === st.id ? '已选 · 立即出征' : '选定此关'}
+        </button>
+      </div>
+    `;
+    card.querySelector('.cc-equip-btn')!.addEventListener('click', () => {
+      if (locked) return;
+      const alreadySelected = selectedLevel === st.id;
+      selectedLevel = st.id;
+      renderLobby();
+      if (alreadySelected) {
+        modalCampaigns.classList.add('hidden');
+        startBattle();
+      } else {
+        openCampaignsModal();
+      }
+    });
+    grid.appendChild(card);
+  }
+}
+
 // ==================== MODAL: RESULT ====================
-function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: number): void {
+function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: number, stars = 0): void {
   const banner = $<HTMLElement>('result-banner');
   const sub = $<HTMLElement>('result-sub');
-  banner.textContent = victory ? '🏆 天下归心 · 荡平六国敌营！' : '🔥 孤城血战 · 虽败犹荣';
+  const starStr = victory ? ` ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}` : '';
+  banner.textContent = victory
+    ? `🏆 第${engine.stage.id}关大捷 · ${engine.stage.name}${starStr}`
+    : `🔥 第${engine.stage.id}关血战 · 虽败犹荣`;
   sub.textContent = victory
-    ? `王城岿然不动，主公率三军拔除全部前哨大营！赏赐和氏璧 +${rewardJade}`
+    ? `王城岿然不动，拔除全部 ${engine.camps.length} 座敌营！赏赐和氏璧 +${rewardJade}`
     : `坚守至第 ${stats.wave} 波，已获和氏璧 +${rewardJade}，速往变法科技馆强军再战！`;
+
+  const nextStageBtn = $<HTMLButtonElement>('btn-next-stage');
+  const hasNext = victory && engine.levelId < CAMPAIGNS_10.length;
+  nextStageBtn.classList.toggle('hidden', !hasNext);
+  if (hasNext) {
+    const nxt = getCampaignStage(engine.levelId + 1);
+    nextStageBtn.textContent = `🚩 挑战第 ${nxt.id} 关 · ${nxt.name}`;
+  }
 
   const statsEl = $<HTMLElement>('result-stats');
   statsEl.innerHTML = `
     <div class="res-stat-box"><span>坚守波次</span><strong>第 ${stats.wave} 波</strong></div>
     <div class="res-stat-box"><span>斩杀敌军</span><strong>${stats.enemiesSlain}</strong></div>
-    <div class="res-stat-box"><span>拔除敌营</span><strong>${stats.campsDestroyed} / 3</strong></div>
+    <div class="res-stat-box"><span>拔除敌营</span><strong>${stats.campsDestroyed} / ${engine.camps.length}</strong></div>
     <div class="res-stat-box"><span>施展计策</span><strong>${stats.stratagemsUsed} 次</strong></div>
     <div class="res-stat-box"><span>习得典故</span><strong>${stats.allusionsPicked} 项</strong></div>
     <div class="res-stat-box"><span>和氏璧奖赏</span><strong>+${rewardJade} 🪙</strong></div>
@@ -662,6 +758,7 @@ function closeAllModals(): void {
   modalDraft.classList.add('hidden');
   modalTech.classList.add('hidden');
   modalResult.classList.add('hidden');
+  modalCampaigns.classList.add('hidden');
   if (inBattle && !engine.awaitingDraft) {
     engine.paused = false;
   }
@@ -756,6 +853,19 @@ joystickZone.addEventListener('pointercancel', resetJoystick);
 
 // ==================== BUTTON WIRING ====================
 $<HTMLButtonElement>('btn-start-battle').addEventListener('click', startBattle);
+$<HTMLButtonElement>('btn-open-campaigns').addEventListener('click', openCampaignsModal);
+$<HTMLButtonElement>('btn-unlock-all-stages').addEventListener('click', () => {
+  meta.unlockedLevel = CAMPAIGNS_10.length;
+  saveMeta(meta);
+  audio.play('victory');
+  renderLobby();
+});
+$<HTMLButtonElement>('btn-next-stage').addEventListener('click', () => {
+  if (engine.levelId < CAMPAIGNS_10.length) {
+    selectedLevel = engine.levelId + 1;
+    startBattle();
+  }
+});
 $<HTMLButtonElement>('btn-open-stratagems').addEventListener('click', openStratagemsModal);
 $<HTMLButtonElement>('btn-lobby-stratagems-inline').addEventListener('click', openStratagemsModal);
 $<HTMLButtonElement>('btn-open-allusions').addEventListener('click', openAllusionsModal);
@@ -862,7 +972,8 @@ declare global {
   interface Window {
     __OHMYGAME_PLAYTEST__?: {
       snapshot: () => ReturnType<War3DEngine['snapshot']>;
-      reset: (general?: GeneralId) => Promise<void>;
+      reset: (general?: GeneralId, levelId?: number) => Promise<void>;
+      selectLevel: (levelId: number) => void;
       setSeed: (seed: number) => void;
       step: (ms: number) => void;
       startBattle: () => Promise<void>;
@@ -878,9 +989,15 @@ declare global {
 
 window.__OHMYGAME_PLAYTEST__ = {
   snapshot: () => engine.snapshot(),
-  reset: async (general = 'baiqi') => {
+  reset: async (general = 'baiqi', levelId = selectedLevel) => {
     selectedGeneral = general;
+    selectedLevel = levelId;
     await startBattle();
+  },
+  selectLevel: (levelId: number) => {
+    meta.unlockedLevel = Math.max(meta.unlockedLevel, Math.min(10, levelId));
+    selectedLevel = Math.max(1, Math.min(10, levelId));
+    renderLobby();
   },
   setSeed: (seed: number) => engine.setSeed(seed),
   step: (ms: number) => {

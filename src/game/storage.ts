@@ -4,6 +4,8 @@ export interface MetaProgress {
   jade: number;
   wins: number;
   bestWave: number;
+  unlockedLevel: number; // 1..10
+  levelStars: Record<number, number>; // levelId -> 1..3 stars
   discoveredAllusions: number[]; // IDs 1..100 permanently unlocked in Codex
   equippedStratagems: [string, string, string]; // 3 IDs from STRATAGEMS_36
   techLevels: {
@@ -20,6 +22,8 @@ export const DEFAULT_META: MetaProgress = {
   jade: 150,
   wins: 0,
   bestWave: 0,
+  unlockedLevel: 1,
+  levelStars: {},
   discoveredAllusions: [1, 21, 27], // 3 iconic starter allusions unlocked for instant browsing
   equippedStratagems: [...DEFAULT_LOADOUT_IDS] as [string, string, string],
   techLevels: {
@@ -78,6 +82,12 @@ export function loadMeta(): MetaProgress {
       jade: typeof parsed.jade === 'number' ? parsed.jade : DEFAULT_META.jade,
       wins: typeof parsed.wins === 'number' ? parsed.wins : 0,
       bestWave: typeof parsed.bestWave === 'number' ? parsed.bestWave : 0,
+      unlockedLevel:
+        typeof parsed.unlockedLevel === 'number'
+          ? Math.max(1, Math.min(10, parsed.unlockedLevel))
+          : 1,
+      levelStars:
+        parsed.levelStars && typeof parsed.levelStars === 'object' ? parsed.levelStars : {},
       discoveredAllusions: Array.isArray(parsed.discoveredAllusions)
         ? [...new Set(parsed.discoveredAllusions)]
         : [...DEFAULT_META.discoveredAllusions],

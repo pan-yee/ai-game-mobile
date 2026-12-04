@@ -18,6 +18,7 @@ import {
   type AllusionBond,
   type WarringAllusion
 } from './allusions100.ts';
+import { getCampaignStage, type CampaignStage } from './campaigns10.ts';
 import type { MetaProgress } from './storage.ts';
 import { STRATAGEM_MAP, type Stratagem36 } from './stratagems36.ts';
 
@@ -175,6 +176,7 @@ export interface EnemyCamp {
   maxHp: number;
   destroyed: boolean;
   hitFlash: number;
+  preferredUnit: EnemyArchetype;
 }
 
 export interface EnemyUnit {
@@ -300,7 +302,13 @@ export interface War3DCallbacks {
   onSfx?: (sfx: string) => void;
   onAllusionDraft?: (options: WarringAllusion[]) => void;
   onToast?: (tag: string, text: string) => void;
-  onBattleEnd?: (victory: boolean, stats: Battle3DStats, rewardJade: number, replay: ReplayLog) => void;
+  onBattleEnd?: (
+    victory: boolean,
+    stats: Battle3DStats,
+    rewardJade: number,
+    replay: ReplayLog,
+    stars: number
+  ) => void;
 }
 
 export function gridToWorld(gx: number, gy: number): { x: number; z: number } {
@@ -331,6 +339,8 @@ export class War3DEngine {
 
   meta: MetaProgress;
   generalId: GeneralId = 'baiqi';
+  levelId = 1;
+  stage: CampaignStage = getCampaignStage(1);
   private callbacks: War3DCallbacks;
 
   // Game resources & royal keep
@@ -504,9 +514,11 @@ export class War3DEngine {
     };
   }
 
-  startNewRun(generalId: GeneralId, metaOverride?: MetaProgress): void {
+  startNewRun(generalId: GeneralId, metaOverride?: MetaProgress, levelId = 1): void {
     if (metaOverride) this.meta = metaOverride;
     this.generalId = generalId;
+    this.stage = getCampaignStage(levelId);
+    this.levelId = this.stage.id;
 
     this.enemies = [];
     this.enemyByEntityId.clear();
@@ -538,7 +550,7 @@ export class War3DEngine {
     this.globalFearTimer = 0;
 
     const tech = this.meta.techLevels;
-    this.gold = 46 + tech.shangYangTax * 15;
+    this.gold = this.stage.startGold + tech.shangYangTax * 15;
     this.keepMaxHp = 1000 + tech.moziFortify * 150 + (generalId === 'limu' ? 200 : 0);
     this.keepHp = this.keepMaxHp;
     this.keepHitFlash = 0;
@@ -570,42 +582,19 @@ export class War3DEngine {
       allusionsPicked: 0
     };
 
-    // 1. Build Wardspire 24x24 Discrete Elevation Grid (z = 0..3)
+    // 1. Build Wardspire 24x24 Discrete Elevation Grid (z = 0..3) from Stage config
     const elevations = new Array<number>(GRID_SIZE * GRID_SIZE).fill(1);
     for (let gy = 0; gy < GRID_SIZE; gy++) {
       for (let gx = 0; gx < GRID_SIZE; gx++) {
         const dCenter = Math.hypot(gx - 11.5, gy - 11.5);
         let z = 1;
-        // Central Royal Keep highland terrace
         if (dCenter <= 3.0) z = 2;
-        // Scenic river trench on the south-west
-        if (gx + gy >= 28 && gx <= 12 && gy >= 16) z = 0;
+        if (this.stage.hasRiver && gx + gy >= 28 && gx <= 12 && gy >= 16) z = 0;
         elevations[gy * GRID_SIZE + gx] = z;
       }
     }
 
-    // 10 Strategic 3D Build Pads (4 Elevated High-Ground z=3 Mountain Bastions + 6 Courtyard/Road Pads)
-    const padSpecs: Array<{
-      id: string;
-      name: string;
-      gx: number;
-      gy: number;
-      elevation: number;
-      allowedKinds: PadBuildingKind[];
-    }> = [
-      { id: 'pad_nw_hill', name: '崤山西高台', gx: 7, gy: 7, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
-      { id: 'pad_ne_hill', name: '太行东高台', gx: 16, gy: 7, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
-      { id: 'pad_se_hill', name: '武关南高台', gx: 16, gy: 16, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
-      { id: 'pad_sw_hill', name: '函谷前高台', gx: 7, gy: 16, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
-      { id: 'pad_n_gate', name: '北关校场', gx: 11, gy: 7, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon'] },
-      { id: 'pad_e_gate', name: '东关兵营', gx: 16, gy: 12, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon'] },
-      { id: 'pad_s_gate', name: '南门校场', gx: 12, gy: 16, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'farm'] },
-      { id: 'pad_w_farm', name: '关中屯田·西', gx: 7, gy: 11, elevation: 1, allowedKinds: ['farm', 'barracks', 'crossbow'] },
-      { id: 'pad_nw_farm', name: '渭水良田·北', gx: 9, gy: 14, elevation: 1, allowedKinds: ['farm', 'crossbow'] },
-      { id: 'pad_se_farm', name: '河东屯田·东', gx: 14, gy: 14, elevation: 1, allowedKinds: ['farm', 'barracks'] }
-    ];
-
-    for (const p of padSpecs) {
+    for (const p of this.stage.pads) {
       elevations[p.gy * GRID_SIZE + p.gx] = p.elevation;
     }
 
@@ -615,7 +604,7 @@ export class War3DEngine {
     this.towerManager = new WardspireTowerManager(this.grid);
     this.replayRecorder = new ReplayRecorder(TICKS_PER_SECOND);
 
-    this.pads = padSpecs.map((p) => {
+    this.pads = this.stage.pads.map((p) => {
       const w = gridToWorld(p.gx, p.gy);
       return {
         ...p,
@@ -630,53 +619,44 @@ export class War3DEngine {
       };
     });
 
-    // 2. Three Outer Warring States Siege Camps (destructible by counter-attack!)
-    const campSpecs = [
-      { id: 'camp_zhao', name: '赵军铁骑大营', factionShort: '赵', color: 0x2fa4b8, roadId: 'road_zhao', gx: 2, gy: 3 },
-      { id: 'camp_wei', name: '魏军武卒大营', factionShort: '魏', color: 0xd4a336, roadId: 'road_wei', gx: 21, gy: 3 },
-      { id: 'camp_chu', name: '楚军战车大营', factionShort: '楚', color: 0xe66c2c, roadId: 'road_chu', gx: 20, gy: 20 }
-    ];
-    this.camps = campSpecs.map((c) => {
+    // 2. Stage-specific Outer Warring States Siege Camps (2..4 destructible camps!)
+    this.camps = this.stage.camps.map((c) => {
       const w = gridToWorld(c.gx, c.gy);
       return {
-        ...c,
+        id: c.id,
+        name: c.name,
+        factionShort: c.factionShort,
+        color: c.color,
+        roadId: c.roadId,
+        gx: c.gx,
+        gy: c.gy,
         x: w.x,
         z: w.z,
-        hp: 420,
-        maxHp: 420,
+        hp: c.hp,
+        maxHp: c.hp,
         destroyed: false,
-        hitFlash: 0
+        hitFlash: 0,
+        preferredUnit: c.preferredUnit
       };
     });
 
-    // 3. Build 3 Validated Wardspire Paths from Enemy Camps -> Royal Keep (11, 11)
-    const pathDefs = [
-      {
-        id: 'road_zhao',
-        cells: [
-          { x: 2, y: 3 }, { x: 4, y: 5 }, { x: 6, y: 8 }, { x: 8, y: 9 }, { x: 10, y: 10 }, { x: 11, y: 11 }
-        ]
-      },
-      {
-        id: 'road_wei',
-        cells: [
-          { x: 21, y: 3 }, { x: 19, y: 5 }, { x: 17, y: 8 }, { x: 15, y: 9 }, { x: 13, y: 10 }, { x: 12, y: 11 }
-        ]
-      },
-      {
-        id: 'road_chu',
-        cells: [
-          { x: 20, y: 20 }, { x: 18, y: 18 }, { x: 15, y: 15 }, { x: 13, y: 13 }, { x: 12, y: 12 }
-        ]
-      }
-    ];
-
+    // 3. Build Validated Wardspire Paths with distance-proportional segmentLengths
     this.pathsById.clear();
     const paths: Path[] = [];
-    for (const def of pathDefs) {
-      const pRes = createPath(this.grid, def);
+    for (const c of this.stage.camps) {
+      const segLens: number[] = [];
+      for (let i = 0; i < c.waypoints.length - 1; i++) {
+        const a = c.waypoints[i];
+        const b = c.waypoints[i + 1];
+        segLens.push(Math.max(250, Math.round(Math.hypot(b.x - a.x, b.y - a.y) * 320)));
+      }
+      const pRes = createPath(this.grid, {
+        id: c.roadId,
+        cells: c.waypoints,
+        segmentLengths: segLens
+      });
       if (!pRes.ok) throw new Error(`Wardspire createPath failed: ${pRes.error.code}`);
-      this.pathsById.set(def.id, pRes.value);
+      this.pathsById.set(c.roadId, pRes.value);
       paths.push(pRes.value);
     }
 
@@ -688,13 +668,13 @@ export class War3DEngine {
     if (!simRes.ok) throw new Error(`Wardspire createSimulation failed: ${simRes.error.code}`);
     this.simulation = simRes.value;
 
-    // Give player 1 starter high-ground Crossbow Tower on West Hill + drop 6 welcome golden coins around hero!
-    this.buildOrUpgradePad('pad_nw_hill', 'crossbow', true);
+    // Give player 1 starter high-ground Crossbow Tower + welcome golden coins
+    this.buildOrUpgradePad(this.pads[0].id, 'crossbow', true);
     this.dropCoins(0, 3.2, 6, 2);
 
     this.callbacks.onToast?.(
-      '烽火',
-      `主帅「${GENERAL_PROFILES[generalId].name}」登坛点将！移动主公收刀币、筑高台箭楼，或带兵反攻三座敌营！`
+      `第${this.stage.id}关`,
+      `【${this.stage.name}】${this.stage.subtitle}`
     );
   }
 
@@ -1648,26 +1628,30 @@ export class War3DEngine {
 
     const activeCamps = this.camps.filter((c) => !c.destroyed);
     const sourceCamps = activeCamps.length > 0 ? activeCamps : [this.camps[0]];
-    const totalCount = 7 + this.wave * 4;
+    const totalCount = this.stage.waveBaseCount + this.wave * 4;
 
     for (let i = 0; i < totalCount; i++) {
       const camp = sourceCamps[i % sourceCamps.length];
       let archetype: EnemyArchetype = 'infantry';
-      if (camp.id === 'camp_zhao' && i % 3 === 1) archetype = 'cavalry';
-      else if (camp.id === 'camp_chu' && i % 4 === 2 && this.wave >= 2) archetype = 'chariot';
-      else if (camp.id === 'camp_wei' && i % 3 === 2 && this.wave >= 2) archetype = 'heavy';
+      if (i % 2 === 1 && (this.wave >= 2 || this.stage.id >= 3)) {
+        archetype = camp.preferredUnit;
+      } else if (i % 4 === 2 && this.wave >= 2) {
+        archetype = 'heavy';
+      }
 
       this.spawnQueue.push({
-        delay: 0.4 + i * Math.max(0.32, 0.95 - this.wave * 0.05),
+        delay: 0.4 + i * Math.max(0.28, 0.9 - this.wave * 0.05),
         campId: camp.id,
         archetype
       });
     }
 
-    // Every 3rd wave spawns a Warring States Boss General!
-    if (this.wave % 3 === 0) {
+    // Every 2nd wave (on late chapters) or 3rd wave spawns the Chapter's Historical Boss General!
+    const bossFreq = this.stage.id >= 8 ? 2 : 3;
+    const hasBoss = this.wave % bossFreq === 0;
+    if (hasBoss) {
       this.spawnQueue.push({
-        delay: totalCount * 0.55,
+        delay: totalCount * 0.5,
         campId: sourceCamps[0].id,
         archetype: 'boss'
       });
@@ -1675,21 +1659,24 @@ export class War3DEngine {
 
     this.callbacks.onSfx?.('horn');
     this.callbacks.onToast?.(
-      '敌袭',
-      `⚠️ 第 ${this.wave} 波联军来袭（${totalCount} 队）！快骑马督战或施展三十六计！`
+      hasBoss ? '敌将亲临' : '敌袭',
+      hasBoss
+        ? `🔥 第 ${this.wave} 波：【${this.stage.bossName}】率领 ${totalCount} 队精锐压境！`
+        : `⚠️ 第 ${this.wave} 波联军来袭（${totalCount} 队）！快骑马督战或施展三十六计！`
     );
   }
 
   private spawnWaveEnemy(campId: string, archetype: EnemyArchetype): void {
     const camp = this.camps.find((c) => c.id === campId) ?? this.camps[0];
-    const scale = 1 + (this.wave - 1) * 0.22;
+    const scale = (1 + (this.wave - 1) * 0.22) * this.stage.enemyHpScale;
+    const atkScale = (1 + (this.wave - 1) * 0.12) * this.stage.enemyAtkScale;
 
     const specs: Record<EnemyArchetype, { hp: number; speed: number; atk: number; coin: number }> = {
       infantry: { hp: 36, speed: 65, atk: 12, coin: 2 },
       cavalry: { hp: 32, speed: 95, atk: 14, coin: 2 },
       heavy: { hp: 64, speed: 52, atk: 18, coin: 3 },
       chariot: { hp: 92, speed: 58, atk: 24, coin: 4 },
-      boss: { hp: 280, speed: 46, atk: 45, coin: 6 }
+      boss: { hp: 290, speed: 46, atk: 45, coin: 7 }
     };
     const st = specs[archetype];
     const hp = Math.round(st.hp * scale);
@@ -1717,7 +1704,7 @@ export class War3DEngine {
       yaw: 0,
       hp,
       maxHp: hp,
-      atk: Math.round(st.atk * (1 + (this.wave - 1) * 0.12)),
+      atk: Math.round(st.atk * atkScale),
       coinValue: st.coin,
       hitFlash: 0,
       burnTimer: 0,
@@ -1745,16 +1732,27 @@ export class War3DEngine {
     if (this.ended) return;
     this.ended = true;
     this.victory = victory;
+    const hpRatio = this.keepHp / Math.max(1, this.keepMaxHp);
+    const stars = !victory ? 0 : hpRatio >= 0.85 ? 3 : hpRatio >= 0.5 ? 2 : 1;
     const rewardJade = victory
-      ? 140 + this.wave * 20 + this.stats.campsDestroyed * 40
-      : 30 + this.wave * 15 + this.stats.campsDestroyed * 25;
+      ? this.stage.rewardJade + this.wave * 18 + stars * 25
+      : 35 + this.wave * 14 + this.stats.campsDestroyed * 25;
     this.callbacks.onSfx?.(victory ? 'victory' : 'defeat');
-    this.callbacks.onBattleEnd?.(victory, { ...this.stats }, rewardJade, this.replayRecorder.exportLog());
+    this.callbacks.onBattleEnd?.(
+      victory,
+      { ...this.stats },
+      rewardJade,
+      this.replayRecorder.exportLog(),
+      stars
+    );
   }
 
   snapshot() {
     return {
-      engine: 'Wardspire Core + Procedural Three.js 3D',
+      engine: 'Wardspire Core + CoinKeep 3D Pack',
+      levelId: this.levelId,
+      stageName: this.stage.name,
+      biome: this.stage.theme.name,
       general: this.generalId,
       tick: this.simulation.tick,
       wave: this.wave,
@@ -1766,6 +1764,7 @@ export class War3DEngine {
       alliesCount: this.allies.length,
       towersBuilt: this.stats.towersBuilt,
       campsAlive: this.camps.filter((c) => !c.destroyed).length,
+      campsTotal: this.camps.length,
       activeAllusions: this.activeAllusions.length,
       discoveredAllusions: this.meta.discoveredAllusions.length,
       stats: { ...this.stats }

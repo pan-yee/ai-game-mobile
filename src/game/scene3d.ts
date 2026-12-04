@@ -132,7 +132,9 @@ export class War3DScene {
   private labelRenderer: CSS2DRenderer;
   private scene: THREE.Scene;
   private camera: THREE.OrthographicCamera;
+  private hemi!: THREE.HemisphereLight;
   private sun!: THREE.DirectionalLight;
+  private terrainGroup = new THREE.Group();
 
   // Performance: throttle shadow map recompute on mobile (2x faster GPU frame time!)
   private shadowEvery = MOBILE ? 2 : 1;
@@ -222,8 +224,8 @@ export class War3DScene {
     this.padTexGreen = makeDashedPadTexture('#eef9e6', 'rgba(255, 255, 255, 0.14)');
     this.padTexActive = makeDashedPadTexture('#ffffff', 'rgba(255, 232, 130, 0.38)');
 
+    this.scene.add(this.terrainGroup);
     this.setupLights();
-    this.buildMeadowAndNature();
     this.buildRoyalKeep();
     this.buildHero();
     this.buildCoinPool();
@@ -235,8 +237,8 @@ export class War3DScene {
 
   // ==================== 1. BRIGHT SUNLIT COINKEEP LIGHTING ====================
   private setupLights(): void {
-    const hemi = new THREE.HemisphereLight('#dff1ff', '#55703a', 1.45);
-    this.scene.add(hemi);
+    this.hemi = new THREE.HemisphereLight('#dff1ff', '#55703a', 1.45);
+    this.scene.add(this.hemi);
 
     this.sun = new THREE.DirectionalLight('#fff1d6', 2.65);
     this.sun.position.set(18, 30, 14);
@@ -256,6 +258,19 @@ export class War3DScene {
 
   // ==================== 2. LUSH MEADOW, EXACT WARDSPIRE ROADS & INSTANCED FOREST ====================
   private buildMeadowAndNature(): void {
+    while (this.terrainGroup.children.length > 0) {
+      this.terrainGroup.remove(this.terrainGroup.children[0]);
+    }
+    const theme = this.engine.stage.theme;
+
+    // Apply stage-specific 3D sky & sunlight palette!
+    this.scene.background = new THREE.Color(theme.skyBg);
+    this.hemi.color.set(theme.hemiSky);
+    this.hemi.groundColor.set(theme.hemiGround);
+    this.hemi.intensity = theme.hemiIntensity;
+    this.sun.color.set(theme.sunColor);
+    this.sun.intensity = theme.sunIntensity;
+
     const blobPts = (radius: number, jitter: number, seed: number, n = 32) => {
       const pts: THREE.Vector2[] = [];
       for (let k = 0; k < n; k++) {
@@ -273,18 +288,18 @@ export class War3DScene {
       m.position.y = y;
       m.receiveShadow = true;
       freezeStatic(m);
-      this.scene.add(m);
+      this.terrainGroup.add(m);
     };
 
-    // Main vibrant sunlit spring meadow
+    // Main sunlit stage terrain
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(110, 110),
-      new THREE.MeshStandardMaterial({ color: '#5fa34b', roughness: 1 })
+      new THREE.MeshStandardMaterial({ color: theme.groundColor, roughness: 1 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     freezeStatic(ground);
-    this.scene.add(ground);
+    this.terrainGroup.add(ground);
 
     // Darker outer forest floor border
     const half = 55;
@@ -294,41 +309,44 @@ export class War3DScene {
       new THREE.Vector2(half, half),
       new THREE.Vector2(-half, half)
     ]);
-    forestFloor.holes.push(new THREE.Path(blobPts(22.5, 0.85, 2.4, 36)));
-    flatLayer(new THREE.ShapeGeometry(forestFloor), '#447f38', 0.004);
+    forestFloor.holes.push(new THREE.Path(blobPts(22.5, 0.85, 2.4 + this.engine.levelId * 0.7, 36)));
+    flatLayer(new THREE.ShapeGeometry(forestFloor), theme.forestColor, 0.004);
 
-    // Warm sunlit sandstone royal courtyard + earth trim rim
-    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.6, 0.42, 1.7))), '#998256', 0.01);
-    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.1, 0.42, 1.7))), '#d4be8a', 0.016);
+    // Warm sunlit royal courtyard + earth trim rim
+    const cSeed = 1.7 + this.engine.levelId * 0.5;
+    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.6, 0.42, cSeed))), theme.courtRimColor, 0.01);
+    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.1, 0.42, cSeed))), theme.courtColor, 0.016);
 
-    // Organic curved Warring States river in the south-west corner (Wardspire z=0)
-    const riverBank = new THREE.Shape();
-    riverBank.moveTo(-28, -28);
-    riverBank.lineTo(-4, -28);
-    riverBank.quadraticCurveTo(-9, -19, -15, -15);
-    riverBank.quadraticCurveTo(-21, -11, -28, -6);
-    riverBank.closePath();
-    flatLayer(new THREE.ShapeGeometry(riverBank, 24), '#a9956b', 0.012);
+    // Organic curved river (enabled on river stages; omitted on 4-front open plains)
+    if (this.engine.stage.hasRiver) {
+      const riverBank = new THREE.Shape();
+      riverBank.moveTo(-28, -28);
+      riverBank.lineTo(-4, -28);
+      riverBank.quadraticCurveTo(-9, -19, -15, -15);
+      riverBank.quadraticCurveTo(-21, -11, -28, -6);
+      riverBank.closePath();
+      flatLayer(new THREE.ShapeGeometry(riverBank, 24), theme.waterBankColor, 0.012);
 
-    const waterShape = new THREE.Shape();
-    waterShape.moveTo(-28, -28);
-    waterShape.lineTo(-5.6, -28);
-    waterShape.quadraticCurveTo(-10.4, -20.0, -16.0, -16.2);
-    waterShape.quadraticCurveTo(-21.8, -12.4, -28, -7.8);
-    waterShape.closePath();
-    const waterMesh = new THREE.Mesh(
-      new THREE.ShapeGeometry(waterShape, 24),
-      new THREE.MeshStandardMaterial({ color: '#2e9ec2', roughness: 0.22, metalness: 0.14 })
-    );
-    waterMesh.rotation.x = -Math.PI / 2;
-    waterMesh.position.y = 0.02;
-    waterMesh.receiveShadow = true;
-    freezeStatic(waterMesh);
-    this.scene.add(waterMesh);
+      const waterShape = new THREE.Shape();
+      waterShape.moveTo(-28, -28);
+      waterShape.lineTo(-5.6, -28);
+      waterShape.quadraticCurveTo(-10.4, -20.0, -16.0, -16.2);
+      waterShape.quadraticCurveTo(-21.8, -12.4, -28, -7.8);
+      waterShape.closePath();
+      const waterMesh = new THREE.Mesh(
+        new THREE.ShapeGeometry(waterShape, 24),
+        new THREE.MeshStandardMaterial({ color: theme.waterColor, roughness: 0.22, metalness: 0.14 })
+      );
+      waterMesh.rotation.x = -Math.PI / 2;
+      waterMesh.position.y = 0.02;
+      waterMesh.receiveShadow = true;
+      freezeStatic(waterMesh);
+      this.terrainGroup.add(waterMesh);
+    }
 
-    // Crisp sandstone roads traced EXACTLY along @wardspire/core Path waypoints!
-    const roadMat = new THREE.MeshStandardMaterial({ color: '#cbb480', roughness: 0.96 });
-    const roadRimMat = new THREE.MeshStandardMaterial({ color: '#9c865b', roughness: 1 });
+    // Crisp roads traced EXACTLY along @wardspire/core Path waypoints!
+    const roadMat = new THREE.MeshStandardMaterial({ color: theme.roadColor, roughness: 0.96 });
+    const roadRimMat = new THREE.MeshStandardMaterial({ color: theme.roadRimColor, roughness: 1 });
     const discRimGeo = new THREE.CylinderGeometry(1.55, 1.55, 0.02, 14);
     const discRoadGeo = new THREE.CylinderGeometry(1.28, 1.28, 0.02, 14);
 
@@ -339,13 +357,13 @@ export class War3DScene {
         capRim.position.set(cur.x, 0.008, cur.z);
         capRim.receiveShadow = true;
         freezeStatic(capRim);
-        this.scene.add(capRim);
+        this.terrainGroup.add(capRim);
 
         const capRoad = new THREE.Mesh(discRoadGeo, roadMat);
         capRoad.position.set(cur.x, 0.014, cur.z);
         capRoad.receiveShadow = true;
         freezeStatic(capRoad);
-        this.scene.add(capRoad);
+        this.terrainGroup.add(capRoad);
 
         if (i + 1 < p.waypoints.length) {
           const nxt = gridToWorld(p.waypoints[i + 1].x, p.waypoints[i + 1].y);
@@ -360,20 +378,20 @@ export class War3DScene {
           rimSeg.rotation.y = yaw;
           rimSeg.receiveShadow = true;
           freezeStatic(rimSeg);
-          this.scene.add(rimSeg);
+          this.terrainGroup.add(rimSeg);
 
           const roadSeg = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.02, segLen), roadMat);
           roadSeg.position.set((cur.x + nxt.x) * 0.5, 0.014, (cur.z + nxt.z) * 0.5);
           roadSeg.rotation.y = yaw;
           roadSeg.receiveShadow = true;
           freezeStatic(roadSeg);
-          this.scene.add(roadSeg);
+          this.terrainGroup.add(roadSeg);
         }
       }
     }
 
-    // Seeded PRNG for lush meadow grass + instanced Kenney Nature
-    let seed = 7731;
+    // Seeded PRNG per stage for unique flora placement
+    let seed = 7731 + this.engine.levelId * 997;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
@@ -398,14 +416,14 @@ export class War3DScene {
       for (const p of this.engine.pads) {
         if (Math.hypot(x - p.x, z - p.z) < minPadDist) return false;
       }
-      if (x < -6 && z > 10) return false;
+      if (this.engine.stage.hasRiver && x < -6 && z > 10) return false;
       return true;
     };
 
-    // Instanced 3D Grass Blades (1800 on mobile, 2700 on desktop — 1 draw call!)
+    // Instanced 3D Grass / Snow / Autumn Blades colored by stage biome!
     const bladeGeo = new THREE.ConeGeometry(0.06, 0.3, 3);
     bladeGeo.translate(0, 0.15, 0);
-    const grassColors = ['#4c8e3c', '#72bc57', '#3f7f34', '#82c865'].map((c) => new THREE.Color(c));
+    const grassColors = theme.grassColors.map((c) => new THREE.Color(c));
     const tufts = MOBILE ? 600 : 900;
     const perTuft = 3;
     const blades = new THREE.InstancedMesh(
@@ -436,7 +454,7 @@ export class War3DScene {
     blades.count = bi;
     blades.receiveShadow = true;
     freezeStatic(blades);
-    this.scene.add(blades);
+    this.terrainGroup.add(blades);
 
     const makeMat4 = (x: number, z: number, scale: number, tilt = 0) => {
       const q = new THREE.Quaternion().setFromEuler(
@@ -454,14 +472,14 @@ export class War3DScene {
       mats.forEach((m, i) => buckets[i % names.length].push(m));
       names.forEach((n, i) => {
         for (const im of instancedModel(n, buckets[i], shadow)) {
-          this.scene.add(im);
+          this.terrainGroup.add(im);
         }
       });
     };
 
     // Wildflowers
     const flowerMats: THREE.Matrix4[] = [];
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 100; i++) {
       const a = rand() * Math.PI * 2;
       const r = 12 + rand() * 11;
       const x = Math.cos(a) * r;
@@ -485,7 +503,7 @@ export class War3DScene {
       true
     );
 
-    // Framing Warring States Pine & Oak Forest
+    // Framing Pine & Oak Forest
     const treeMats: THREE.Matrix4[] = [];
     for (let i = 0; i < 155; i++) {
       const a = rand() * Math.PI * 2;
@@ -502,7 +520,10 @@ export class War3DScene {
   }
 
   private buildElevationGridOverlay(): void {
-    this.gridOverlayGroup.visible = false;
+    while (this.gridOverlayGroup.children.length > 0) {
+      this.gridOverlayGroup.remove(this.gridOverlayGroup.children[0]);
+    }
+    this.gridOverlayGroup.visible = this.showElevationGrid;
     const elevColors = [0x2a97bd, 0x5ca447, 0xd8a842, 0xe85a2e];
     for (let gy = 0; gy < GRID_SIZE; gy++) {
       for (let gx = 0; gx < GRID_SIZE; gx++) {
@@ -524,7 +545,9 @@ export class War3DScene {
         this.gridOverlayGroup.add(tile);
       }
     }
-    this.scene.add(this.gridOverlayGroup);
+    if (!this.gridOverlayGroup.parent) {
+      this.scene.add(this.gridOverlayGroup);
+    }
   }
 
   // ==================== 3. IMPERIAL WARRING STATES ROYAL KEEP (CRIMSON-GOLD RETINTED!) ====================
@@ -741,6 +764,9 @@ export class War3DScene {
 
   // ==================== 6. BUILD PADS & ENEMY CAMPS ====================
   rebuildWorldHooks(): void {
+    this.buildMeadowAndNature();
+    const theme = this.engine.stage.theme;
+
     for (const v of this.padVisuals.values()) {
       v.labelObj.element.remove();
       this.scene.remove(v.group);
@@ -756,6 +782,7 @@ export class War3DScene {
     const profile = GENERAL_PROFILES[this.engine.generalId];
     (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(profile.color);
     this.lastGoldSeen = this.engine.gold;
+    this.renderer.shadowMap.needsUpdate = true;
 
     for (const pad of this.engine.pads) {
       const group = new THREE.Group();
@@ -764,7 +791,7 @@ export class War3DScene {
       if (pad.elevation >= 3) {
         const rockBase = new THREE.Mesh(
           new THREE.CylinderGeometry(2.15, 2.75, hillH, 8),
-          new THREE.MeshStandardMaterial({ color: '#8f8470', roughness: 0.94, flatShading: true })
+          new THREE.MeshStandardMaterial({ color: theme.hillRockColor, roughness: 0.94, flatShading: true })
         );
         rockBase.position.y = hillH * 0.5;
         rockBase.castShadow = true;
@@ -774,7 +801,7 @@ export class War3DScene {
 
         const cap = new THREE.Mesh(
           new THREE.CylinderGeometry(2.05, 2.2, 0.2, 8),
-          new THREE.MeshStandardMaterial({ color: '#cbb789', roughness: 0.9 })
+          new THREE.MeshStandardMaterial({ color: theme.hillCapColor, roughness: 0.9 })
         );
         cap.position.y = hillH + 0.05;
         cap.receiveShadow = true;
@@ -783,7 +810,7 @@ export class War3DScene {
       } else if (pad.elevation === 2) {
         const terrace = new THREE.Mesh(
           new THREE.CylinderGeometry(2.05, 2.3, hillH, 8),
-          new THREE.MeshStandardMaterial({ color: '#b4a27d', roughness: 0.92 })
+          new THREE.MeshStandardMaterial({ color: theme.hillCapColor, roughness: 0.92 })
         );
         terrace.position.y = hillH * 0.5;
         terrace.receiveShadow = true;

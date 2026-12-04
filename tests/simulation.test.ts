@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ALLUSIONS_100, BOND_INFO } from '../src/game/allusions100.ts';
+import { CAMPAIGNS_10 } from '../src/game/campaigns10.ts';
 import { DEFAULT_META } from '../src/game/storage.ts';
 import { STRATAGEMS_36 } from '../src/game/stratagems36.ts';
 import { War3DEngine } from '../src/game/war3dEngine.ts';
@@ -34,13 +35,31 @@ describe('Warring States 3D — 36 Stratagems & 100 Allusions Integrity', () => 
 });
 
 describe('War3DEngine + @wardspire/core Simulation', () => {
-  it('initializes Wardspire 24x24 elevation grid, 10 pads, and 3 enemy camps', () => {
+  it('initializes Wardspire 24x24 elevation grid, 10 pads, and stage-specific camps', () => {
     const engine = new War3DEngine(structuredClone(DEFAULT_META));
     expect(engine.grid.width).toBe(24);
     expect(engine.grid.height).toBe(24);
     expect(engine.pads).toHaveLength(10);
     expect(engine.pads.filter((p) => p.elevation === 3)).toHaveLength(4);
-    expect(engine.camps).toHaveLength(3);
+    expect(engine.camps.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('validates all 10 Warring States campaign stages, Wardspire paths, camps & waves', () => {
+    expect(CAMPAIGNS_10).toHaveLength(10);
+    const ids = new Set(CAMPAIGNS_10.map((s) => s.id));
+    expect(ids.size).toBe(10);
+
+    const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    for (const stage of CAMPAIGNS_10) {
+      engine.startNewRun('baiqi', structuredClone(DEFAULT_META), stage.id);
+      expect(engine.levelId).toBe(stage.id);
+      expect(engine.camps).toHaveLength(stage.camps.length);
+      expect(engine.pathsById.size).toBe(stage.camps.length);
+      engine.triggerNextWaveNow();
+      for (let i = 0; i < 40; i++) engine.step(0.05);
+      expect(engine.snapshot().wave).toBe(1);
+      expect(engine.snapshot().enemiesCount + engine.stats.enemiesSlain).toBeGreaterThan(0);
+    }
   });
 
   it('builds elevated towers on Wardspire grid and steps deterministic 20Hz waves', () => {

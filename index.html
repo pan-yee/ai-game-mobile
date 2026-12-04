@@ -29,12 +29,23 @@
               策马巡城 · 高台塔防 · 全军反推敌营 · 融合《三十六计》与《春秋战国百大典故》
             </p>
             <div class="meta-bar">
+              <div class="meta-chip">🗺️ 战役星数 <strong id="meta-stars">0 / 30</strong></div>
               <div class="meta-chip">🪙 和氏璧 <strong id="meta-jade">150</strong></div>
               <div class="meta-chip">📚 百典图鉴 <strong id="meta-codex">3 / 100</strong></div>
               <div class="meta-chip">🏆 胜场 <strong id="meta-wins">0</strong></div>
-              <div class="meta-chip">🌊 最高波次 <strong id="meta-best-wave">0</strong></div>
             </div>
           </header>
+
+          <section class="lobby-section compact">
+            <div class="section-head">
+              <h2>🗺️ 战国十大战役（1~10 关）</h2>
+              <div class="stage-head-actions">
+                <button id="btn-unlock-all-stages" class="link-btn" type="button">🔓 解锁全10关试玩</button>
+                <button id="btn-open-campaigns" class="link-btn" type="button">全部10关详情 ▸</button>
+              </div>
+            </div>
+            <div id="campaign-strip" class="campaign-strip"></div>
+          </section>
 
           <section class="lobby-section">
             <div class="section-head">
@@ -80,6 +91,7 @@
         <!-- Top HUD -->
         <header class="battle-hud-top">
           <div class="hud-left">
+            <span id="hud-stage-pill" class="hud-stage-pill">第1关 · 函谷初试</span>
             <div class="keep-hp-box" title="王城耐久">
               <span class="hp-icon">🏯</span>
               <div class="hp-track">
@@ -246,12 +258,27 @@
           <p class="result-sub" id="result-sub">王城岿然不动，三军凯旋而归！</p>
           <div id="result-stats" class="result-stats"></div>
           <div class="result-actions">
+            <button id="btn-next-stage" class="btn-primary-hero hidden" type="button">🚩 挑战下一关</button>
             <button id="btn-export-replay" class="btn-secondary" type="button">
               📥 导出 Wardspire 战报
             </button>
-            <button id="btn-retry-battle" class="btn-primary-hero" type="button">⚔️ 再战一局</button>
+            <button id="btn-retry-battle" class="btn-primary-hero" type="button">⚔️ 再战本关</button>
             <button id="btn-result-lobby" class="btn-secondary" type="button">返回主营</button>
           </div>
+        </div>
+      </div>
+
+      <!-- ==================== MODAL: 10 CAMPAIGN STAGES ==================== -->
+      <div id="modal-campaigns" class="modal-overlay hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <div>
+              <h2>🗺️ 战国十大战役 · 全 10 关征战图</h2>
+              <p class="modal-sub">涵盖春原、金秋、海滨、石峡、太行冬雪、赤土黄昏与咸阳终极决战（共 30 星）</p>
+            </div>
+            <button class="modal-close" data-close-modal="modal-campaigns" type="button">✕</button>
+          </div>
+          <div id="campaign-modal-grid" class="codex-grid campaign-modal-grid"></div>
         </div>
       </div>
     </div>
