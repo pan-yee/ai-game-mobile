@@ -70,6 +70,11 @@ try {
   ws.addEventListener('message', ({ data }) => {
     const message = JSON.parse(data);
     if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails.text);
+    if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+      for (const arg of message.params.args) {
+        if (/THREE\.WebGLProgram|Shader Error/.test(arg.value ?? '')) exceptions.push(arg.value);
+      }
+    }
     const job = pending.get(message.id);
     if (job) {
       pending.delete(message.id);
@@ -179,7 +184,7 @@ try {
       icons: await Promise.all(files.map(async path => [path, (await fetch(path)).status])),
       worker: navigator.serviceWorker.controller?.scriptURL,
       caches: await caches.keys(),
-      shell: (await (await caches.open('zhanguo-3d-v3.0.3')).keys())
+      shell: (await (await caches.open('zhanguo-3d-v3.0.4')).keys())
         .map(request => new URL(request.url).pathname)
     };
   })()`);
@@ -188,7 +193,7 @@ try {
   assert.equal(pwa.name, '\u6218\u56fd\u70fd\u706b\u5f55 3D');
   assert(pwa.icons.every(([, status]) => status === 200));
   assert(pwa.worker?.endsWith('/sw.js'));
-  assert(pwa.caches.includes('zhanguo-3d-v3.0.3'));
+  assert(pwa.caches.includes('zhanguo-3d-v3.0.4'));
   for (const chunk of ['index-', 'scene3d-', 'three-', 'three-addons-', 'three-webgl-']) {
     assert(pwa.shell.some(path => path.includes('/assets/' + chunk) && path.endsWith('.js')));
   }
@@ -200,9 +205,9 @@ try {
   const mediaFiles = ['general-baiqi.webp', 'general-sunbin.webp', 'general-limu.webp',
     'hero-banner.webp', 'bgm-warring-states.mp3'];
   const media = await evaluate(`(async () => {
-    const cache = await caches.open('zhanguo-3d-v3.0.3');
+    const cache = await caches.open('zhanguo-3d-v3.0.4');
     return Promise.all(${JSON.stringify(mediaFiles)}.map(async file => {
-      const response = await cache.match('./assets/' + file + '?v=3.0.3');
+      const response = await cache.match('./assets/' + file + '?v=3.0.4');
       const bytes = await response.arrayBuffer();
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
         byte => byte.toString(16).padStart(2, '0')).join('');
@@ -244,7 +249,7 @@ try {
   const stages = [1, 11, 24, 33, 41];
   for (let round = 1; round <= 3; round++) {
     for (const [chapter, stage] of stages.entries()) {
-      const { fresh, active, level, biome, built, wave } = await evaluate(`(async () => {
+      const { fresh, active, level, biome, built, wave, units } = await evaluate(`(async () => {
         const hook = window.__OHMYGAME_PLAYTEST__;
         hook.setSeed(173 + ${stage});
         await hook.reset('baiqi', ${stage});
@@ -255,12 +260,13 @@ try {
         hook.triggerWave();
         hook.step(1500);
         const active = hook.getRenderStats();
-        const {levelId: level, biome, wave} = hook.snapshot();
-        return {fresh, active, level, biome, built, wave};
+        const {levelId: level, biome, wave, enemiesCount, alliesCount, caravansCount} = hook.snapshot();
+        return {fresh, active, level, biome, built, wave, units: enemiesCount + alliesCount + caravansCount};
       })()`);
       assert.equal(level, stage);
       assert.equal(fresh.chapter, chapter + 1);
       assert(built && wave > 0);
+      assert.equal(active.unitShadows, units, 'One contact shadow per combatant or caravan');
       samples.push({ round, stage, biome, fresh, active });
     }
   }
@@ -287,6 +293,20 @@ try {
     new WheelEvent('wheel', {deltaY: -480, clientX: 720, clientY: 300, bubbles: true, cancelable: true}))`);
   await waitFor(() => evaluate('window.__OHMYGAME_PLAYTEST__.getCameraFocusState().zoom >= 1.45'));
   await capture('stage-3-water-closeup');
+  for (const [chapter, stage] of [[3, 24], [5, 41]]) {
+    await evaluate("window.__OHMYGAME_PLAYTEST__.reset('baiqi', " + stage + ")");
+    await evaluate(`document.querySelector('#three-stage canvas').dispatchEvent(
+      new WheelEvent('wheel', {deltaY: -480, clientX: 720, clientY: 300, bubbles: true, cancelable: true}))`);
+    await waitFor(() => evaluate('window.__OHMYGAME_PLAYTEST__.getCameraFocusState().zoom >= 1.45'));
+    await capture('chapter-' + chapter + '-keep-closeup');
+    await evaluate("(async () => { const hook = window.__OHMYGAME_PLAYTEST__; await hook.reset('baiqi', " + stage +
+      "); hook.triggerWave(); hook.step(2500); })()");
+    await capture('chapter-' + chapter + '-overview');
+    await evaluate(`document.querySelector('#three-stage canvas').dispatchEvent(
+      new WheelEvent('wheel', {deltaY: -480, clientX: 720, clientY: 300, bubbles: true, cancelable: true}))`);
+    await waitFor(() => evaluate('window.__OHMYGAME_PLAYTEST__.getCameraFocusState().zoom >= 1.45'));
+    await capture('chapter-' + chapter + '-closeup');
+  }
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await call('Page.reload');
   const idle = await waitFor(() => evaluate(`(() => {
@@ -303,7 +323,7 @@ try {
   await capture('lobby-390x844');
 
   const playback = await evaluate(`(async () => {
-    const audio = new Audio('./assets/bgm-warring-states.mp3?v=3.0.3');
+    const audio = new Audio('./assets/bgm-warring-states.mp3?v=3.0.4');
     audio.loop = true;
     audio.muted = true;
     try {
@@ -332,7 +352,7 @@ try {
     hook.step(50);
     return {
       rendered: hook.getRenderStats()?.geometries > 0,
-      model: (await fetch('./assets/zhanguo-pack.zgz?v=3.0.3')).status,
+      model: (await fetch('./assets/zhanguo-pack.zgz?v=3.0.4')).status,
       navigation: performance.getEntriesByType('navigation')[0].workerStart > 0
     };
   })()`);

@@ -5,8 +5,79 @@ import { SpatialHashGrid } from '@wardspire/core';
 import { exportSaveCode, importSaveCode } from '../src/game/shareCard';
 import { DEFAULT_META, DEFAULT_SETTINGS, loadMeta, type MetaProgress } from '../src/game/storage';
 import { War3DEngine } from '../src/game/war3dEngine';
+import { BufferGeometry, Float32BufferAttribute, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
+import { createFireBloomTexture, createReliefTextures, surfaceNormalMap, surfaceTexture } from '../src/game/textures3d';
+import { applyBakedArchitecturalAO } from '../src/game/zhanguoProps3d';
 
 describe('commercial polish regressions', () => {
+  it.each(['stoneBrick', 'roofTile', 'timberWood', 'bronzeMetal', 'flagstone', 'snow'] as const)(
+    'caches a color-space-correct %s albedo and unit-length Sobel normal map',
+    kind => {
+      const pair = createReliefTextures(kind);
+      expect(createReliefTextures(kind)).toBe(pair);
+      expect(pair.albedo.colorSpace).toBe(SRGBColorSpace);
+      expect(pair.normalMap.colorSpace).toBe(NoColorSpace);
+      expect(pair.normalMap.wrapS).toBe(RepeatWrapping);
+      expect(pair.normalMap.image.width).toBe(pair.albedo.image.width);
+      const pixels = pair.normalMap.image.data as Uint8Array;
+      let steepest = 0;
+      for (let i = 0; i < pixels.length; i += 64) {
+        const nx = (pixels[i] - 128) / 127;
+        const ny = (pixels[i + 1] - 128) / 127;
+        const nz = (pixels[i + 2] - 128) / 127;
+        if (Math.abs(Math.hypot(nx, ny, nz) - 1) > 0.012 || nz <= 0 || pixels[i + 3] !== 255) {
+          throw new Error('Invalid tangent-space normal at byte ' + i);
+        }
+        steepest = Math.max(steepest, Math.hypot(nx, ny));
+      }
+      expect(steepest).toBeGreaterThan(0.035);
+    }
+  );
+
+  it('uses the paired masonry textures and caches a radial fire halo', () => {
+    const stone = createReliefTextures('stoneBrick');
+    expect(surfaceTexture('stoneBrickTex')).toBe(stone.albedo);
+    expect(surfaceNormalMap('stoneBrickTex')).toBe(stone.normalMap);
+    const bloom = createFireBloomTexture();
+    expect(createFireBloomTexture()).toBe(bloom);
+    const { data, width } = bloom.image;
+    const center = (width * (width / 2) + width / 2) * 4;
+    const rim = center + (width / 4) * 4;
+    expect(data[center + 3]).toBeGreaterThan(data[rim + 3]);
+    expect(data[rim]).toBeGreaterThan(data[rim + 1] * 2);
+    expect(data[3]).toBe(0);
+  });
+
+  it('bakes warmer ground contact, under-eave occlusion and recesses into vertex colors', () => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 0, 1.92, 0, 2, 1.92, 0, 0, 2.05, 0], 3));
+    applyBakedArchitecturalAO(geometry, [{ y: 2, halfWidth: 1, halfDepth: 1 }]);
+    const color = geometry.getAttribute('color');
+    expect(color.getY(0)).toBeCloseTo(0.76);
+    expect(color.getX(0)).toBeGreaterThan(color.getZ(0));
+    expect(color.getY(1)).toBeCloseTo(0.7);
+    expect(color.getY(2)).toBe(1);
+    expect(color.getY(3)).toBe(1);
+    applyBakedArchitecturalAO(geometry, [], 0.12);
+    expect(geometry.getAttribute('color').getY(2)).toBeCloseTo(0.88);
+    geometry.dispose();
+  });
+
+  it('keeps the package, app, service worker and asset queries on 3.0.4', () => {
+    const read = (file: string) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    expect(JSON.parse(read('package.json')).version).toBe('3.0.4');
+    expect(JSON.parse(read('package-lock.json')).packages[''].version).toBe('3.0.4');
+    expect(read('index.html')).toContain('<span>v3.0.4</span>');
+    expect(read('public/sw.js')).toContain("CACHE_NAME = 'zhanguo-3d-v3.0.4'");
+    expect(read('src/main.ts')).toContain('zhanguo-3d-v3.0.4-replay');
+    for (const file of ['index.html', 'public/sw.js', 'src/style.css', 'src/game/assets3d.ts',
+      'src/game/audio.ts', 'src/game/levels.ts', 'src/game/war3dEngine.ts']) {
+      const queries = [...read(file).matchAll(/\?v=(\d+\.\d+\.\d+)/g)];
+      expect(queries.length).toBeGreaterThan(0);
+      expect(new Set(queries.map(query => query[1]))).toEqual(new Set(['3.0.4']));
+    }
+  });
+
   it('queries across zero and reuses its output after clearing', () => {
     const grid = new SpatialHashGrid<{ x: number; z: number; hp: number }>(2);
     const a = { x: -1, z: 0, hp: 0 };
@@ -165,7 +236,7 @@ describe('production PWA integrity', () => {
     };
     const caches = {
       open: vi.fn(async () => cache),
-      keys: async () => ['zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3', 'another-app'],
+      keys: async () => ['zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3', 'zhanguo-3d-v3.0.4', 'another-app'],
       delete: vi.fn()
     };
     const fetch = vi.fn(async () => new Response('network shell'));
@@ -186,8 +257,10 @@ describe('production PWA integrity', () => {
       expect.objectContaining({ url: indexUrl, cache: 'reload' }),
       expect.objectContaining({ url: scope + 'icons/icon-512.png' })
     ]));
-    expect(caches.delete.mock.calls).toEqual([['zhanguo-3d-v2'], ['zhanguo-3d-v3.0.0'], ['zhanguo-3d-v3.0.1'], ['zhanguo-3d-v3.0.2']]);
-    expect(caches.open).toHaveBeenCalledWith('zhanguo-3d-v3.0.3');
+    expect(caches.delete.mock.calls.flat()).toEqual([
+      'zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3'
+    ]);
+    expect(caches.open).toHaveBeenCalledWith('zhanguo-3d-v3.0.4');
     expect(claim).toHaveBeenCalledOnce();
     function request(url: string, mode = 'same-origin', method = 'GET') {
       let response: Promise<Response> | undefined;

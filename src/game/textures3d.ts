@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
 type Surface = 'rammedEarthTex' | 'stoneBrickTex' | 'roofTileTex' | 'cobbleRoadTex'
-  | 'marbleTileTex' | 'groundGrainTex' | 'cliffGrainTex' | 'waterWaveTex';
+  | 'marbleTileTex' | 'groundGrainTex' | 'cliffGrainTex' | 'waterWaveTex'
+  | 'timberWoodTex' | 'bronzeMetalTex';
 type SpriteMap = 'glowHaloTex' | 'shadowBlobTex';
 const SIZE = 256;
 const TAU = Math.PI * 2;
@@ -54,7 +55,147 @@ function periodicNoise(u: number, v: number, frequency: number) {
   return mix(mix(sample(0, 0), sample(1, 0), sx), mix(sample(0, 1), sample(1, 1), sx), sy);
 }
 
-function paintGround(ctx: CanvasRenderingContext2D, flagstone: boolean) {
+export type ReliefSurface = 'stoneBrick' | 'roofTile' | 'timberWood' | 'bronzeMetal' | 'flagstone' | 'snow';
+const reliefPairs = new Map<ReliefSurface, { albedo: THREE.DataTexture; normalMap: THREE.DataTexture }>();
+
+function pixelTexture(data: Uint8Array, size: number, color: boolean, repeat: boolean) {
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  texture.wrapS = texture.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createReliefTextures(kind: ReliefSurface) {
+  const cached = reliefPairs.get(kind);
+  if (cached) return cached;
+  const albedo = new Uint8Array(SIZE * SIZE * 4);
+  const normal = new Uint8Array(albedo.length);
+  const height = new Float32Array(SIZE * SIZE);
+  const smooth = THREE.MathUtils.smoothstep;
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const u = x / SIZE;
+      // Keep procedural coordinates aligned with the existing canvas flagstone.
+      const v = (SIZE - 1 - y) / SIZE;
+      const fine = hash(x, SIZE - 1 - y) - 0.5;
+      const wear = periodicNoise(u, v, 13);
+      let relief = 0;
+      let rgb: number[];
+      switch (kind) {
+        case 'stoneBrick':
+        case 'flagstone': {
+          const [cols, rows] = kind === 'stoneBrick' ? [4, 8] : [3, 4];
+          const row = Math.floor(v * rows);
+          const column = u * cols + (row % 2) * 0.5;
+          const sx = mod(column, 1);
+          const sy = mod(v * rows, 1);
+          const joint = Math.min(sx, 1 - sx, sy, 1 - sy) + fine * 0.022;
+          const face = smooth(joint, 0.027, 0.09);
+          const grime = (1 - smooth(joint, 0.05, 0.25)) * wear;
+          const value = 148 + face * 73 - grime * 24 + hash(mod(Math.floor(column), cols), row) * 18 + fine * 12;
+          rgb = [value + 8, value + 2, value - 7];
+          relief = face * 0.92 + wear * 0.12 + fine * 0.06;
+          break;
+        }
+        case 'roofTile': {
+          const rib = mod(u * 24, 1);
+          const crest = Math.sin(Math.PI * rib) ** 1.4;
+          const joint = smooth(mod(v * 8 + Math.floor(u * 24) % 2 * 0.18, 1), 0.02, 0.13);
+          const value = 113 + 104 * crest + 18 * joint + 11 * wear + fine * 8;
+          rgb = [value - 8, value, value + 10 * crest];
+          relief = 0.78 * crest + 0.17 * joint * crest + fine * 0.025;
+          break;
+        }
+        case 'timberWood': {
+          const plank = mod(u * 8, 1);
+          const face = smooth(Math.min(plank, 1 - plank), 0.02, 0.09);
+          const grain = Math.sin(TAU * (u * 69 + wear * 0.38));
+          const stud = 1 - smooth(Math.hypot((plank - 0.5) * 0.5, mod(v * 4, 1) - 0.16), 0.026, 0.061);
+          const value = 115 + 93 * face + wear * 16 + grain * 10;
+          rgb = [value + 13 - 74 * stud, value - 13 - 43 * stud, value - 33 - 17 * stud];
+          relief = face * 0.56 + grain * 0.05 + stud * 0.47;
+          break;
+        }
+        case 'bronzeMetal': {
+          const brushed = Math.sin(TAU * (u * 83 + wear * 0.14));
+          const line = Math.sin(TAU * (v * 6 + Math.cos(TAU * u * 6) * 0.22));
+          const engraving = smooth(line, 0.86, 0.99);
+          const patina = smooth(wear, 0.62, 0.86);
+          rgb = [244 - 93 * patina - 62 * engraving + brushed * 6,
+            201 - 13 * patina - 53 * engraving, 143 + 28 * patina - 44 * engraving];
+          relief = 0.5 - engraving * 0.42 + brushed * 0.035;
+          break;
+        }
+        case 'snow': {
+          const glint = Math.max(0, fine) ** 3 * 95;
+          rgb = [215 + wear * 18 + glint, 230 + wear * 14 + glint, 246 + glint];
+          relief = wear * 0.14 + fine * 0.2;
+          break;
+        }
+      }
+      const i = y * SIZE + x;
+      height[i] = relief;
+      for (let channel = 0; channel < 3; channel++) {
+        albedo[i * 4 + channel] = Math.round(THREE.MathUtils.clamp(rgb[channel], 0, 255));
+      }
+      albedo[i * 4 + 3] = 255;
+    }
+  }
+  const at = (x: number, y: number) => height[mod(y, SIZE) * SIZE + mod(x, SIZE)];
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const dx = at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1)
+        - at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1);
+      const dy = at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1)
+        - at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1);
+      const z = kind === 'snow' ? 5 : 3;
+      const scale = 127 / Math.hypot(dx, dy, z);
+      const i = (y * SIZE + x) * 4;
+      normal[i] = Math.round(128 - dx * scale);
+      normal[i + 1] = Math.round(128 - dy * scale);
+      normal[i + 2] = Math.round(128 + z * scale);
+      normal[i + 3] = 255;
+    }
+  }
+  const pair = { albedo: pixelTexture(albedo, SIZE, true, true), normalMap: pixelTexture(normal, SIZE, false, true) };
+  pair.albedo.name = kind;
+  pair.normalMap.name = kind === 'bronzeMetal' ? 'bronzeNormal' : kind + 'Normal';
+  reliefPairs.set(kind, pair);
+  return pair;
+}
+
+const surfaceRelief: Partial<Record<Surface, ReliefSurface>> = {
+  stoneBrickTex: 'stoneBrick', roofTileTex: 'roofTile', timberWoodTex: 'timberWood', bronzeMetalTex: 'bronzeMetal'
+};
+
+export function surfaceNormalMap(surface: Surface) {
+  const kind = surfaceRelief[surface];
+  return kind ? createReliefTextures(kind).normalMap : null;
+}
+
+let fireBloom: THREE.DataTexture | undefined;
+export function createFireBloomTexture() {
+  if (fireBloom) return fireBloom;
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const r = Math.min(1, Math.hypot((x + 0.5) / size - 0.5, (y + 0.5) / size - 0.5) * 2);
+      const i = (y * size + x) * 4;
+      data[i] = Math.round(255 - r * 101);
+      data[i + 1] = Math.round(213 * (1 - r) ** 2 + 5);
+      data[i + 2] = Math.round(106 * (1 - r) ** 3 + 14);
+      data[i + 3] = Math.round(218 * (1 - r) ** 2.6);
+    }
+  }
+  return fireBloom = pixelTexture(data, size, true, false);
+}
+
+function paintMeadow(ctx: CanvasRenderingContext2D) {
   const image = ctx.createImageData(SIZE, SIZE);
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
@@ -63,15 +204,11 @@ function paintGround(ctx: CanvasRenderingContext2D, flagstone: boolean) {
       const grain = hash(x, y) - 0.5;
       const patches = periodicNoise(u, v, 5) * 0.68 + periodicNoise(u, v, 17) * 0.32;
       const flecks = periodicNoise(u, v, 63);
-      const wear = Math.exp(-380 * (u - 0.27) ** 2) + Math.exp(-380 * (u - 0.73) ** 2);
-      const trim = flagstone && Math.abs(mod(v + 0.125, 0.5) - 0.125) < 0.012 ? 1 : 0;
-      const value = flagstone
-        ? 224 + tile(u, v, 3, 4, true, grain) + 24 * (patches - 0.5) + grain * 13 - wear * 9 - trim * 10
-        : 209 + 61 * (patches - 0.5) + 23 * (flecks - 0.5) + grain * 15 + (flecks > 0.87 ? 21 : 0);
+      const value = 209 + 61 * (patches - 0.5) + 23 * (flecks - 0.5) + grain * 15 + (flecks > 0.87 ? 21 : 0);
       const i = 4 * (y * SIZE + x);
-      image.data[i] = value + (flagstone ? 11 + trim * 12 : -5 + patches * 10);
-      image.data[i + 1] = value + (flagstone ? 3 : 8);
-      image.data[i + 2] = value - (flagstone ? 12 + trim * 8 : 3 + patches * 17);
+      image.data[i] = value - 5 + patches * 10;
+      image.data[i + 1] = value + 8;
+      image.data[i + 2] = value - 3 - patches * 17;
       image.data[i + 3] = 255;
     }
   }
@@ -79,11 +216,11 @@ function paintGround(ctx: CanvasRenderingContext2D, flagstone: boolean) {
 }
 
 export function createFlagstonePlazaTexture() {
-  return makeTexture('flagstonePlaza', ctx => paintGround(ctx, true), true);
+  return createReliefTextures('flagstone').albedo;
 }
 
 export function createMeadowGrassTexture() {
-  return makeTexture('meadowGrass', ctx => paintGround(ctx, false), true);
+  return makeTexture('meadowGrass', paintMeadow, true);
 }
 
 export function createContactAOTexture() {
@@ -123,6 +260,8 @@ export function weatherTexture(mode: WeatherMode) {
 }
 
 export function surfaceTexture(kind: Surface) {
+  const relief = surfaceRelief[kind];
+  if (relief) return createReliefTextures(relief).albedo;
   return makeTexture(kind, ctx => {
     const image = ctx.createImageData(SIZE, SIZE);
     for (let y = 0; y < SIZE; y++) {
@@ -139,7 +278,6 @@ export function surfaceTexture(kind: Surface) {
               7 * Math.sin(TAU * (v * 22 + 0.08 * organic));
             warm = 7;
             break;
-          case 'stoneBrickTex': value += tile(u, v, 4, 8, true, noise) - 6; break;
           case 'cobbleRoadTex':
             value += tile(u, v, 5, 8, true, noise) - 10 *
               (Math.exp(-440 * (u - 0.28) ** 2) + Math.exp(-440 * (u - 0.72) ** 2));
@@ -150,12 +288,6 @@ export function surfaceTexture(kind: Surface) {
               10 * Math.max(0, Math.sin(TAU * (v + u + 0.13 * organic))) ** 14;
             warm = 4;
             break;
-          case 'roofTileTex': {
-            const rib = mod(u * 24, 1);
-            const seam = mod(v * 8 + Math.floor(u * 24) % 2 * 0.18, 1);
-            value += 25 * Math.sin(Math.PI * rib) - (rib < 0.13 ? 27 : 0) - (seam < 0.075 ? 17 : 0);
-            break;
-          }
           case 'waterWaveTex': {
             const ripple = Math.sin(TAU * (u * 3 + v * 2 + 0.21 * Math.sin(TAU * v * 3)));
             const crossing = Math.sin(TAU * (u * 2 - v * 5 + 0.13 * Math.sin(TAU * u)));
@@ -246,6 +378,18 @@ export function animateWaterTexture(t: number) {
 }
 
 let glowMaterial: THREE.SpriteMaterial | undefined;
+let fireGlowMaterial: THREE.SpriteMaterial | undefined;
+export function fireGlowHalo(size: number) {
+  fireGlowMaterial ??= new THREE.SpriteMaterial({
+    map: createFireBloomTexture(), blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, toneMapped: false, opacity: 0.84
+  });
+  const sprite = new THREE.Sprite(fireGlowMaterial);
+  sprite.scale.set(size, size, 1);
+  sprite.userData.sharedResources = true;
+  return sprite;
+}
+
 export function glowHalo(size: number) {
   glowMaterial ??= new THREE.SpriteMaterial({
     map: spriteTexture('glowHaloTex'), blending: THREE.AdditiveBlending,

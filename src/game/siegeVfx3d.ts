@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { siegeRoadPoint } from './siegeRoutes.ts';
 import type { SiegePoint, SiegeVfxEvent } from './siegeTactics.ts';
+import { createFireBloomTexture } from './textures3d';
 
 type Shape = 'arrow' | 'stone' | 'log' | 'wood' | 'ring' | 'fire' | 'smoke' | 'oil' | 'crater' | 'wave' | 'foam' | 'spike' | 'trail' | 'morale';
-type Motion = 'arc' | 'debris' | 'drift' | 'road' | 'ground';
+type Motion = 'arc' | 'debris' | 'drift' | 'road' | 'ground' | 'hearth';
 interface Particle {
   motion: Motion;
   age: number;
@@ -22,6 +23,7 @@ interface Batch {
   mesh: THREE.InstancedMesh;
   pool: Particle[];
   active: number;
+  opacity?: THREE.InstancedBufferAttribute;
 }
 
 export class SiegeVfxSystem {
@@ -37,8 +39,8 @@ export class SiegeVfxSystem {
   shakeZ = 0;
 
   constructor(scene: THREE.Scene) {
-    const fire = this.glow(['#fffccd', '#ffae27ed', '#c2291265', '#7a090000']);
-    const smoke = this.glow(['#615349cf', '#4b40368c', '#392d2637', '#30282000']);
+    const fire = createFireBloomTexture();
+    const smoke = this.glow(['#95857acf', '#75675c9e', '#53494037', '#3f373100']);
     const foam = this.glow(['#edffff', '#b4fcf8cb', '#84ead863', '#68b8df00']);
     const scorched = this.glow(['#180f0ded', '#30201acc', '#582a135c', '#331a0a00']);
     const oil = this.glow(['#e68b2daa', '#b4471ec4', '#3a160e99', '#49190a00']);
@@ -78,7 +80,8 @@ export class SiegeVfxSystem {
     const material = new THREE.MeshBasicMaterial({
       color, map, transparent: translucent, opacity: shape === 'wave' ? 0.64 : 1,
       depthWrite: !translucent, side: (shape === 'ring' || shape === 'morale') ? THREE.DoubleSide : THREE.FrontSide,
-      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      toneMapped: !additive
     });
     const mesh = new THREE.InstancedMesh(geometry, material, count);
     mesh.count = 0;
@@ -89,7 +92,18 @@ export class SiegeVfxSystem {
     const pool = Array.from({ length: count }, (): Particle => ({
       motion: 'ground', age: 0, life: 0, delay: 0, from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, size: 1, arc: 0, seed: 0, trail: 0
     }));
-    this.batches.set(shape, { mesh, pool, active: 0 });
+    const batch: Batch = { mesh, pool, active: 0 };
+    if (shape === 'smoke' || shape === 'fire') {
+      batch.opacity = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute('particleOpacity', batch.opacity);
+      material.onBeforeCompile = shader => {
+        shader.vertexShader = 'attribute float particleOpacity; varying float vParticleOpacity;\n' +
+          shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvParticleOpacity = particleOpacity;');
+        shader.fragmentShader = 'varying float vParticleOpacity;\n' +
+          shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vParticleOpacity;');
+      };
+    }
+    this.batches.set(shape, batch);
   }
 
   private add(shape: Shape, motion: Motion, from: SiegePoint, to: SiegePoint, life: number,
@@ -174,6 +188,16 @@ export class SiegeVfxSystem {
     for (let i = 0; i < 3; i++) {
       const x = at.x + (i - 1) * 0.34;
       this.add('fire', 'drift', { x, y: 0.56 + i * 0.17, z: at.z }, { x: x + 0.49, y: 2 + i * 0.31, z: at.z + 0.16 }, 0.65 + i * 0.17, 0.34 + i * 0.07);
+    }
+  }
+
+  spawnHearth(at: SiegePoint, size: number): void {
+    // Leave room in the shared batches for combat bursts.
+    if (this.batches.get('smoke')!.active < 40) {
+      this.add('smoke', 'hearth', at, { x: at.x + 0.84, z: at.z - 0.49, y: (at.y ?? 0) + 2.6 }, 2.65, size * 1.9);
+    }
+    if (this.batches.get('fire')!.active < 44) {
+      this.add('fire', 'hearth', at, { x: at.x + 1.45, z: at.z - 0.82, y: (at.y ?? 0) + 1.8 }, 1.8, size * 0.31);
     }
   }
 
@@ -316,6 +340,9 @@ export class SiegeVfxSystem {
             this.add('fire', 'drift', point, { ...point, y: point.y + 0.63 }, 0.42, 1.65);
           }
           if (p.motion === 'debris') scale *= Math.min(1, (1 - t) * 4);
+        } else if (p.motion === 'hearth') {
+          obj.position.x += Math.sin(t * 5 + p.seed * 4) * t * 0.39;
+          obj.position.z += Math.sin(t * 4 + p.seed * 8) * t * 0.28;
         } else if (p.motion === 'road') {
           const point = siegeRoadPoint(p.road!, t);
           const next = siegeRoadPoint(p.road!, Math.min(1, t + 0.012));
@@ -340,8 +367,13 @@ export class SiegeVfxSystem {
         if (shape === 'smoke' || shape === 'foam' || shape === 'fire' || shape === 'trail') {
           obj.quaternion.copy(camera.quaternion);
           obj.rotateZ(p.seed * 6 + t * 0.7);
-          const fade = Math.min(1, (1 - t) * 5);
+          const fade = p.motion === 'hearth' ? 1 : Math.min(1, (1 - t) * 5);
           scale *= fade * (shape === 'fire' ? 0.82 + 0.18 * Math.sin(age * 19 + p.seed * 38) : 0.6 + t * 0.65);
+        }
+        if (batch.opacity) {
+          const opacity = p.motion === 'hearth'
+            ? Math.min(1, t * 9) * (1 - t) * (shape === 'smoke' ? 0.45 : 0.95) : 1;
+          batch.opacity.setX(visible, opacity);
         }
         obj.scale.setScalar(scale);
         if (shape === 'wave') obj.scale.set(scale * 1.7, scale * (0.65 + 0.13 * Math.sin(age * 12)), scale * 0.51);
@@ -349,7 +381,10 @@ export class SiegeVfxSystem {
         batch.mesh.setMatrixAt(visible++, obj.matrix);
       }
       batch.mesh.count = visible;
-      if (visible) batch.mesh.instanceMatrix.needsUpdate = true;
+      if (visible) {
+        batch.mesh.instanceMatrix.needsUpdate = true;
+        if (batch.opacity) batch.opacity.needsUpdate = true;
+      }
     }
   }
 

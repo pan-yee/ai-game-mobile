@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BridgeDeck, WaterNav } from './waterNav.ts';
 import type { SceneArchetype } from './campaigns10.ts';
-import { bannerTex, contactShadow, glowHalo, surfaceTexture, waterFlowTime } from './textures3d';
+import { bannerTex, contactShadow, fireGlowHalo, glowHalo, surfaceNormalMap, surfaceTexture, waterFlowTime } from './textures3d';
+import { applyVertexWind } from './wind3d';
 import type { HeroWeaponId } from './weapons';
 import type { AllyUnitClass, EnemyArchetype, GeneralId, PadBuildingKind } from './war3dEngine.ts';
 
@@ -31,18 +32,15 @@ export interface TerrainBuildContext {
 
 export interface AnimatedSceneProp {
   object: THREE.Object3D;
-  kind: 'flame' | 'smoke' | 'wheel';
+  kind: 'flame' | 'wheel';
   phase: number;
-  height: number;
-  originX?: number;
-  originZ?: number;
+  hearth?: { size: number; nextPuff: number };
 }
 
 const wood = 0x553728;
 const timber = 0x86583b;
 const bronze = 0x52624c;
 const gild = 0xc6a04c;
-const weaponBronze = new THREE.MeshStandardMaterial({ color: 0xb38b54, metalness: 0.68, roughness: 0.28 });
 const ember = 0xffa63b;
 const plaster = 0xeadfcb;
 const stone = 0x8b8a83;
@@ -55,11 +53,14 @@ const rockGeo = new THREE.IcosahedronGeometry(0.5, 0);
 const bastionGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
 const wheelGeo = new THREE.TorusGeometry(0.45, 0.06, 5, 18);
 const shared = new WeakSet<object>();
-shared.add(weaponBronze);
 const materials = new Map<number, THREE.MeshStandardMaterial>();
 const glow = new THREE.MeshStandardMaterial({
   color: ember, emissive: 0xff841e, emissiveIntensity: 1.6, roughness: 0.82
 });
+const flameParts = [-0.19, 0, 0.16].map(dx => rockGeo.clone()
+  .scale(0.4, 0.68 - Math.abs(dx), 0.37).rotateZ(dx).translate(dx, 0.25, 0));
+const flameGeometry = mergeGeometries(flameParts)!;
+flameParts.forEach(geometry => geometry.dispose());
 const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 });
 shared.add(glow);
 shared.add(matte);
@@ -89,20 +90,52 @@ function paint(color: number) {
 }
 
 const texturedMaterials = new Map<string, THREE.MeshStandardMaterial>();
+const aoMaterials = new WeakMap<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+
+interface Eave { y: number; halfWidth: number; halfDepth: number }
+const eavesByGroup = new WeakMap<THREE.Group, Eave[]>();
+
+export function applyBakedArchitecturalAO(geometry: THREE.BufferGeometry, eaves: readonly Eave[] = [], recess = 0) {
+  const position = geometry.getAttribute('position');
+  const source = geometry.getAttribute('color');
+  const colors = new Float32Array(position.count * 3);
+  const smooth = THREE.MathUtils.smoothstep;
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    const base = 0.24 * (1 - smooth(y, 0, 0.75));
+    let shelter = 0;
+    for (const eave of eaves) {
+      const drop = eave.y - y;
+      if (drop <= 0 || drop >= 0.5) continue;
+      const edge = Math.min(eave.halfWidth - Math.abs(position.getX(i)), eave.halfDepth - Math.abs(position.getZ(i)));
+      shelter = Math.max(shelter, 0.30 * smooth(drop, 0, 0.045) * (1 - smooth(drop, 0.08, 0.5)) * smooth(edge, 0, 0.16));
+    }
+    const occlusion = 1 - (1 - base) * (1 - shelter) * (1 - recess);
+    colors[i * 3] = (source?.getX(i) ?? 1) * (1 - occlusion * 0.88);
+    colors[i * 3 + 1] = (source?.getY(i) ?? 1) * (1 - occlusion);
+    colors[i * 3 + 2] = (source?.getZ(i) ?? 1) * (1 - occlusion * 1.10);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
 
 export function texturedStone(color: number, kind: Parameters<typeof surfaceTexture>[0], roughness = 0.86) {
   const key = `${kind}:${color}:${roughness}`;
   let material = texturedMaterials.get(key);
   if (!material) {
     const map = surfaceTexture(kind);
+    const normalMap = surfaceNormalMap(kind);
     material = new THREE.MeshStandardMaterial({
-      color, map, bumpMap: map, bumpScale: kind === 'roofTileTex' ? 0.04 : 0.026,
-      roughness
+      color, map, normalMap, bumpMap: normalMap ? null : map, bumpScale: 0.026,
+      roughness, metalness: kind === 'bronzeMetalTex' ? 0.70 : 0
     });
     texturedMaterials.set(key, material);
     shared.add(material);
   }
   return material;
+}
+
+function bronzeMaterial() {
+  return texturedStone(0xd6ad73, 'bronzeMetalTex', 0.28);
 }
 
 function freeze(object: THREE.Object3D) {
@@ -142,7 +175,8 @@ function beam(g: THREE.Group, color: number | THREE.MeshStandardMaterial, a: XYZ
 
 // Bake static opaque details into one vertex-colored mesh per shadow class.
 // Moving flags, mechanisms and flames stay in their own local groups.
-function batch(group: THREE.Group, vertexMaterial = matte, ownedGeometry?: ReadonlySet<THREE.BufferGeometry>) {
+function batch(group: THREE.Group, vertexMaterial = matte, ownedGeometry?: ReadonlySet<THREE.BufferGeometry>, architecture = false) {
+  const eaves = architecture ? eavesByGroup.get(group) : undefined;
   const buckets = [[], []] as THREE.BufferGeometry[][];
   const mapped = new Map<THREE.MeshStandardMaterial, THREE.Mesh[]>();
   for (const child of [...group.children]) {
@@ -162,21 +196,31 @@ function batch(group: THREE.Group, vertexMaterial = matte, ownedGeometry?: Reado
       for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     }
+    if (architecture) applyBakedArchitecturalAO(geo, eaves, child.userData.recess);
     if (!vertexMaterial.bumpMap) geo.deleteAttribute('uv');
     buckets[child.castShadow ? 1 : 0].push(geo);
     group.remove(child);
   }
   for (const [material, meshes] of mapped) {
-    if (meshes.length < 2 || meshes.some(mesh => !mesh.geometry.attributes.uv)) continue;
+    if ((!architecture && meshes.length < 2) || meshes.some(mesh => !mesh.geometry.attributes.uv)) continue;
     const parts = meshes.map(mesh => {
       const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
-      return geometry.applyMatrix4(mesh.matrix);
+      geometry.applyMatrix4(mesh.matrix);
+      if (architecture) applyBakedArchitecturalAO(geometry, eaves, mesh.userData.recess);
+      return geometry;
     });
     const merged = mergeGeometries(parts);
     parts.forEach(geo => geo.dispose());
     if (!merged) continue;
     group.remove(...meshes);
-    const mesh = new THREE.Mesh(merged, material);
+    let bakedMaterial = material;
+    if (architecture) {
+      bakedMaterial = aoMaterials.get(material) ?? material.clone();
+      bakedMaterial.vertexColors = true;
+      aoMaterials.set(material, bakedMaterial);
+      shared.add(bakedMaterial);
+    }
+    const mesh = new THREE.Mesh(merged, bakedMaterial);
     mesh.castShadow = meshes.some(source => source.castShadow);
     mesh.receiveShadow = true;
     freeze(mesh);
@@ -210,6 +254,7 @@ function instanceStatic(group: THREE.Group) {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    if (material.customProgramCacheKey() === 'wind-canopy') mesh.customDepthMaterial = canopyDepth;
     freeze(mesh);
     group.add(mesh);
   }
@@ -269,12 +314,15 @@ export function buildOilBarrel3D() {
   const spark = part(new THREE.OctahedronGeometry(0.105), amber, 1.44);
   spark.position.x = 0.06;
   spark.castShadow = false;
+  const fuseHalo = fireGlowHalo(0.95);
+  fuseHalo.position.copy(spark.position);
+  body.add(fuseHalo);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 0.97, 40),
     new THREE.MeshBasicMaterial({ color: 0xff773e, transparent: true, opacity: 0.54, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.06;
   root.add(ring);
-  return { root, body, spark, ring };
+  return { root, body, spark, ring, fuseHalo };
 }
 
 const styles = {
@@ -323,6 +371,9 @@ function makeRoof() {
 const roofGeo = makeRoof();
 
 function roof(g: THREE.Group, color: number, trim: number, y: number, w: number, d: number, h: number) {
+  const eaves = eavesByGroup.get(g) ?? [];
+  eaves.push({ y: y + 0.05, halfWidth: w / 2, halfDepth: d / 2 });
+  eavesByGroup.set(g, eaves);
   part(g, roofGeo, texturedStone(color, 'roofTileTex'), 0, y, 0, w, h, d);
   beam(g, trim, [-0.39 * w, y + h, 0], [0.39 * w, y + h, 0], 0.064);
   for (const side of [-1, 1]) {
@@ -332,9 +383,9 @@ function roof(g: THREE.Group, color: number, trim: number, y: number, w: number,
       const eave = (u: number): XYZ => [roofX(u, end) * w, y + roofHeight(u, end) * h, end * d / 2];
       for (let j = 0; j < 4; j++) beam(g, trim, eave(side * j / 4), eave(side * (j + 1) / 4), 0.037);
     }
-    part(g, taperGeo, weaponBronze, side * w * 0.38, y + h + 0.09, 0, 0.12, 0.24, 0.12);
+    part(g, taperGeo, bronzeMaterial(), side * w * 0.38, y + h + 0.09, 0, 0.12, 0.24, 0.12);
     for (const end of [-1, 1]) {
-      part(g, rockGeo, weaponBronze, side * w * 0.5, y + roofHeight(side, end) * h + 0.045, end * d / 2, 0.13, 0.15, 0.13);
+      part(g, rockGeo, bronzeMaterial(), side * w * 0.5, y + roofHeight(side, end) * h + 0.045, end * d / 2, 0.13, 0.15, 0.13);
     }
   }
 }
@@ -353,7 +404,7 @@ function pavilion(g: THREE.Group, a: VisualArchetype, y: number, w: number, d: n
     for (const z of [-0.43, 0.43]) {
       const px = x * w;
       const pz = z * d;
-      part(g, postGeo, s.post, px, y + h / 2, pz, 0.13, h, 0.13);
+      part(g, postGeo, texturedStone(s.post, 'timberWoodTex'), px, y + h / 2, pz, 0.13, h, 0.13);
       box(g, s.base, px, y + 0.07, pz, 0.19, 0.12, 0.19);
       box(g, timber, px, y + h - 0.06, pz, 0.26, 0.12, 0.22);
     }
@@ -363,35 +414,34 @@ function pavilion(g: THREE.Group, a: VisualArchetype, y: number, w: number, d: n
   if (a === 'snow_pass') part(g, roofGeo, 0xe1edf3, 0, y + h + 0.028, 0, w * 1.03, w * 0.23, d * 0.79);
 }
 
-function flag(g: THREE.Group, flags: THREE.Object3D[], color: number, x: number, y: number, z: number, size = 1, char = '秦', waveCloth = false) {
+const flagGeometry = new THREE.PlaneGeometry(0.48, 0.49, 7, 7);
+const flagDepth = applyVertexWind(new THREE.MeshDepthMaterial({
+  depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide
+}), 'cloth');
+shared.add(flagGeometry);
+
+function flag(g: THREE.Group, flags: THREE.Object3D[], color: number, x: number, y: number, z: number, size = 1, char = '秦') {
   beam(g, wood, [x, y, z], [x, y + size, z], size * 0.04, true);
   const cloth = new THREE.Group();
   cloth.position.set(x, y + size * 0.91, z);
   cloth.scale.setScalar(size);
   box(cloth, gild, 0.27, 0, 0, 0.63, 0.038, 0.045);
-  const key = char + color;
+  const key = 'wind:' + char + color;
   let textile = texturedMaterials.get(key);
   if (!textile) {
-    textile = new THREE.MeshStandardMaterial({
+    textile = applyVertexWind(new THREE.MeshStandardMaterial({
       map: bannerTex(char, '#' + color.toString(16).padStart(6, '0'), '#ba9746', '#f4d17d'),
-      roughness: 0.88
-    });
+      roughness: 0.88, side: THREE.DoubleSide
+    }), 'cloth');
     texturedMaterials.set(key, textile);
     shared.add(textile);
   }
-  if (waveCloth) {
-    const wavingMaterial = textile.clone();
-    wavingMaterial.side = THREE.DoubleSide;
-    const textileMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.49, 7, 9), wavingMaterial);
-    textileMesh.name = 'flag-textile';
-    textileMesh.position.set(0.26, -0.26, 0);
-    textileMesh.castShadow = true;
-    cloth.add(textileMesh);
-  } else {
-    box(cloth, textile, 0.26, -0.26, 0, 0.48, 0.49, 0.027);
-  }
-  for (let i = 0; i < 3; i++) box(cloth, color, 0.12 + i * 0.14, -0.54, 0, 0.075, 0.12, 0.02);
-  if (!waveCloth) batch(cloth);
+  const textileMesh = new THREE.Mesh(flagGeometry, textile);
+  textileMesh.name = 'flag-textile';
+  textileMesh.position.set(0.26, -0.26, 0);
+  textileMesh.castShadow = true;
+  textileMesh.customDepthMaterial = flagDepth;
+  cloth.add(textileMesh);
   flags.push(cloth);
   g.add(cloth);
 }
@@ -405,30 +455,25 @@ function lantern(g: THREE.Group, x: number, y: number, z: number, s: number) {
   box(g, wood, x, y + s, z, 0.026, s * 0.72, 0.026);
 }
 
-function brazier(g: THREE.Group, x: number, y: number, z: number, s: number, items?: AnimatedSceneProp[], smoke = 0) {
+function brazier(g: THREE.Group, x: number, y: number, z: number, s: number, items?: AnimatedSceneProp[]) {
   for (let i = 0; i < 3; i++) {
     const a = i * Math.PI * 2 / 3;
     beam(g, bronze, [x + Math.cos(a) * s * 0.35, y, z + Math.sin(a) * s * 0.35], [x, y + s * 0.55, z], s * 0.11);
   }
-  part(g, postGeo, bronze, x, y + s * 0.5, z, s * 0.89, s * 0.29, s * 0.89);
+  part(g, postGeo, bronzeMaterial(), x, y + s * 0.5, z, s * 0.89, s * 0.29, s * 0.89);
   part(g, postGeo, gild, x, y + s * 0.64, z, s, s * 0.075, s);
   const fire = new THREE.Group();
+  fire.name = 'brazier-fire';
   fire.position.set(x, y + s * 0.65, z);
-  for (const dx of [-0.19, 0, 0.16]) {
-    part(fire, rockGeo, glow, dx * s, s * 0.25, 0, s * 0.4, s * (0.68 - Math.abs(dx)), s * 0.37, 0, 0, dx);
-  }
-  const halo = glowHalo(s * 2.6);
+  part(fire, flameGeometry, glow, 0, 0, 0, s, s, s);
+  const halo = fireGlowHalo(s * 3.3);
   halo.position.y = s * 0.37;
   fire.add(halo);
   g.add(fire);
-  items?.push({ object: fire, kind: 'flame', height: fire.position.y, phase: x - z });
-  for (let i = 0; items && i < smoke; i++) {
-    const puff = new THREE.Group();
-    puff.position.set(x, y + s, z);
-    part(puff, rockGeo, 0xadb0aa, 0, 0, 0, s, s, s).castShadow = false;
-    g.add(puff);
-    items.push({ object: puff, kind: 'smoke', height: puff.position.y, phase: i / smoke, originX: x, originZ: z });
-  }
+  items?.push({
+    object: fire, kind: 'flame', phase: x - z,
+    hearth: { size: s, nextPuff: 0 }
+  });
   return fire;
 }
 
@@ -470,8 +515,8 @@ function masonry(g: THREE.Group, color: number, x: number, y: number, z: number,
 function parapet(g: THREE.Group, color: number, x: number, y: number, z: number, w: number, d: number) {
   const facing = texturedStone(color, color === plaster ? 'marbleTileTex' : 'stoneBrickTex');
   for (const side of [-1, 1]) {
-    box(g, facing, x, y, z + side * d / 2, w, 0.13, 0.14);
-    box(g, color, x + side * w / 2, y, z, 0.14, 0.13, d);
+    box(g, facing, x, y, z + side * d / 2, w, 0.13, 0.14).userData.recess = 0.13;
+    box(g, color, x + side * w / 2, y, z, 0.14, 0.13, d).userData.recess = 0.13;
     for (let i = -w / 2 + 0.15; i < w / 2 - 0.08; i += 0.37) box(g, color, x + i, y + 0.14, z + side * d / 2, 0.21, 0.19, 0.16);
     for (let i = -d / 2 + 0.15; i < d / 2 - 0.08; i += 0.37) box(g, color, x + side * w / 2, y + 0.14, z + i, 0.16, 0.19, 0.21);
   }
@@ -487,7 +532,9 @@ function bellRack(g: THREE.Group, x: number, y: number, z: number, count: number
   }
 }
 
-export function buildWarringRoyalKeep(a: VisualArchetype, flags: THREE.Object3D[], items: AnimatedSceneProp[]): THREE.Group {
+export function buildWarringRoyalKeep(
+  a: VisualArchetype, flags: THREE.Object3D[], items: AnimatedSceneProp[], winter = a === 'snow_pass'
+): THREE.Group {
   const g = new THREE.Group();
   const s = styles[a];
   const imperial = a === 'xianyang';
@@ -526,7 +573,7 @@ export function buildWarringRoyalKeep(a: VisualArchetype, flags: THREE.Object3D[
     const stairStone = texturedStone(s.base, 'stoneBrickTex', 0.9);
     for (let step = 0; step < 6; step++) {
       const height = (top + 0.08) * (step + 1) / 6;
-      box(g, stairStone, 0, height / 2, 2.15 - step * 0.19, 1.32, height, 0.24);
+      box(g, stairStone, 0, height / 2, 2.15 - step * 0.19, 1.32, height, 0.24).userData.recess = step * 0.024;
     }
     if (qi) {
       for (const side of [-1, 1]) {
@@ -562,17 +609,17 @@ export function buildWarringRoyalKeep(a: VisualArchetype, flags: THREE.Object3D[
     drum(g, -1.78, top + 0.13, -0.76, 0.57);
   }
   for (const sign of [-1, 1]) {
-    flag(g, flags, s.banner, sign * 1.94, imperial ? 0.65 : coast ? 1 : 1.4, 0.69, 0.92,
-      qi || coast ? '齊' : a === 'changping' ? '趙' : snow ? '楚' : '秦');
+    flag(g, flags, winter ? 0xa02838 : s.banner, sign * 1.94, imperial ? 0.65 : coast ? 1 : 1.4, 0.69, 0.92,
+      winter ? '秦' : qi || coast ? '齊' : a === 'changping' ? '趙' : '秦');
     masonry(g, imperial ? plaster : s.base, sign * 2.26, 0, -1.59, 0.55, 0.69, 0.77);
     pavilionAt(g, a, sign * 2.26, 0.69, -1.59, 0.55);
     box(g, texturedStone(imperial ? plaster : s.wall, imperial ? 'marbleTileTex' : 'rammedEarthTex'),
       sign * 2.27, 0.29, -0.78, 0.39, 0.58, 1.25);
-    if (!imperial) brazier(g, sign * 0.94, 0, 1.7, 0.49, items, a === 'changping' ? 3 : 0);
+    brazier(g, sign * 0.94, imperial ? 0.32 : 0, imperial ? 2.38 : 1.7, imperial ? 0.62 : 0.49, items);
     lantern(g, sign * 1.2, imperial ? 1.72 : 1.94, imperial ? 1.28 : 0.94, 0.20);
   }
   g.add(contactShadow(6, 4.6));
-  batch(g);
+  batch(g, matte, undefined, true);
   return g;
 }
 
@@ -580,7 +627,7 @@ function pavilionAt(g: THREE.Group, a: VisualArchetype, x: number, y: number, z:
   const corner = new THREE.Group();
   corner.position.set(x, y, z);
   pavilion(corner, a, 0, size, size, size * 0.55, a === 'xianyang', false);
-  batch(corner);
+  batch(corner, matte, undefined, true);
   g.add(corner);
 }
 
@@ -619,7 +666,7 @@ export function buildHillBastion(a: VisualArchetype, height: number) {
       1.64, 0.18, 0.27, 0, angle);
   }
   root.add(contactShadow(6.1));
-  batch(root);
+  batch(root, matte, undefined, true);
   return root;
 }
 
@@ -646,11 +693,11 @@ function beacon(g: THREE.Group, a: VisualArchetype, height: number, items: Anima
   }
   box(g, style.base, 0, height, 0, 1.37 * s, 0.18, 1.37 * s);
   parapet(g, a === 'snow_pass' ? plaster : style.base, 0, height + 0.15, 0, 1.25 * s, 1.25 * s);
-  const fireAndSmoke = new THREE.Group();
-  brazier(fireAndSmoke, 0, height + 0.09, 0, 0.63 * s, items, 5);
-  batch(fireAndSmoke);
-  g.add(fireAndSmoke);
-  return fireAndSmoke;
+  const beaconFire = new THREE.Group();
+  brazier(beaconFire, 0, height + 0.09, 0, 0.63 * s, items);
+  batch(beaconFire, matte, undefined, true);
+  g.add(beaconFire);
+  return beaconFire;
 }
 
 function millet(g: THREE.Group, x: number, y: number, z: number, w: number, d: number) {
@@ -1043,7 +1090,7 @@ export function buildMountedWarringGeneral(generalId: GeneralId): {
   const standard = new THREE.Group();
   standard.rotation.y = -0.38;
   root.add(standard);
-  flag(standard, flags, palette.banner, -0.67, 1.57, -0.79, 1.76, palette.glyph, true);
+  flag(standard, flags, palette.banner, -0.67, 1.57, -0.79, 1.76, palette.glyph);
 
   const auraRing = new THREE.Mesh(new THREE.RingGeometry(9.43, 9.5, 96),
     new THREE.MeshBasicMaterial({ color: 0x61d7ff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
@@ -1233,7 +1280,7 @@ function towerBow(g: THREE.Group, y: number, z: number, span: number, length: nu
     box(g, railWood, sign * 0.095, railY, 0, 0.06, 0.075, length);
     const arm = (t: number): XYZ => [sign * span * t, y + 0.05 * t * t, z + span * (0.38 * t - 0.76 * t ** 3)];
     for (let i = 0; i < 7; i++) {
-      beam(g, weaponBronze, arm(i / 7), arm((i + 1) / 7), span * (0.15 - i * 0.012), true);
+      beam(g, bronzeMaterial(), arm(i / 7), arm((i + 1) / 7), span * (0.15 - i * 0.012), true);
     }
     beam(g, 0xbbaa83, arm(1), [0, y + 0.05, -length * 0.44], 0.018);
   }
@@ -1257,7 +1304,7 @@ export function buildWarringPadStructure(kind: PadBuildingKind, level: number, a
     turretHead.position.set(0, deck + 0.27, 0);
     box(turretHead, bronze, 0, 0, 0, 0.17, 0.27, 0.25);
     towerBow(turretHead, 0.18, 0.31, 0.71, 1.18, 0.15);
-    beam(turretHead, weaponBronze, [0, 0.24, -0.3], [0, 0.24, 0.68], 0.041, true);
+    beam(turretHead, bronzeMaterial(), [0, 0.24, -0.3], [0, 0.24, 0.68], 0.041, true);
   } else if (kind === 'ballista' || kind === 'flamethrower') {
     const deck = 0.28 + level * 0.13;
     masonry(root, s.base, 0, 0, 0, 2.16, deck, 2.08);
@@ -1269,7 +1316,7 @@ export function buildWarringPadStructure(kind: PadBuildingKind, level: number, a
     }
     if (kind === 'ballista') {
       towerBow(turretHead, 0.81, 0.34, 1.05, 1.83, 0.8);
-      beam(turretHead, weaponBronze, [0, 0.89, -0.65], [0, 0.89, 0.94], 0.058, true);
+      beam(turretHead, bronzeMaterial(), [0, 0.89, -0.65], [0, 0.89, 0.94], 0.058, true);
       part(turretHead, spikeGeo, glow, 0, 0.89, 0.92, 0.16, 0.35, 0.16, Math.PI / 2);
     } else {
       part(turretHead, postGeo, bronze, 0, 0.45, -0.26, 1.15, 0.72, 0.98);
@@ -1326,7 +1373,7 @@ export function buildWarringPadStructure(kind: PadBuildingKind, level: number, a
     if (level >= 2) {
       box(root, 0x699491, 0.7, 0.08, 0.51, 0.57, 0.09, 0.96);
       crystalSpin = wheel(root, 0.7, 0.48, 0.62, 0.88);
-      items.push({ kind: 'wheel', object: crystalSpin, height: 0.48, phase: 0 });
+      items.push({ kind: 'wheel', object: crystalSpin, phase: 0 });
     }
   }
   // Small inlaid rank chevrons on two faces of the foundation.
@@ -1335,15 +1382,15 @@ export function buildWarringPadStructure(kind: PadBuildingKind, level: number, a
     box(root, s.base, 0, 0.13, z, 0.25 + 0.23 * level, 0.26, 0.16);
     for (let i = 0; i < level; i++) {
       const x = (i - (level - 1) / 2) * 0.23;
-      beam(root, weaponBronze, [x - 0.09, 0.12, z + side * 0.083], [x, 0.20, z + side * 0.083], 0.046);
-      beam(root, weaponBronze, [x, 0.20, z + side * 0.083], [x + 0.09, 0.12, z + side * 0.083], 0.046);
+      beam(root, bronzeMaterial(), [x - 0.09, 0.12, z + side * 0.083], [x, 0.20, z + side * 0.083], 0.046);
+      beam(root, bronzeMaterial(), [x, 0.20, z + side * 0.083], [x + 0.09, 0.12, z + side * 0.083], 0.046);
     }
   }
   if (turretHead) {
     batch(turretHead);
     root.add(turretHead);
   }
-  batch(root);
+  batch(root, matte, undefined, true);
   return { root, turretHead, crystalSpin, items };
 }
 
@@ -1354,10 +1401,10 @@ function buildOccupationStandard(flags: THREE.Object3D[], general: GeneralId, it
   const key = `occupation-${general}`;
   let textile = texturedMaterials.get(key);
   if (!textile) {
-    textile = new THREE.MeshStandardMaterial({
+    textile = applyVertexWind(new THREE.MeshStandardMaterial({
       map: bannerTex(style.char, style.bg, style.border, style.text),
-      roughness: 0.88
-    });
+      roughness: 0.88, side: THREE.DoubleSide
+    }), 'cloth');
     texturedMaterials.set(key, textile);
     shared.add(textile);
   }
@@ -1377,11 +1424,8 @@ function buildOccupationStandard(flags: THREE.Object3D[], general: GeneralId, it
     cloth.position.set(x, targetY - 2.2, z);
     cloth.userData.targetY = targetY;
     box(cloth, gild, width * 0.5, 0, 0, width + 0.15, 0.055, 0.06);
-    box(cloth, textile, width * 0.5, -height * 0.5, 0, width, height, 0.035);
-    for (const fraction of [0.16, 0.5, 0.84]) {
-      box(cloth, style.trimHex, width * fraction, -height - 0.055, 0, 0.1, 0.13, 0.035);
-    }
-    batch(cloth);
+    const fabric = part(cloth, flagGeometry, textile, width * 0.5, -height * 0.5, 0, width / 0.48, height / 0.49, 1);
+    fabric.customDepthMaterial = flagDepth;
     flags.push(cloth);
     group.add(cloth);
   }
@@ -1457,7 +1501,7 @@ export function buildWarringEnemyCamp(
     box(gate, bronze, 0, y, 2.5, 1.75, 0.13, 0.09);
     for (const x of [-0.67, -0.21, 0.21, 0.67]) part(gate, rockGeo, gild, x, y, 2.56, 0.08, 0.08, 0.06);
   }
-  batch(gate);
+  batch(gate, matte, undefined, true);
   g.add(gate);
   const gateDamaged = new THREE.Group();
   gateDamaged.name = 'gate-damaged';
@@ -1470,11 +1514,11 @@ export function buildWarringEnemyCamp(
     [-0.19, 1.1, 2.563], [0.25, 0.87, 2.563], [0.38, 0.42, 2.563]];
   for (let i = 1; i < fracture.length; i++) beam(gateDamaged, 0x241716, fracture[i - 1], fracture[i], 0.06);
   beam(gateDamaged, 0x261817, fracture[3], [-0.66, 0.82, 2.563], 0.044);
-  batch(gateDamaged);
+  batch(gateDamaged, matte, undefined, true);
   g.add(gateDamaged);
-  brazier(g, -0.65, 0.14, 1.72, 0.68, items, a === 'changping' ? 2 : 0);
+  brazier(g, -0.65, 0.14, 1.72, 0.68, items);
   drum(g, 0.98, 0.15, 1.64, 0.75);
-  batch(g);
+  batch(g, matte, undefined, true);
   const occupationFlags: THREE.Object3D[] = [];
   const occupation = buildOccupationStandard(occupationFlags, playerGeneralId, items);
   g.add(occupation);
@@ -1482,17 +1526,11 @@ export function buildWarringEnemyCamp(
 }
 
 export function updateAnimatedSceneProps(items: AnimatedSceneProp[], t: number) {
-  for (const { object, kind, phase, height, originX = 0, originZ = 0 } of items) {
-    if (kind === 'wheel') {
-      object.rotation.z = -t * 1.4;
-    } else if (kind === 'flame') {
+  for (const { object, kind, phase } of items) {
+    if (kind === 'wheel') object.rotation.z = -t * 1.4;
+    else {
       object.scale.set(1 + Math.sin(t * 11 + phase) * 0.09, 1 + Math.sin(t * 16 + phase) * 0.22, 1);
       object.rotation.z = Math.sin(t * 7 + phase) * 0.08;
-    } else {
-      const age = (t * 0.49 + phase) % 1;
-      object.position.set(originX + age * 0.46, height + age * 2.2, originZ - age * 0.32);
-      object.rotation.y = age * 2;
-      object.scale.setScalar(Math.sin(Math.PI * age) * (0.49 + age * 0.69));
     }
   }
 }
@@ -1512,7 +1550,19 @@ function landmark(ctx: TerrainBuildContext, x: number, z: number, radius: number
   }));
 }
 
-function tree(g: THREE.Group, kind: 'pine' | 'maple' | 'plum' | 'snow' | 'scholar' | 'storm', x: number, z: number, s: number, turn: number) {
+const canopyMaterials = new Map<number, THREE.MeshStandardMaterial>();
+const canopyDepth = applyVertexWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), 'canopy');
+function canopyMaterial(color: number) {
+  let material = canopyMaterials.get(color);
+  if (!material) {
+    material = applyVertexWind(paint(color).clone(), 'canopy');
+    canopyMaterials.set(color, material);
+    shared.add(material);
+  }
+  return material;
+}
+
+function tree(g: THREE.Group, grove: THREE.Group, kind: 'pine' | 'maple' | 'plum' | 'snow' | 'scholar' | 'storm', x: number, z: number, s: number, turn: number) {
   const shadow = contactShadow(s * 2.4);
   shadow.position.set(x, 0.034, z);
   g.add(shadow);
@@ -1536,8 +1586,8 @@ function tree(g: THREE.Group, kind: 'pine' | 'maple' | 'plum' | 'snow' | 'schola
       const px = bx + Math.cos(angle + j * 2.1) * s * 0.19;
       const pz = bz + Math.sin(angle + j * 2.1) * s * 0.19;
       const size = s * (pine ? 1.08 - i * 0.12 : 0.76);
-      part(g, rockGeo, colors[(i + j) % colors.length], px, y, pz, size, size * (pine ? 0.45 : 0.65), size, 0, angle);
-      if (kind === 'snow') part(g, rockGeo, 0xe4edf1, px, y + size * 0.15, pz, size * 0.92, size * 0.27, size * 0.88);
+      part(grove, rockGeo, canopyMaterial(colors[(i + j) % colors.length]), px, y, pz, size, size * (pine ? 0.45 : 0.65), size, 0, angle);
+      if (kind === 'snow') part(grove, rockGeo, canopyMaterial(0xe4edf1), px, y + size * 0.15, pz, size * 0.92, size * 0.27, size * 0.88);
     }
   }
 }
@@ -1757,11 +1807,13 @@ function bridge(g: THREE.Group, { x, z, yaw, length, width, kind }: BridgeDeck) 
     const step = length / count;
     for (let i = 0; i < count; i++) {
       const lz = length / 2 - (i + 0.5) * step;
-      box(deck, i % 2 ? timber : wood, 0, 0.35, lz, width, 0.12, step * 0.99);
+      box(deck, texturedStone(i % 2 ? timber : wood, 'timberWoodTex'), 0, 0.35, lz, width, 0.12, step * 0.99);
       if (i % 4 === 0) {
         for (const side of [-1, 1]) part(deck, postGeo, wood, side * (width / 2 + 0.02), 0.32, lz, 0.17, 0.68, 0.17);
       }
     }
+    batch(deck, matte, undefined, true);
+    freeze(deck);
     g.add(deck);
     return;
   }
@@ -1799,7 +1851,7 @@ function bridge(g: THREE.Group, { x, z, yaw, length, width, kind }: BridgeDeck) 
       }
     }
   }
-  batch(deck);
+  batch(deck, matte, undefined, true);
   freeze(deck);
   g.add(deck);
 }
@@ -1838,7 +1890,7 @@ function streamBanks(g: THREE.Group, ctx: TerrainBuildContext, { axis, width, ic
   }
 }
 
-function imperialGround(g: THREE.Group, ctx: TerrainBuildContext, moat: NonNullable<WaterNav['moat']>) {
+function imperialGround(g: THREE.Group, grove: THREE.Group, ctx: TerrainBuildContext, moat: NonNullable<WaterNav['moat']>) {
   const bridges = ctx.waterNav.bridges;
   const moatRim = texturedStone(0xd5c8b3, 'marbleTileTex');
   for (let i = 0; i < 4; i++) {
@@ -1869,7 +1921,7 @@ function imperialGround(g: THREE.Group, ctx: TerrainBuildContext, moat: NonNulla
     for (const sign of [-1, 1]) {
       const x = side ? Math.sign(hit.x) * 17.4 : hit.x + sign * 4.3;
       const z = side ? hit.z + sign * 4.3 : Math.sign(hit.z) * 17.4;
-      if (landmark(ctx, x, z, 1.1)) tree(g, sign === -1 ? 'plum' : 'pine', x, z, 1.45, sign);
+      if (landmark(ctx, x, z, 1.1)) tree(g, grove, sign === -1 ? 'plum' : 'pine', x, z, 1.45, sign);
     }
   }
 }
@@ -1894,6 +1946,7 @@ function coastGround(g: THREE.Group, ctx: TerrainBuildContext) {
 
 export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildContext) {
   const g = new THREE.Group();
+  const grove = new THREE.Group();
   if (a !== 'xianyang') cliffs(g, a, ctx);
   const { surfaces, bridges, stream, moat } = ctx.waterNav;
   for (const { color, outline, y, ice, shore } of surfaces) {
@@ -1903,7 +1956,7 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
   for (const deck of bridges) bridge(g, deck);
   if (stream) streamBanks(g, ctx, ctx.storm ? { ...stream, ice: false } : stream);
   if (a === 'coast') coastGround(g, ctx);
-  if (moat) imperialGround(g, ctx, moat);
+  if (moat) imperialGround(g, grove, ctx, moat);
 
   const start = ctx.rand() * Math.PI * 2;
   const paving = texturedStone(ctx.storm ? 0x536575 : a === 'xianyang' ? 0xe3d9c5 : 0xb2a28a,
@@ -1925,7 +1978,6 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
     }
     decorated++;
   }
-  const grove = new THREE.Group();
   const treeKind = ctx.storm ? 'storm' : a === 'snow_pass' ? 'snow' : a === 'maling' ? 'maple' : 'pine';
   for (let i = 0; i < 65; i++) {
     const angle = start + i * 2.39996;
@@ -1937,13 +1989,8 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
     if (a === 'maling' && i % 3 !== 0) {
       bamboo(grove, x, z, ctx.rand);
     } else {
-      tree(g, a === 'xianyang' && i % 3 === 0 ? 'plum' : treeKind, x, z, 1.1 + ctx.rand() * 0.57, angle);
+      tree(g, grove, a === 'xianyang' && i % 3 === 0 ? 'plum' : treeKind, x, z, 1.1 + ctx.rand() * 0.57, angle);
     }
-  }
-  if (grove.children.length) {
-    instanceStatic(grove);
-    freeze(grove);
-    g.add(grove);
   }
 
   if (a === 'hangu') {
@@ -1954,7 +2001,7 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
       const tower = new THREE.Group();
       tower.position.set(location[0] * side, 0, location[1]);
       beacon(tower, a, 3.25, ctx.animatedSceneProps, 1.08);
-      batch(tower);
+      batch(tower, matte, undefined, true);
       freeze(tower);
       g.add(tower);
     }
@@ -1974,7 +2021,7 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
       const z = Math.sin(angle) * radius;
       if (!landmark(ctx, x, z, 1.52) || (a === 'coast' && x < -19)) continue;
       if (a === 'maling') {
-        if (details === 0) tree(g, 'scholar', x, z, 2.1, angle);
+        if (details === 0) tree(g, grove, 'scholar', x, z, 2.1, angle);
         else barricade(g, x, z, 1.55);
       } else if (a === 'changping') {
         for (let j = 0; j < 4; j++) {
@@ -1988,7 +2035,7 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
           beam(g, timber, [x - 0.72, 0, z], [x - 0.5, 0.76, z + 0.16], 0.04);
           beam(g, wood, [x - 0.58, 0, z + 0.41], [x - 0.87, 0.60, z + 0.45], 0.04);
         } else {
-          brazier(g, x + 0.76, 0, z, 0.43, ctx.animatedSceneProps, 3);
+          brazier(g, x + 0.76, 0, z, 0.43, ctx.animatedSceneProps);
         }
       } else {
         brazier(g, x, 0, z, 0.65, ctx.animatedSceneProps);
@@ -1999,6 +2046,11 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
       }
       details++;
     }
+  }
+  if (grove.children.length) {
+    instanceStatic(grove);
+    freeze(grove);
+    g.add(grove);
   }
   batch(g);
   freeze(g);
