@@ -1,12 +1,8 @@
-# Open-Source Credits & Attribution
+# 《战国烽火录 3D》 — Credits and third-party notices
 
-- **Wardspire (`rezics/wardspire`)** — Apache License 2.0
-  - Deterministic headless tower-defense core (`packages/wardspire-core`): discrete elevation `Grid` (`GridCell.z`), validated `Path`s, 20Hz fixed-tick `Simulation`, elevation-advantaged `WardspireTowerManager`, and command `ReplayRecorder`.
-  - License text preserved in `packages/wardspire-core/LICENSE`.
-- **CoinKeep (`pablitofernandez/coinkeep`)** — MIT License
-  - Inspired the orthographic isometric Three.js lighting, piece-stacked modular Kenney tower/castle construction, instanced meadow blades, and KayKit skeletal animation pipeline.
-- **Kenney 3D Asset Kits (`www.kenney.nl`)** — Creative Commons Zero (CC0 1.0)
-  - Castle Kit, Tower Defense Kit, Fantasy Town Kit, Nature Kit, Mini Characters (`public/models/`).
-- **KayKit Adventurers 2.0 & Skeletons 1.1 (`www.kaylousberg.com`)** — Creative Commons Zero (CC0 1.0)
-  - Stylized rigged characters, weapons, and `Rig_Medium` animations (`public/models/kaykit/`, `public/models/skeletons/`).
-- **Three.js, Vite & Vitest** — MIT License
+- **Three.js r174 (0.174.0)** — MIT, Three.js authors. Full notice in licenses/three-MIT.txt.
+- **Wardspire (`rezics/wardspire`)** — Apache License 2.0, REZICS. This game includes a locally adapted 20 Hz tower-defense core. Full license in licenses/wardspire-Apache-2.0.txt.
+- **KayKit Adventurers 2.0** — Kay Lousberg, CC0 1.0. The shipped fallback model pack includes Rogue, its texture and trimmed Rig_Medium animations.
+- **CoinKeep (`pablitofernandez/coinkeep`)** — MIT-licensed project that informed the isometric presentation and effects.
+- **Kenney**, **Kay Lousberg** and **Quaternius** — CC0 kits credited in the source asset collection. See `assets-src/models/CREDITS.txt` for those kit names. The shipped fallback pack is the KayKit subset listed above.
+- The soundtrack has a Google Lyria 3.5 generation record. The soundtrack and four promotional images have open commercial provenance checks recorded in the repository's `THIRD_PARTY_LICENSES.md`.
