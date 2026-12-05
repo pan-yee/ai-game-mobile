@@ -60,7 +60,7 @@ body,
   inset: 0;
   background:
     linear-gradient(180deg, rgba(16, 20, 14, 0.52) 0%, rgba(15, 18, 13, 0.86) 55%, rgba(12, 15, 10, 0.96) 100%),
-    url('/assets/hero-banner.webp?v=3.0.6') center / cover no-repeat;
+    url('/assets/hero-banner.webp?v=3.0.7') center / cover no-repeat;
   z-index: 0;
 }
 
@@ -1690,9 +1690,10 @@ body,
 }
 
 #dialogue-banner {
-  position: absolute;
+  position: relative;
+  grid-column: 1 / -1;
   right: 0;
-  bottom: calc(100% + 14px);
+  bottom: 18px;
   z-index: 13;
   display: flex;
   align-items: center;
@@ -1704,6 +1705,20 @@ body,
   background: linear-gradient(110deg, #30201bef, #171411ed);
   box-shadow: 0 3px 14px #0006;
   color: #f6e6cb;
+}
+
+#screen-battle.briefing-active #dialogue-banner {
+  position: absolute;
+  bottom: calc(100% + 22px);
+}
+
+.battle-dock > :is(.dock-top-row, .dock-bottom-row, #manual-command-bar, #armory-popover) {
+  transition: opacity 0.25s ease, filter 0.25s ease;
+}
+
+#screen-battle.briefing-active .battle-dock > :is(.dock-top-row, .dock-bottom-row, #manual-command-bar, #armory-popover) {
+  opacity: 0.34;
+  filter: saturate(0.5);
 }
 
 #screen-battle:has(#dialogue-banner:not(.hidden)) .battle-toast { display: none; }

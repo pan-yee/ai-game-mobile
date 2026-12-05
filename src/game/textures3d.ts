@@ -154,22 +154,15 @@ export function createReliefTextures(kind: ReliefSurface) {
           break;
         }
         case 'cliffRock': {
-          const macro = periodicNoise(u, v, 6);
-          const mid = periodicNoise(u, v, 19);
-          const grit = periodicNoise(u, v, 43);
-          const strataPhase = v * 9 + (macro - 0.5) * 1.15 + 0.18 * Math.sin(TAU * u * 3);
-          const strataFrac = mod(strataPhase, 1);
-          const shelf = smooth(strataFrac, 0.06, 0.24) * (1 - 0.22 * smooth(strataFrac, 0.78, 0.98));
-          const crackH = 1 - smooth(Math.min(strataFrac, 1 - strataFrac), 0.015, 0.075);
-          const fractureA = Math.abs(Math.sin(TAU * (u * 4 + v * 1.5 + macro * 0.42)));
-          const fractureB = Math.abs(Math.sin(TAU * (u * 7 - v * 2.5 + mid * 0.35)));
-          const crackV = (1 - smooth(fractureA, 0.0, 0.11)) * 0.78 + (1 - smooth(fractureB, 0.0, 0.085)) * 0.52;
-          const fissure = Math.min(1, crackH * 0.62 + crackV * 0.72);
-          const mineral = (macro - 0.5) * 30 + (mid - 0.5) * 22 + (grit - 0.5) * 18 + fine * 14;
-          const value = 188 + shelf * 40 - fissure * 58 + mineral;
-          const warmRock = (macro - 0.45) * 11;
-          rgb = [value + warmRock, value + warmRock * 0.35, value - warmRock * 0.65];
-          relief = 0.32 + shelf * 0.46 - fissure * 0.50 + (mid - 0.5) * 0.20 + (grit - 0.5) * 0.11 + fine * 0.06;
+          const base = periodicNoise(u, v, 4);
+          const clouds = periodicNoise(u + (base - 0.5) * 0.12, v, 7);
+          const grains = periodicNoise(u, v, 16);
+          const pits = 1 - smooth(periodicNoise(u, v, 31), 0.18, 0.43);
+          const mineral = (base - 0.5) * 26 + (clouds - 0.5) * 37 + (grains - 0.5) * 13;
+          const value = 211 + mineral - pits * 7;
+          const warmth = (base - 0.5) * 14;
+          rgb = [value + warmth, value + warmth * 0.3, value - warmth * 0.7];
+          relief = 0.45 + base * 0.20 + clouds * 0.24 + grains * 0.10 - pits * 0.04;
           break;
         }
       }
@@ -188,7 +181,7 @@ export function createReliefTextures(kind: ReliefSurface) {
         - at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1);
       const dy = at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1)
         - at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1);
-      const z = kind === 'snow' ? 5 : kind === 'cliffRock' ? 1.55 : 3;
+      const z = kind === 'snow' ? 5 : kind === 'cliffRock' ? 3.2 : 3;
       const scale = 127 / Math.hypot(dx, dy, z);
       const i = (y * SIZE + x) * 4;
       normal[i] = Math.round(128 - dx * scale);

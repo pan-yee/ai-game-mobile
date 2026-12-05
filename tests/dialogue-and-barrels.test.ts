@@ -213,6 +213,7 @@ describe('battle polish', () => {
     expect(engine['siegeEnemyDamageScale']()).toBe(1);
     expect(engine['adjustedEnemyDamage'](enemy, 120)).toBe(120);
 
+    engine.wave = 2;
     engine['damageCamp'](engine.camps[0], engine.camps[0].hp);
     expect(engine.supplyCutActive).toBe(true);
     expect(engine['siegeEnemyDamageScale']()).toBe(0.75);
@@ -238,6 +239,7 @@ describe('battle polish', () => {
     engine.keepHp = engine.keepMaxHp * ratio;
     engine.stats.elapsed = elapsed;
     if (clearCamps) {
+      engine.wave = 2;
       for (const camp of engine.camps) engine['damageCamp'](camp, camp.hp);
     } else {
       engine['finishBattle'](true);

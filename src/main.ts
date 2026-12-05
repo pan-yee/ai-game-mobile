@@ -215,21 +215,27 @@ let scene3d: War3DScene | null = null;
 let pendingBattleResult: number | undefined;
 const dialogue = new DialogueManager();
 const dialogueBanner = $<HTMLElement>('dialogue-banner');
+const dialogueSkip = $<HTMLButtonElement>('dialogue-skip');
+const dialogueAdvance = $<HTMLButtonElement>('dialogue-advance');
 let renderedDialogue: DialogueLine | undefined;
 
 function renderDialogue(): void {
   const line = dialogue.activeLine;
+  if (!line) engine.setPreBattleBriefingHold(false);
+  const briefing = engine.preBattleBriefingHold;
+  screenBattle.classList.toggle('briefing-active', briefing);
+  const skipLabel = briefing ? '开始迎敌' : '跳过';
+  if (dialogueSkip.textContent !== skipLabel) {
+    dialogueSkip.textContent = skipLabel;
+    dialogueAdvance.setAttribute('aria-label', briefing ? '结束战前军议' : '下一句');
+  }
   if (line === renderedDialogue) return;
   renderedDialogue = line;
   dialogueBanner.classList.toggle('hidden', !line);
-  if (!line) {
-    engine.setPreBattleBriefingHold(false);
-    return;
-  }
+  if (!line) return;
   battleToastEl.classList.add('hidden');
   toastTimer = 0;
   dialogueBanner.dataset.tone = line.tone ?? 'ally';
-  $('dialogue-advance').setAttribute('aria-label', engine.preBattleBriefingHold ? '结束战前军议' : '下一句');
   $<HTMLImageElement>('dialogue-portrait').src = line.portrait;
   $('dialogue-speaker').textContent = line.speaker;
   $('dialogue-title').textContent = line.title;
@@ -2541,7 +2547,7 @@ $<HTMLButtonElement>('btn-export-replay').addEventListener('click', () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `zhanguo-3d-v3.0.6-replay-w${engine.wave}.json`;
+  a.download = `zhanguo-3d-v3.0.7-replay-w${engine.wave}.json`;
   a.click();
   URL.revokeObjectURL(url);
 });

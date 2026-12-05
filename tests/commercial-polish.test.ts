@@ -3,8 +3,8 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { SpatialHashGrid } from '@wardspire/core';
 import { exportSaveCode, importSaveCode } from '../src/game/shareCard';
-import { DEFAULT_META, DEFAULT_SETTINGS, loadMeta, type MetaProgress } from '../src/game/storage';
-import { War3DEngine } from '../src/game/war3dEngine';
+import { DEFAULT_META, DEFAULT_SETTINGS, TECH_CONFIG, loadMeta, type MetaProgress } from '../src/game/storage';
+import { TICKS_PER_SECOND, War3DEngine } from '../src/game/war3dEngine';
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
 import { createFireBloomTexture, createReliefTextures, surfaceNormalMap, surfaceTexture } from '../src/game/textures3d';
 import { applyBakedArchitecturalAO, buildCourtyardTerrace, clearScenePropGroup } from '../src/game/zhanguoProps3d';
@@ -64,20 +64,20 @@ describe('commercial polish regressions', () => {
     geometry.dispose();
   });
 
-  it('keeps the package, app, service worker and asset queries on 3.0.6', () => {
+  it('keeps the package, app, service worker and asset queries on 3.0.7', () => {
     const read = (file: string) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-    expect(JSON.parse(read('package.json')).version).toBe('3.0.6');
+    expect(JSON.parse(read('package.json')).version).toBe('3.0.7');
     const lock = JSON.parse(read('package-lock.json'));
-    expect(lock.version).toBe('3.0.6');
-    expect(lock.packages[''].version).toBe('3.0.6');
-    expect(read('index.html')).toContain('<span>v3.0.6</span>');
-    expect(read('public/sw.js')).toContain("CACHE_NAME = 'zhanguo-3d-v3.0.6'");
-    expect(read('src/main.ts')).toContain('zhanguo-3d-v3.0.6-replay');
+    expect(lock.version).toBe('3.0.7');
+    expect(lock.packages[''].version).toBe('3.0.7');
+    expect(read('index.html')).toContain('<span>v3.0.7</span>');
+    expect(read('public/sw.js')).toContain("CACHE_NAME = 'zhanguo-3d-v3.0.7'");
+    expect(read('src/main.ts')).toContain('zhanguo-3d-v3.0.7-replay');
     for (const file of ['index.html', 'public/sw.js', 'src/style.css', 'src/game/assets3d.ts',
       'src/game/audio.ts', 'src/game/levels.ts', 'src/game/war3dEngine.ts']) {
       const queries = [...read(file).matchAll(/\?v=(\d+\.\d+\.\d+)/g)];
       expect(queries.length).toBeGreaterThan(0);
-      expect(new Set(queries.map(query => query[1]))).toEqual(new Set(['3.0.6']));
+      expect(new Set(queries.map(query => query[1]))).toEqual(new Set(['3.0.7']));
     }
   });
 
@@ -167,10 +167,50 @@ describe('commercial polish regressions', () => {
     expect(importSaveCode(exportSaveCode(current))?.settings).toEqual(current.settings);
   });
 
+  it('keeps a veteran Bai Qi rush from capturing Stage 1 during Wave 1', () => {
+    const meta = structuredClone(DEFAULT_META);
+    meta.totalCampsDestroyed = 9999;
+    for (const tech of TECH_CONFIG) meta.techLevels[tech.key] = tech.maxLevel;
+    const onToast = vi.fn();
+    const onBattleEnd = vi.fn();
+    const engine = new War3DEngine(meta, {
+      onToast,
+      onBattleEnd,
+      onAllusionDraft: choices => engine.pickAllusion(choices[0].id)
+    });
+    engine.setSeed(173);
+    engine.startNewRun('baiqi', meta, 1);
+    expect(engine.leadArmyToSiege(true)).toBe(true);
+    const dt = 1 / TICKS_PER_SECOND;
+    let floorReachedAt: number | undefined;
+    let waveTwoAt: number | undefined;
+    for (let tick = 0; tick < 30 * TICKS_PER_SECOND && !engine.ended; tick++) {
+      engine.step(dt);
+      if (engine.wave < 2) {
+        expect(engine.ended).toBe(false);
+        expect(engine.camps.some(camp => !camp.destroyed)).toBe(true);
+        if (onToast.mock.calls.some(([title]) => title === '敌营坚墙')) {
+          floorReachedAt ??= engine.stats.elapsed;
+          const camp = engine.camps.find(camp => !camp.destroyed)!;
+          expect(camp.hp).toBe(Math.ceil(camp.maxHp * 0.12));
+        }
+      } else {
+        waveTwoAt ??= engine.stats.elapsed;
+      }
+    }
+    expect(floorReachedAt).toBeLessThan(12);
+    expect(waveTwoAt! - floorReachedAt!).toBeLessThanOrEqual(2.2 + dt);
+    expect(onToast.mock.calls.filter(([title]) => title === '敌营坚墙')).toHaveLength(1);
+    expect(onBattleEnd).toHaveBeenCalledOnce();
+    expect(onBattleEnd.mock.calls[0][0]).toBe(true);
+    expect(onBattleEnd.mock.calls[0][1].wave).toBeGreaterThanOrEqual(2);
+  });
+
   it('reports one defeat when the last camp and keep fall in the same tick', () => {
     const onBattleEnd = vi.fn();
     const engine = new War3DEngine(structuredClone(DEFAULT_META), { onBattleEnd });
     engine.autoUpgrade = false;
+    engine.wave = 2;
     engine.keepHp = 1;
     const [last, ...otherCamps] = engine.camps;
     for (const camp of otherCamps) camp.destroyed = true;
@@ -307,9 +347,9 @@ describe('production PWA integrity', () => {
       expect.objectContaining({ url: scope + 'icons/icon-512.png' })
     ]));
     expect(caches.delete.mock.calls.flat()).toEqual([
-      'zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3', 'zhanguo-3d-v3.0.5'
+      'zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3', 'zhanguo-3d-v3.0.5', 'zhanguo-3d-v3.0.6'
     ]);
-    expect(caches.open).toHaveBeenCalledWith('zhanguo-3d-v3.0.6');
+    expect(caches.open).toHaveBeenCalledWith('zhanguo-3d-v3.0.7');
     expect(claim).toHaveBeenCalledOnce();
     function request(url: string, mode = 'same-origin', method = 'GET') {
       let response: Promise<Response> | undefined;
