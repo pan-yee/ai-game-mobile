@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { BridgeDeck, WaterNav } from './waterNav.ts';
 import type { SceneArchetype } from './campaigns10.ts';
 import { bannerTex, contactShadow, glowHalo, surfaceTexture } from './textures3d';
 import type { HeroWeaponId } from './weapons';
@@ -16,6 +17,7 @@ type XYZ = [number, number, number];
 
 export interface TerrainBuildContext {
   terrainGroup: THREE.Group;
+  waterNav: WaterNav;
   isClearOfKeySpots: (x: number, z: number, radius: number, allowCourtyard?: boolean) => boolean;
   roads: readonly (readonly Point[])[];
   pads: readonly Point[];
@@ -1561,7 +1563,7 @@ function cliffs(g: THREE.Group, a: SceneArchetype, ctx: TerrainBuildContext) {
 }
 
 // A shallow strip tessellated in world space. Waves, rapids and shore foam
-// are geometry, and the road surface remains visible at every crossing.
+// are geometry, and bridges sit above the water at each crossing.
 function water(g: THREE.Group, color: number, outline: readonly Point[], y: number, ice = false, shore = false) {
   const shape = new THREE.Shape(outline.map(p => new THREE.Vector2(p.x, -p.z)));
   const geometry = new THREE.ShapeGeometry(shape);
@@ -1600,24 +1602,24 @@ function water(g: THREE.Group, color: number, outline: readonly Point[], y: numb
   }
 }
 
-function crossing(a: Point, b: Point, c: Point, d: Point) {
-  const rx = b.x - a.x;
-  const rz = b.z - a.z;
-  const sx = d.x - c.x;
-  const sz = d.z - c.z;
-  const det = rx * sz - rz * sx;
-  if (Math.abs(det) < 0.001) return null;
-  const t = ((c.x - a.x) * sz - (c.z - a.z) * sx) / det;
-  const u = ((c.x - a.x) * rz - (c.z - a.z) * rx) / det;
-  if (t < 0 || t > 1 || u < 0 || u > 1) return null;
-  return { x: a.x + rx * t, z: a.z + rz * t, yaw: Math.atan2(rx, rz) };
-}
-
-function bridge(g: THREE.Group, x: number, z: number, yaw: number, length: number, imperial: boolean, footbridge = false) {
+function bridge(g: THREE.Group, { x, z, yaw, length, width, kind }: BridgeDeck) {
   const deck = new THREE.Group();
   deck.position.set(x, 0, z);
   deck.rotation.y = yaw;
-  const width = footbridge ? 1.35 : imperial ? 3.35 : 2.9;
+  if (kind === 'pier') {
+    const count = Math.ceil(length / 0.27);
+    const step = length / count;
+    for (let i = 0; i < count; i++) {
+      const lz = length / 2 - (i + 0.5) * step;
+      box(deck, i % 2 ? timber : wood, 0, 0.35, lz, width, 0.12, step * 0.99);
+      if (i % 4 === 0) {
+        for (const side of [-1, 1]) part(deck, postGeo, wood, side * (width / 2 + 0.02), 0.32, lz, 0.17, 0.68, 0.17);
+      }
+    }
+    g.add(deck);
+    return;
+  }
+  const imperial = kind === 'stone';
   const surface = imperial ? texturedStone(plaster, 'marbleTileTex') : 0x927559;
   const runs = Math.ceil(length / 0.25);
   const step = length / runs;
@@ -1656,32 +1658,7 @@ function bridge(g: THREE.Group, x: number, z: number, yaw: number, length: numbe
   g.add(deck);
 }
 
-function stream(g: THREE.Group, a: SceneArchetype, ctx: TerrainBuildContext) {
-  const ice = a === 'snow_pass';
-  const brook = a === 'maling';
-  // Keep the stream outside the inner courtyard. Its bend shifts away from
-  // the eastern camp, leaving the confluence open for the play camera.
-  const axis = [-30, -23, -16, -9, 0, 9, 16, 23, 30].map((x, i) => ({
-    x, z: (brook ? -15.6 : 13.8) + Math.sin(i * 0.74) * (brook ? 1.25 : 1.1)
-  }));
-  const width = brook ? 1.63 : 2.58;
-  const edge = (offset: number) => axis.map(p => ({ x: p.x, z: p.z + offset }));
-  water(g, ice ? 0x90bcca : brook ? 0x5e8c82 : 0x78959a, [...edge(-width / 2), ...edge(width / 2).reverse()], 0.021, ice, true);
-  const decks: Point[] = [];
-  for (const road of ctx.roads) {
-    for (let j = 1; j < road.length; j++) {
-      for (let i = 1; i < axis.length; i++) {
-        const hit = crossing(road[j - 1], road[j], axis[i - 1], axis[i]);
-        if (!hit || decks.some(p => Math.hypot(p.x - hit.x, p.z - hit.z) < 3)) continue;
-        decks.push(hit);
-        if (!ice) bridge(g, hit.x, hit.z, hit.yaw, width + 0.86, false);
-      }
-    }
-  }
-  if (brook) {
-    const p = axis.find(point => landmark(ctx, point.x, point.z, 1.4));
-    if (p) bridge(g, p.x, p.z, 0, width + 0.7, false, true);
-  }
+function streamBanks(g: THREE.Group, ctx: TerrainBuildContext, { axis, width, ice }: NonNullable<WaterNav['stream']>) {
   for (let i = 0; i < 150; i++) {
     const k = Math.floor(ctx.rand() * (axis.length - 1));
     const t = ctx.rand();
@@ -1693,36 +1670,20 @@ function stream(g: THREE.Group, a: SceneArchetype, ctx: TerrainBuildContext) {
   }
 }
 
-function imperialGround(g: THREE.Group, ctx: TerrainBuildContext) {
-  const inner = 12.2;
-  const outer = 15;
-  const span = (radius: number) => [
-    { x: -radius, z: -radius }, { x: radius, z: -radius },
-    { x: radius, z: radius }, { x: -radius, z: radius }
-  ];
-  const inside = span(inner);
-  const outside = span(outer);
-  const bridges: Point[] = [];
+function imperialGround(g: THREE.Group, ctx: TerrainBuildContext, moat: NonNullable<WaterNav['moat']>) {
+  const bridges = ctx.waterNav.bridges;
   const moatRim = texturedStone(0xd5c8b3, 'marbleTileTex');
   for (let i = 0; i < 4; i++) {
     const next = (i + 1) % 4;
-    water(g, 0x40978d, [inside[i], inside[next], outside[next], outside[i]], 0.021);
-    const center = span((inner + outer) / 2);
-    let hit: ReturnType<typeof crossing> = null;
-    for (const road of ctx.roads) {
-      for (let j = 1; j < road.length && !hit; j++) hit = crossing(road[j - 1], road[j], center[i], center[next]);
-    }
-    hit ??= { x: (center[i].x + center[next].x) / 2, z: (center[i].z + center[next].z) / 2, yaw: i % 2 ? Math.PI / 2 : 0 };
-    bridges.push(hit);
-    bridge(g, hit.x, hit.z, hit.yaw, outer - inner + 0.93, true);
-    for (const radius of [inner, outer]) {
-      const edge = span(radius);
+    const hit = bridges[i];
+    for (const [edge, isInner] of [[moat.inner, true], [moat.outer, false]] as const) {
+      const radius = Math.abs(edge[0].x);
       for (let n = 0; n < 40; n++) {
         const t = (n + 0.5) / 40;
         const x = THREE.MathUtils.lerp(edge[i].x, edge[next].x, t);
         const z = THREE.MathUtils.lerp(edge[i].z, edge[next].z, t);
         if (Math.hypot(x - hit.x, z - hit.z) > 2.4 &&
-            (radius === inner ? ctx.roads.every(road => road.slice(1).every((b, j) => {
+            (isInner ? ctx.roads.every(road => road.slice(1).every((b, j) => {
               const aa = road[j];
               return !(x >= Math.min(aa.x, b.x) - 1.62 && x <= Math.max(aa.x, b.x) + 1.62 &&
                 z >= Math.min(aa.z, b.z) - 1.62 && z <= Math.max(aa.z, b.z) + 1.62);
@@ -1744,25 +1705,10 @@ function imperialGround(g: THREE.Group, ctx: TerrainBuildContext) {
 }
 
 function coastGround(g: THREE.Group, ctx: TerrainBuildContext) {
-  const coast = [
-    { x: -26, z: -48 }, { x: -24, z: -34 }, { x: -22, z: -25 },
-    { x: -22.8, z: -17 }, { x: -25, z: -9 }, { x: -24, z: -3 },
-    { x: -26.5, z: 7 }, { x: -26, z: 17 }, { x: -23, z: 29 }, { x: -25, z: 47 }
-  ];
-  water(g, 0xbda46e, [...coast.map(p => ({ x: p.x + 2, z: p.z })), { x: -52, z: 48 }, { x: -52, z: -48 }], 0.018);
-  water(g, 0x438f91, [...coast, { x: -54, z: 48 }, { x: -54, z: -48 }], 0.021, false, true);
-  water(g, 0x386e80, [...coast.map(p => ({ x: p.x - 6.5, z: p.z })), { x: -54, z: 48 }, { x: -54, z: -48 }], 0.023);
   for (let i = 0; i < 13; i++) {
     const z = -29 + i * 4.4;
     const x = -31 - ctx.rand() * 5;
     part(g, rockGeo, i % 2 ? 0x535f60 : 0x677270, x, 0.24, z, 1.45 + ctx.rand() * 2, 1.2 + ctx.rand() * 0.9, 1.7, 0, i);
-  }
-  for (let i = 0; i < 23; i++) {
-    const x = -29.4 + i * 0.27;
-    box(g, i % 2 ? timber : wood, x, 0.35, -17.4, 0.26, 0.12, 1.48);
-    if (i % 4 === 0) {
-      for (const z of [-18.16, -16.64]) part(g, postGeo, wood, x, 0.32, z, 0.17, 0.68, 0.17);
-    }
   }
   for (let i = 0; i < 10; i++) {
     const t = i / 9;
@@ -1779,9 +1725,12 @@ function coastGround(g: THREE.Group, ctx: TerrainBuildContext) {
 export function buildWarringSceneTerrain(a: SceneArchetype, ctx: TerrainBuildContext) {
   const g = new THREE.Group();
   if (a !== 'xianyang') cliffs(g, a, ctx);
-  if (a === 'maling' || a === 'changping' || a === 'snow_pass') stream(g, a, ctx);
+  const { surfaces, bridges, stream, moat } = ctx.waterNav;
+  for (const { color, outline, y, ice, shore } of surfaces) water(g, color, outline, y, ice, shore);
+  for (const deck of bridges) bridge(g, deck);
+  if (stream) streamBanks(g, ctx, stream);
   if (a === 'coast') coastGround(g, ctx);
-  if (a === 'xianyang') imperialGround(g, ctx);
+  if (moat) imperialGround(g, ctx, moat);
 
   const start = ctx.rand() * Math.PI * 2;
   const paving = texturedStone(a === 'xianyang' ? 0xe3d9c5 : 0xb2a28a, a === 'xianyang' ? 'marbleTileTex' : 'cobbleRoadTex');

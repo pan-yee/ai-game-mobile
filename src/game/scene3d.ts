@@ -14,6 +14,7 @@ import {
   type EnemyUnit,
   type War3DEngine
 } from './war3dEngine.ts';
+import { getBridgeSurfaceHeight, isPointInWater } from './waterNav.ts';
 import type { GraphicsQuality } from './storage.ts';
 import { hasGoldenRankInsignia } from './ranks20';
 import {
@@ -278,17 +279,12 @@ export class War3DScene {
   private terrainGroup = new THREE.Group();
   private manualRallyMarker = new THREE.Group();
   private manualCampRing = new THREE.Group();
-  private rallyOrder: War3DEngine['manualRallyPoint'] = null;
-  private rallyStart = 0;
-  private rallyPath = new THREE.Line(new THREE.BufferGeometry()
-    .setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3))
-    .setAttribute('lineDistance', new THREE.BufferAttribute(new Float32Array(2), 1)), new THREE.LineDashedMaterial({
-    color: 0xffcb50, dashSize: 0.72, gapSize: 0.4, transparent: true, depthWrite: false,
-    toneMapped: false, blending: THREE.AdditiveBlending
-  }));
-  private rallyArrow = new THREE.Mesh(new THREE.ConeGeometry(0.33, 0.88, 3), new THREE.MeshBasicMaterial({
-    color: 0xffdb74, transparent: true, depthWrite: false, toneMapped: false
-  }));
+  private manualPulse: War3DEngine['manualOrderPulse'] = null;
+  private manualPulseStart = 0;
+  private manualChevrons!: THREE.InstancedMesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>;
+  private manualChevronOutlines!: THREE.InstancedMesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>;
+  private manualRipple!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private readonly manualArrowPose = new THREE.Object3D();
   private rankCrest?: THREE.Group;
   private rank: { tier: number; name: string } = { tier: 0, name: '' };
   private bloodlust = new THREE.Group();
@@ -526,7 +522,7 @@ export class War3DScene {
       for (let i = 0; i < p.waypoints.length; i++) {
         const cur = gridToWorld(p.waypoints[i].x, p.waypoints[i].y);
         roadPart(roadRims, discRimGeo.clone(), cur.x, 0.008, cur.z);
-        roadPart(roadSurfaces, discRoadGeo.clone(), cur.x, 0.014, cur.z);
+        roadPart(roadSurfaces, discRoadGeo.clone(), cur.x, 0.010, cur.z);
 
         if (i + 1 < p.waypoints.length) {
           const nxt = gridToWorld(p.waypoints[i + 1].x, p.waypoints[i + 1].y);
@@ -539,7 +535,7 @@ export class War3DScene {
           const x = (cur.x + nxt.x) * 0.5;
           const z = (cur.z + nxt.z) * 0.5;
           roadPart(roadRims, new THREE.BoxGeometry(3.1, 0.02, segLen), x, 0.008, z, yaw);
-          roadPart(roadSurfaces, new THREE.BoxGeometry(2.55, 0.02, segLen), x, 0.014, z, yaw);
+          roadPart(roadSurfaces, new THREE.BoxGeometry(2.55, 0.02, segLen), x, 0.010, z, yaw);
         }
       }
     }
@@ -567,6 +563,7 @@ export class War3DScene {
 
     const isClearOfKeySpots = (x: number, z: number, minPadDist = 3.1, allowCourtyard = false): boolean => {
       if (!allowCourtyard && Math.hypot(x, z) < 11.8) return false;
+      if (isPointInWater(this.engine.waterNav, x, z, minPadDist * 0.2)) return false;
       for (const c of this.engine.camps) {
         if (Math.hypot(x - c.x, z - c.z) < 5.0) return false;
       }
@@ -624,6 +621,7 @@ export class War3DScene {
     this.terrainGroup.add(blades);
 
     buildWarringSceneTerrain(sceneArchetype, {
+      waterNav: this.engine.waterNav,
       terrainGroup: this.terrainGroup, isClearOfKeySpots, rand,
       roads: Array.from(this.engine.pathsById.values(), path => path.waypoints.map(p => gridToWorld(p.x, p.y))),
       pads: this.engine.pads, camps: this.engine.camps, animatedSceneProps: this.animatedSceneProps
@@ -1143,8 +1141,9 @@ export class War3DScene {
   // ==================== 6. BUILD PADS & ENEMY CAMPS ====================
   rebuildWorldHooks(): void {
     this.siegeVfx.reset();
-    this.rallyOrder = null;
-    this.rallyPath.visible = this.rallyArrow.visible = false;
+    this.manualPulse = null;
+    this.manualChevronOutlines.count = this.manualChevrons.count = 0;
+    this.manualRipple.visible = false;
     if (this.renderedGeneral !== this.engine.generalId) this.buildHero();
     for (const rig of this.caravanVisuals.values()) {
       rig.root.removeFromParent();
@@ -1358,47 +1357,107 @@ export class War3DScene {
       this.manualCampRing.add(arm);
     }
     this.manualRallyMarker.visible = this.manualCampRing.visible = false;
-    this.rallyPath.frustumCulled = this.rallyArrow.frustumCulled = false;
-    this.rallyPath.visible = this.rallyArrow.visible = false;
-    this.scene.add(this.manualRallyMarker, this.manualCampRing, this.rallyPath, this.rallyArrow);
+    const chevron = new THREE.Shape();
+    chevron.moveTo(-0.475, -0.39);
+    chevron.lineTo(0, -0.04);
+    chevron.lineTo(0.475, -0.39);
+    chevron.lineTo(0.475, 0.02);
+    chevron.lineTo(0, 0.44);
+    chevron.lineTo(-0.475, 0.02);
+    chevron.closePath();
+    const geometry = new THREE.ShapeGeometry(chevron);
+    geometry.rotateX(-Math.PI / 2);
+    this.manualChevrons = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({
+      color: 0xffe26a, toneMapped: false, side: THREE.DoubleSide, depthWrite: false
+    }), 64);
+    this.manualChevronOutlines = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({
+      color: 0x532d14, toneMapped: false, side: THREE.DoubleSide, depthWrite: false
+    }), 64);
+    this.manualChevronOutlines.renderOrder = 4;
+    this.manualChevrons.renderOrder = 5;
+    for (const mesh of [this.manualChevronOutlines, this.manualChevrons]) {
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.count = 0;
+    }
+    this.manualRipple = ring(0.78, 1, new THREE.MeshBasicMaterial({
+      color: 0xffdf64, toneMapped: false, side: THREE.DoubleSide, transparent: true, depthWrite: false
+    }), 0.22);
+    this.manualRipple.visible = false;
+    this.scene.add(this.manualRallyMarker, this.manualCampRing, this.manualChevronOutlines, this.manualChevrons, this.manualRipple);
+  }
+
+  private placeManualChevron(index: number, x: number, y: number, z: number, yaw: number, size: number): void {
+    const pose = this.manualArrowPose;
+    pose.rotation.y = yaw;
+    pose.position.set(x, y - 0.014, z);
+    pose.scale.setScalar(size * 1.19);
+    pose.updateMatrix();
+    this.manualChevronOutlines.setMatrixAt(index, pose.matrix);
+    pose.position.y = y;
+    pose.scale.setScalar(size);
+    pose.updateMatrix();
+    this.manualChevrons.setMatrixAt(index, pose.matrix);
   }
 
   private syncManualMarkers(t: number): void {
     const rally = this.engine.manualRallyPoint;
     const now = this.lastRenderTime / 1000;
-    if (rally !== this.rallyOrder) {
-      this.rallyOrder = rally;
-      this.rallyStart = now;
+    const nav = this.engine.waterNav;
+    if (this.engine.manualOrderPulse !== this.manualPulse) {
+      this.manualPulse = this.engine.manualOrderPulse;
+      this.manualPulseStart = now;
     }
+    const pulse = this.manualPulse;
+    const age = (now - this.manualPulseStart) / 0.75;
+    this.manualRipple.visible = !this.engine.autoBattle && pulse !== null && age < 1;
+    if (pulse && this.manualRipple.visible) {
+      this.manualRipple.position.set(pulse.x, getBridgeSurfaceHeight(nav, pulse.x, pulse.z) + 0.2, pulse.z);
+      this.manualRipple.scale.setScalar(0.48 + age * 2.24);
+      this.manualRipple.material.opacity = (1 - age) * 0.92;
+    }
+
     this.manualRallyMarker.visible = !this.engine.autoBattle && rally !== null;
     if (rally && this.manualRallyMarker.visible) {
-      this.manualRallyMarker.position.set(rally.x, 0, rally.z);
+      this.manualRallyMarker.position.set(rally.x, getBridgeSurfaceHeight(nav, rally.x, rally.z), rally.z);
       this.manualRallyMarker.rotation.y = this.activeCamera.rotation.y;
       this.manualRallyMarker.children[0].scale.setScalar(1 + Math.sin(t * 5) * 0.12);
     }
-    this.rallyPath.visible = this.rallyArrow.visible = false;
-    if (rally && this.manualRallyMarker.visible) {
-      const hero = this.engine.hero;
-      const dx = rally.x - hero.x;
-      const dz = rally.z - hero.z;
-      const distance = Math.hypot(dx, dz);
-      const opacity = 1 - THREE.MathUtils.smoothstep(now - this.rallyStart, 0, 1.8);
-      if (distance > 0.65 && opacity > 0) {
-        const x = rally.x - dx / distance * 0.5;
-        const z = rally.z - dz / distance * 0.5;
-        const points = this.rallyPath.geometry.attributes.position;
-        points.setXYZ(0, hero.x, this.commandRing.position.y + 0.12, hero.z);
-        points.setXYZ(1, x, 0.27, z);
-        points.needsUpdate = true;
-        const distances = this.rallyPath.geometry.attributes.lineDistance;
-        distances.setX(1, Math.hypot(distance - 0.5, points.getY(0) - points.getY(1)));
-        distances.needsUpdate = true;
-        this.rallyPath.material.opacity = this.rallyArrow.material.opacity = opacity;
-        this.rallyArrow.position.set(x, 0.27, z);
-        this.rallyArrow.rotation.set(Math.PI / 2, Math.atan2(dx, dz), 0, 'YXZ');
-        this.rallyPath.visible = this.rallyArrow.visible = true;
+
+    const path = this.engine.getManualGuidancePath();
+    const start = path[0];
+    const end = path[path.length - 1];
+    let count = 0;
+    if (start && end && Math.hypot(end.x - start.x, end.z - start.z) > 1.6) {
+      const next = path[1];
+      const yaw = Math.atan2(next.x - start.x, next.z - start.z);
+      const orbit = yaw + Math.sin(now * 4) * 0.13;
+      const pointerX = start.x + Math.sin(orbit) * 1.96;
+      const pointerZ = start.z + Math.cos(orbit) * 1.96;
+      const pointerY = Math.max(this.commandRing.position.y, getBridgeSurfaceHeight(nav, pointerX, pointerZ)) + 0.3;
+      this.placeManualChevron(count++, pointerX, pointerY, pointerZ, yaw, 1.36 + Math.sin(now * 6) * 0.1);
+
+      const spacing = 1.85;
+      let travel = 1.0 + (now * 2.8) % spacing;
+      for (let i = 1; i < path.length && count < 64; i++) {
+        const a = path[i - 1];
+        const b = path[i];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const length = Math.hypot(dx, dz);
+        while (travel < length && count < 64) {
+          const x = a.x + dx * travel / length;
+          const z = a.z + dz * travel / length;
+          this.placeManualChevron(count++, x, getBridgeSurfaceHeight(nav, x, z) + 0.23, z, Math.atan2(dx, dz), 1);
+          travel += spacing;
+        }
+        travel -= length;
       }
     }
+    this.manualChevronOutlines.count = this.manualChevrons.count = count;
+    this.manualChevronOutlines.instanceMatrix.needsUpdate = true;
+    this.manualChevrons.instanceMatrix.needsUpdate = true;
+
     const target = this.engine.autoBattle ? undefined :
       this.engine.camps.find(c => c.id === this.engine.manualTargetCampId && !c.destroyed);
     this.manualCampRing.visible = target !== undefined;
@@ -1581,6 +1640,7 @@ export class War3DScene {
         break;
       }
     }
+    footing = Math.max(footing, getBridgeSurfaceHeight(this.engine.waterNav, hx, hz));
     this.commandRing.position.set(hx, THREE.MathUtils.lerp(this.commandRing.position.y, footing + 0.07, ease), hz);
     hero.root.position.set(hx, this.commandRing.position.y - 0.07 + (moving ? 0.035 * (1 + Math.sin(t * 23)) : 0), hz);
     hero.root.rotation.y = this.engine.hero.yaw;
@@ -1906,7 +1966,7 @@ export class War3DScene {
         this.caravanVisuals.set(caravan.id, rig);
         this.scene.add(rig.root);
       }
-      rig.root.position.set(caravan.x, 0.14, caravan.z);
+      rig.root.position.set(caravan.x, 0.14 + getBridgeSurfaceHeight(this.engine.waterNav, caravan.x, caravan.z), caravan.z);
       rig.root.rotation.y = caravan.yaw;
       rig.pennant.rotation.set(0, Math.sin(t * 17 + caravan.id) * 0.42, Math.cos(t * 13 + caravan.id) * 0.09);
       for (const wheel of rig.wheels) wheel.rotation.z = caravan.progress * -95;
@@ -2010,7 +2070,7 @@ export class War3DScene {
     vis.lastZ = z;
     vis.stride += distance * 5;
     const { root, body, legs, wheels, flags } = vis.rig;
-    root.position.set(x, 0, z);
+    root.position.set(x, getBridgeSurfaceHeight(this.engine.waterNav, x, z), z);
     root.rotation.y = yaw;
     const moving = distance > 0.0001;
     body.position.y = moving && wheels.length === 0 ? Math.abs(Math.sin(vis.stride)) * 0.055 : 0;

@@ -1,6 +1,7 @@
 import {
   computeElevationAdvantage,
   createGrid,
+  samplePath,
   createPath,
   createSimulation,
   ReplayRecorder,
@@ -26,6 +27,10 @@ import { STRATAGEM_MAP, type Stratagem36 } from './stratagems36.ts';
 
 import { GENERAL_DEFAULT_WEAPONS, HERO_WEAPON_MAP, isHeroWeaponId, type HeroWeaponId } from './weapons';
 import unitData from '../../data/warring-units.json';
+import {
+  buildWaterNav, computeBridgeAwareWaypoints, isPointInWater, resolveWaterStep, snapOutOfWater,
+  type WaterNav, type WaterPoint
+} from './waterNav.ts';
 import { distanceToSiegeRoad, siegeRoadPoint } from './siegeRoutes.ts';
 import { SIEGE_TACTIC_MAP, type SiegePoint, type SiegeVfxEvent } from './siegeTactics.ts';
 import siegeData from '../../data/siege-towers.json';
@@ -453,6 +458,7 @@ export class War3DEngine {
   simulation!: Simulation;
   towerManager!: WardspireTowerManager;
   replayRecorder!: ReplayRecorder;
+  waterNav!: WaterNav;
   pathsById: Map<string, Path> = new Map();
 
   meta: MetaProgress;
@@ -636,6 +642,8 @@ export class War3DEngine {
   private siegeVfxEvents: SiegeVfxEvent[] = [];
   private siegeImpacts: { remaining: number; apply: () => void }[] = [];
   private siegeZones: { kind: 'logs' | 'oil' | 'traps' | 'flood'; road: SiegePoint[]; time: number; duration: number; camp?: EnemyCamp }[] = [];
+  private enemyWaterRoutes = new Map<string, WaterPoint[][]>();
+  private caravanWaterRoutes = new Map<string, WaterPoint[]>();
   private siegeRoads = new Map<string, SiegePoint[]>();
   private nextSiegeOrder = 0;
   private siegeSmokeTimer = 0;
@@ -653,6 +661,7 @@ export class War3DEngine {
   // Autonomous Commander, Auto-Upgrade Steward & Path-Planning AI (ON by default!)
   autoBattle = true;
   manualStance: ManualArmyStance = 'follow';
+  manualOrderPulse: WaterPoint | null = null;
   manualRallyPoint: { x: number; z: number } | null = null;
   manualTargetCampId: string | null = null;
   autoUpgrade = true;
@@ -832,6 +841,8 @@ export class War3DEngine {
     this.grandSiegeCd = this.nextSiegeOrder = this.siegeSmokeTimer = this.siegePowerTimer = this.siegeBarrierTimer = 0;
     this.siegeVfxEvents.length = this.siegeImpacts.length = this.siegeZones.length = 0;
     this.siegeRoads.clear();
+    this.enemyWaterRoutes.clear();
+    this.caravanWaterRoutes.clear();
 
     this.wave = 0;
     this.waveActive = false;
@@ -859,6 +870,7 @@ export class War3DEngine {
     this.killComboTimer = 0;
     this.activeBoss = null;
     this.autoBattle = true;
+    this.manualOrderPulse = null;
     this.manualStance = 'follow';
     this.manualRallyPoint = null;
     this.manualTargetCampId = null;
@@ -989,6 +1001,19 @@ export class War3DEngine {
       this.pathsById.set(c.roadId, pRes.value);
       this.siegeRoads.set(c.roadId, [{ x: 0, z: 0 }, ...c.waypoints.map(cell => gridToWorld(cell.x, cell.y)).reverse()]);
       paths.push(pRes.value);
+    }
+
+    this.waterNav = buildWaterNav(this.stage, paths.map(path => path.waypoints.map(p => gridToWorld(p.x, p.y))));
+    if (this.waterNav.regions.length) {
+      // Keep Wardspire's path distances and arrival timing. Only the world-space
+      // interpolation of a segment changes when it meets a bank.
+      for (const path of paths) {
+        const road = path.waypoints.map(p => this.dryPoint(gridToWorld(p.x, p.y)));
+        this.enemyWaterRoutes.set(path.id, road.slice(1).map((end, i) => [road[i], ...this.waterRoute(road[i], end)]));
+        const home = { x: 0, z: 0 };
+        const returnRoad = [home, ...road.slice().reverse()];
+        this.caravanWaterRoutes.set(path.id, [home, ...returnRoad.slice(1).flatMap((end, i) => this.waterRoute(returnRoad[i], end))]);
+      }
     }
 
     const simRes = createSimulation({
@@ -1153,8 +1178,7 @@ export class War3DEngine {
         range: role.range,
         id: this.nextId++,
         padId: pad.id,
-        x: pad.x + Math.cos(ang) * 1.4,
-        z: pad.z + Math.sin(ang) * 1.4,
+        ...this.dryPoint({ x: pad.x + Math.cos(ang) * 1.4, z: pad.z + Math.sin(ang) * 1.4 }),
         yaw: 0,
         hp,
         maxHp: hp,
@@ -1211,6 +1235,7 @@ export class War3DEngine {
     this.autoTargetPadId = this.autoTargetPadKind = null;
     this.ledSiege = this.counterAttackMode = false;
     this.hero.moveTargetX = this.hero.moveTargetZ = null;
+    this.manualOrderPulse = null;
     this.manualStance = 'follow';
     this.manualRallyPoint = null;
     this.manualTargetCampId = null;
@@ -1259,13 +1284,15 @@ export class War3DEngine {
     x = clamp(x, -22, 22);
     z = clamp(z, -22, 22);
     const camp = this.nearestEnemyCity(x, z);
-    if (camp && Math.hypot(camp.x - x, camp.z - z) <= 4.6) {
+    if (camp && !isPointInWater(this.waterNav, x, z) && Math.hypot(camp.x - x, camp.z - z) <= 4.6) {
       this.issueManualCampOrder(camp.id);
       return;
     }
+    ({ x, z } = this.dryPoint({ x, z }));
     if (this.autoBattle) {
       this.notifyManualControl();
     } else {
+      this.manualOrderPulse = { x, z };
       this.manualStance = 'rally';
       this.manualRallyPoint = { x, z };
       this.manualTargetCampId = null;
@@ -1290,10 +1317,11 @@ export class War3DEngine {
     for (const troop of this.allies) {
       if (troop.hp > 0) this.assignManualSiegeTroop(troop, camp);
     }
-    const approach = this.fortressGate(camp, 3.8);
+    const approach = this.manualCampDestination(camp);
     this.hero.moveTargetX = approach.x;
     this.hero.moveTargetZ = approach.z;
     if (!this.autoBattle) {
+      this.manualOrderPulse = this.dryPoint(camp);
       this.siegeCaptureHoldTimer = 0;
       this.focusCameraOnCamp(camp.id);
     }
@@ -1431,7 +1459,7 @@ export class War3DEngine {
   }
 
   private targetHeroSiege(camp: EnemyCamp): void {
-    const point = this.fortressGate(camp, 3.8);
+    const point = this.manualCampDestination(camp);
     this.autoPlanWaypoints = this.autoBattle ? this.buildSafeRoute(point.x, point.z) : [];
     const destination = this.autoPlanWaypoints[0] ?? point;
     this.hero.moveTargetX = destination.x;
@@ -1473,7 +1501,7 @@ export class War3DEngine {
       x: clamp(camp.x + dx * depth - dz * lateral, -20, 20),
       z: clamp(camp.z + dz * depth + dx * lateral, -20, 20)
     });
-    const approach = pointAt(5.4, 0);
+    const approach = this.dryPoint(pointAt(5.4, 0));
     this.hero.x = approach.x;
     this.hero.z = approach.z;
 
@@ -1482,7 +1510,7 @@ export class War3DEngine {
       .sort((a, b) => Math.hypot(a.x - camp.x, a.z - camp.z) - Math.hypot(b.x - camp.x, b.z - camp.z))
       .slice(0, 8);
     vanguard.forEach((troop, index) => {
-      const point = pointAt(index < 4 ? 4.8 : 6.7, (index % 4 - 1.5) * 1.25);
+      const point = this.dryPoint(pointAt(index < 4 ? 4.8 : 6.7, (index % 4 - 1.5) * 1.25));
       troop.x = point.x;
       troop.z = point.z;
       troop.yaw = Math.atan2(-dx, -dz);
@@ -1516,8 +1544,9 @@ export class War3DEngine {
     for (const [i, unitClass] of units.slice(0, available).entries()) {
       this.summonGuardsAround(origin.x, origin.z, 1, 65, unitClass);
       const unit = this.allies[this.allies.length - 1];
-      unit.x = origin.x + (i % 4 - 1.5) * 0.8;
-      unit.z = origin.z + (Math.floor(i / 4) - 1) * 0.8;
+      Object.assign(unit, this.dryPoint({
+        x: origin.x + (i % 4 - 1.5) * 0.8, z: origin.z + (Math.floor(i / 4) - 1) * 0.8
+      }));
       unit.siegeCamp = camp.id;
       unit.siegeWaypoint = breach ? road.length - 1 : 1;
       unit.formationOffset = (i % 4 - 1.5) * (unitClass === 'cavalry' ? 0.92 : 0.61);
@@ -1769,8 +1798,12 @@ export class War3DEngine {
     const previous = road[Math.max(0, index - 1)];
     const length = Math.hypot(point.x - previous.x, point.z - previous.z) || 1;
     const offset = atGate ? 0 : a.formationOffset ?? 0;
-    const dx = point.x - (point.z - previous.z) / length * offset - a.x;
-    const dz = point.z + (point.x - previous.x) / length * offset - a.z;
+    const target = this.dryPoint({
+      x: point.x - (point.z - previous.z) / length * offset,
+      z: point.z + (point.x - previous.x) / length * offset
+    });
+    const dx = target.x - a.x;
+    const dz = target.z - a.z;
     const distance = Math.hypot(dx, dz);
     if (distance > 0.01) a.yaw = Math.atan2(dx, dz);
     if (atGate && distance <= Math.max(a.range, 2.6)) {
@@ -1809,9 +1842,83 @@ export class War3DEngine {
     }
     const speed = (index < 3 ? Math.min(a.speed, 4.6) : a.speed) * this.allySpeedMultiplier(a);
     if (a.unitClass === 'cavalry') a.chargeDistance = (a.chargeDistance ?? 0) + speed * dt;
-    const travel = Math.min(speed * dt, distance);
-    a.x += dx / distance * travel;
-    a.z += dz / distance * travel;
+    a.yaw = this.marchStep(a, target, speed * dt);
+  }
+
+  private dryPoint(point: WaterPoint): WaterPoint {
+    return snapOutOfWater(this.waterNav, point.x, point.z);
+  }
+
+  private waterRoute(from: WaterPoint, to: WaterPoint): WaterPoint[] {
+    return computeBridgeAwareWaypoints(this.waterNav, from.x, from.z, to.x, to.z);
+  }
+
+  private heroRoute(from: WaterPoint, target: WaterPoint): WaterPoint[] {
+    const route = this.waterRoute(from, target);
+    const result: WaterPoint[] = [];
+    let a = from;
+    for (const b of route) {
+      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      if (length > 0 && Math.hypot(a.x, a.z) >= 3.6 && Math.hypot(b.x, b.z) >= 3.6) {
+        const dx = (b.x - a.x) / length;
+        const dz = (b.z - a.z) / length;
+        const closest = -(a.x * dx + a.z * dz);
+        const lateral = a.z * dx - a.x * dz;
+        if (closest > 0 && closest < length && Math.abs(lateral) < 3.6) {
+          // Some bridge routes enter and leave the courtyard on opposite
+          // sides. Follow the Keep's perimeter instead of steering into it.
+          const offset = (lateral < 0 ? -4.3 : 4.3) - lateral;
+          for (const d of [Math.max(0, closest - 4.3), Math.min(length, closest + 4.3)]) {
+            result.push({ x: a.x + dx * d - dz * offset, z: a.z + dz * d + dx * offset });
+          }
+        }
+      }
+      result.push(b);
+      a = b;
+    }
+    if (result.length === route.length) return route;
+    return result.flatMap((point, i) => this.waterRoute(result[i - 1] ?? from, point));
+  }
+
+  private marchStep(unit: WaterPoint, target: WaterPoint, travel: number): number {
+    const from = this.dryPoint(unit);
+    const next = this.waterRoute(from, target)[0] ?? from;
+    const dx = next.x - from.x;
+    const dz = next.z - from.z;
+    const fraction = Math.min(1, travel / (Math.hypot(dx, dz) || 1));
+    Object.assign(unit, resolveWaterStep(this.waterNav, from.x, from.z,
+      from.x + dx * fraction, from.z + dz * fraction));
+    return Math.atan2(dx, dz);
+  }
+
+  private followRoadSample(unit: WaterPoint, point: WaterPoint): void {
+    const step = resolveWaterStep(this.waterNav, unit.x, unit.z, point.x, point.z);
+    if (step.x === point.x && step.z === point.z) {
+      Object.assign(unit, step);
+    } else {
+      // Sampling a road can skip a bend in one tick. Advance towards that
+      // sample along the route so the visible step cannot cut the bank.
+      this.marchStep(unit, point, Math.hypot(point.x - unit.x, point.z - unit.z));
+    }
+  }
+
+  private manualCampDestination(camp: EnemyCamp): WaterPoint {
+    // A gate approach can lie across the moat from its fortress.
+    const gate = this.dryPoint(this.fortressGate(camp, 3.8));
+    const route = this.waterRoute(gate, this.dryPoint(camp));
+    return route.length === 1 ? gate : this.dryPoint(camp);
+  }
+
+  getManualGuidancePath(): WaterPoint[] {
+    if (this.autoBattle) return [];
+    const camp = this.camps.find(c => c.id === this.manualTargetCampId && !c.destroyed)
+      ?? (this.manualStance === 'assault' ? this.nearestEnemyCity(this.hero.x, this.hero.z) : undefined);
+    const target = camp ? this.manualCampDestination(camp)
+      : this.manualStance === 'defend' ? { x: 0, z: 0 } : this.manualRallyPoint;
+    if (!target) return [];
+    const from = this.dryPoint(this.hero);
+    const route = this.heroRoute(from, target);
+    return route.length ? [from, ...route] : [];
   }
 
   private fortressGate(camp: EnemyCamp, offset = 2.35): SiegePoint {
@@ -2091,8 +2198,7 @@ export class War3DEngine {
         range: role.range,
         id: this.nextId++,
         padId: 'summon',
-        x: clamp(cx + Math.cos(ang) * 2.2, -21, 21),
-        z: clamp(cz + Math.sin(ang) * 2.2, -21, 21),
+        ...this.dryPoint({ x: clamp(cx + Math.cos(ang) * 2.2, -21, 21), z: clamp(cz + Math.sin(ang) * 2.2, -21, 21) }),
         yaw: 0,
         hp: Math.round(130 * mods.allyPower * role.hp * this.forgeRecruitHealthMultiplier),
         maxHp: Math.round(130 * mods.allyPower * role.hp * this.forgeRecruitHealthMultiplier),
@@ -2234,7 +2340,7 @@ export class War3DEngine {
       if (camp.caravanTimer + 1e-9 < 8) continue;
       camp.caravanTimer -= 8;
       this.taxCaravans.push({
-        id: this.nextId++, fromCampId: camp.id, x: camp.x, z: camp.z, yaw: 0,
+        id: this.nextId++, fromCampId: camp.id, ...this.dryPoint(camp), yaw: 0,
         goldValue: 14 + this.stage.id * 0.5, progress: 0
       });
     }
@@ -2242,11 +2348,12 @@ export class War3DEngine {
       const caravan = this.taxCaravans[i];
       const camp = this.camps.find(c => c.id === caravan.fromCampId)!;
       caravan.progress = Math.min(1, caravan.progress + dt / 6);
-      const point = siegeRoadPoint(this.siegeRoad(camp), 1 - caravan.progress);
-      caravan.yaw = Math.atan2(point.x - caravan.x, point.z - caravan.z);
-      caravan.x = point.x;
-      caravan.z = point.z;
-      if (Math.hypot(point.x, point.z) >= 3) continue;
+      const road = this.caravanWaterRoutes.get(camp.roadId) ?? this.siegeRoad(camp);
+      const point = siegeRoadPoint(road, 1 - caravan.progress);
+      const { x, z } = caravan;
+      this.followRoadSample(caravan, point);
+      caravan.yaw = Math.atan2(caravan.x - x, caravan.z - z);
+      if (Math.hypot(caravan.x, caravan.z) >= 3) continue;
       this.gold += caravan.goldValue;
       this.queueTaxTick({ x: 0, z: 0, amount: caravan.goldValue, kind: 'caravan' });
       this.callbacks.onSfx?.('caravan');
@@ -2453,6 +2560,7 @@ export class War3DEngine {
       this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + dt * 10);
     }
 
+    let waypointDistance = Infinity;
     let vx = this.inputMoveX;
     let vz = this.inputMoveZ;
     if (Math.hypot(vx, vz) > 0.05) {
@@ -2480,10 +2588,12 @@ export class War3DEngine {
       }
 
       if (this.hero.moveTargetX !== null && this.hero.moveTargetZ !== null) {
-        const dx = this.hero.moveTargetX - this.hero.x;
-        const dz = this.hero.moveTargetZ - this.hero.z;
+        const route = this.heroRoute(this.hero, { x: this.hero.moveTargetX, z: this.hero.moveTargetZ });
+        const next = route[0];
+        const dx = next ? next.x - this.hero.x : 0;
+        const dz = next ? next.z - this.hero.z : 0;
         const d = Math.hypot(dx, dz);
-        if (d < 0.65) {
+        if (route.length <= 1 && d < 0.65) {
           this.hero.moveTargetX = null;
           this.hero.moveTargetZ = null;
           if (this.autoBattle && this.autoPlanWaypoints.length > 1) {
@@ -2491,7 +2601,8 @@ export class War3DEngine {
             this.hero.moveTargetX = this.autoPlanWaypoints[0].x;
             this.hero.moveTargetZ = this.autoPlanWaypoints[0].z;
           }
-        } else {
+        } else if (d > 0) {
+          waypointDistance = d;
           vx = dx / d;
           vz = dz / d;
         }
@@ -2503,15 +2614,15 @@ export class War3DEngine {
       const speed = 9.2 * mods.heroSpeed;
       const nx = vx / Math.max(1, len);
       const nz = vz / Math.max(1, len);
-      let nextX = clamp(this.hero.x + nx * speed * dt, -22, 22);
-      let nextZ = clamp(this.hero.z + nz * speed * dt, -22, 22);
+      const travel = Math.min(speed * dt, waypointDistance);
+      let nextX = clamp(this.hero.x + nx * travel, -22, 22);
+      let nextZ = clamp(this.hero.z + nz * travel, -22, 22);
       const keepDist = Math.hypot(nextX, nextZ);
       if (keepDist < 3.6 && keepDist > 0.01) {
         nextX = (nextX / keepDist) * 3.6;
         nextZ = (nextZ / keepDist) * 3.6;
       }
-      this.hero.x = nextX;
-      this.hero.z = nextZ;
+      Object.assign(this.hero, resolveWaterStep(this.waterNav, this.hero.x, this.hero.z, nextX, nextZ));
       this.hero.yaw = Math.atan2(nx, nz);
     }
 
@@ -3173,14 +3284,24 @@ export class War3DEngine {
         u.hp = 0;
         continue;
       }
-      const w = gridToWorld(ws.position.x, ws.position.y);
-      const dx = w.x - u.x;
-      const dz = w.z - u.z;
+      let w = gridToWorld(ws.position.x, ws.position.y);
+      const routes = this.enemyWaterRoutes.get(u.roadId);
+      if (routes) {
+        const path = this.pathsById.get(u.roadId)!;
+        const sample = samplePath(path, ws.pathDistance);
+        if (sample.ok) {
+          const segment = path.segments[sample.value.segmentIndex];
+          const route = routes[segment.index];
+          w = siegeRoadPoint(route, (ws.pathDistance - segment.startDistance) / segment.length);
+        }
+      }
+      const { x, z } = u;
+      this.followRoadSample(u, w);
+      const dx = u.x - x;
+      const dz = u.z - z;
       if (Math.hypot(dx, dz) > 0.01) {
         u.yaw = Math.atan2(dx, dz);
       }
-      u.x = w.x;
-      u.z = w.z;
       u.elevation = ws.position.z;
       u.hp = ws.hitPoints;
       u.hitFlash = Math.max(0, u.hitFlash - dt * 4);
@@ -3346,17 +3467,11 @@ export class War3DEngine {
         if (Math.hypot(targetX - a.x, targetZ - a.z) < 2.2) continue;
       }
 
-      const dx = targetX - a.x;
-      const dz = targetZ - a.z;
-      const d = Math.hypot(dx, dz) || 1;
       const speed = a.speed * this.allySpeedMultiplier(a);
       if (a.unitClass === 'cavalry') {
         a.chargeDistance = nearestEnemy || this.counterAttackMode ? (a.chargeDistance ?? 0) + speed * dt : 0;
       }
-      const travel = manual ? Math.min(speed * dt, d) : speed * dt;
-      a.x = clamp(a.x + (dx / d) * travel, -22, 22);
-      a.z = clamp(a.z + (dz / d) * travel, -22, 22);
-      a.yaw = Math.atan2(dx, dz);
+      a.yaw = this.marchStep(a, { x: clamp(targetX, -22, 22), z: clamp(targetZ, -22, 22) }, speed * dt);
     }
   }
 
@@ -3560,8 +3675,7 @@ export class War3DEngine {
       factionShort: camp.factionShort,
       color: camp.color,
       roadId: camp.roadId,
-      x: camp.x,
-      z: camp.z,
+      ...this.dryPoint(camp),
       elevation: 1,
       yaw: 0,
       hp,

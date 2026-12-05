@@ -26,6 +26,9 @@ import {
 import { STRATAGEMS_36 } from '../src/game/stratagems36.ts';
 import { ALLIED_CLASSES, ARMY_BURST_ALLOWANCE, ENEMY_ARCHETYPES, ENDLESS_MUTATORS, GRAND_SIEGE_COST, PAD_CONFIGS, PAD_KIND_LIST, War3DEngine,
   type EnemyArchetype, type GeneralId, type BattleMode } from '../src/game/war3dEngine.ts';
+import {
+  computeBridgeAwareWaypoints, getBridgeSurfaceHeight, isPointInWater, resolveWaterStep, type WaterPoint
+} from '../src/game/waterNav.ts';
 import { GENERAL_DEFAULT_WEAPONS, HERO_WEAPONS } from '../src/game/weapons.ts';
 
 describe('first victory and battle controls', () => {
@@ -1153,6 +1156,169 @@ describe('Manual Commander', () => {
     advance(engine, 70);
     expect(Math.hypot(engine.hero.x - x, engine.hero.z - z)).toBeGreaterThan(0.7);
     expect(engine.stats.towersBuilt).toBeGreaterThan(0);
+  });
+});
+
+describe('Bridge-only movement and manual guidance', () => {
+  function start(stage: number) {
+    const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    engine.startNewRun('baiqi', undefined, stage);
+    engine.setAutoBattle(false);
+    engine.prepTimer = 120;
+    return engine;
+  }
+
+  function expectDrySegment(engine: War3DEngine, a: WaterPoint, b: WaterPoint) {
+    for (let i = 0; i <= 10; i++) {
+      expect(isPointInWater(engine.waterNav, a.x + (b.x - a.x) * i / 10, a.z + (b.z - a.z) * i / 10)).toBe(false);
+    }
+  }
+
+  it.each([1, 3, 50])('blocks direct mounted input and slides along the bank on Stage %i', stage => {
+    const engine = start(stage);
+    const x = 6;
+    const z = stage === 3 ? -12 : 10;
+    const direction = stage === 3 ? -1 : 1;
+    Object.assign(engine.hero, { x, z });
+    engine.inputMoveZ = direction;
+    for (let i = 0; i < 14; i++) {
+      const previous = { ...engine.hero };
+      engine.step(0.05);
+      expectDrySegment(engine, previous, engine.hero);
+    }
+    const bankZ = engine.hero.z;
+    expect(Math.abs(bankZ - z)).toBeGreaterThan(1);
+    expect(isPointInWater(engine.waterNav, engine.hero.x, bankZ + direction * 0.14)).toBe(true);
+    engine.inputMoveX = 0.45;
+    engine.inputMoveZ = direction * 0.8;
+    for (let i = 0; i < 8; i++) {
+      const previous = { ...engine.hero };
+      engine.step(0.05);
+      expectDrySegment(engine, previous, engine.hero);
+    }
+    expect(engine.hero.x).toBeGreaterThan(x + 1);
+  });
+
+  it('sweeps the whole movement segment even when both ends are dry', () => {
+    const { waterNav } = start(50);
+    expect(isPointInWater(waterNav, 8, 11)).toBe(false);
+    expect(isPointInWater(waterNav, 8, 17)).toBe(false);
+    expect(resolveWaterStep(waterNav, 8, 11, 8, 17).z).toBeLessThan(12.2);
+  });
+
+  it.each(['rally', 'assault'] as const)('marches the hero and troops over the palace bridges on a %s order', order => {
+    const engine = start(50);
+    Object.assign(engine.hero, { x: 0, z: 0 });
+    engine.gold = 999;
+    expect(engine.recruitSquad('vanguard')).toBe(true);
+    const troops = [...engine.allies];
+    const camp = engine.camps[0];
+    if (order === 'rally') engine.issueManualGroundOrder(7, 18);
+    else expect(engine.issueManualCampOrder(camp.id)).toBe(true);
+    const path = engine.getManualGuidancePath();
+    expect(path.length).toBeGreaterThan(2);
+    const goal = path[path.length - 1];
+    const crossed = new Set<object>();
+    const marchers = [engine.hero, ...troops];
+    for (let i = 0; i < 220; i++) {
+      const previous = marchers.map(({ x, z }) => ({ x, z }));
+      engine.step(0.05);
+      marchers.forEach((unit, j) => {
+        expectDrySegment(engine, previous[j], unit);
+        if (getBridgeSurfaceHeight(engine.waterNav, unit.x, unit.z) > 0.2) crossed.add(unit);
+      });
+    }
+    expect(crossed.size).toBe(marchers.length);
+    expect(Math.hypot(engine.hero.x - goal.x, engine.hero.z - goal.z)).toBeLessThan(0.7);
+    for (const troop of troops) {
+      expect(Math.max(Math.abs(troop.x), Math.abs(troop.z))).toBeGreaterThan(15);
+    }
+  });
+
+  it('snaps water taps and gives the guide a dry polyline through the moat', () => {
+    const engine = start(50);
+    Object.assign(engine.hero, { x: 0, z: 0 });
+    expect(isPointInWater(engine.waterNav, 7, 14.75)).toBe(true);
+    engine.issueManualGroundOrder(7, 14.75);
+    const rally = engine.manualRallyPoint!;
+    expect(rally).toEqual(engine.manualOrderPulse);
+    expect(rally.x).toBeCloseTo(7);
+    expect(rally.z).toBeCloseTo(15.025);
+    expect(isPointInWater(engine.waterNav, rally.x, rally.z)).toBe(false);
+    const path = engine.getManualGuidancePath();
+    expect(path.length).toBeGreaterThan(2);
+    expect(path[0]).toEqual({ x: 0, z: 0 });
+    expect(path[path.length - 1]).toEqual(rally);
+    path.slice(1).forEach((point, i) => expectDrySegment(engine, path[i], point));
+    engine.setManualStance('defend');
+    Object.assign(engine.hero, rally);
+    const returnPath = engine.getManualGuidancePath();
+    expect(returnPath.length).toBeGreaterThan(2);
+    expect(returnPath[returnPath.length - 1]).toEqual({ x: 0, z: 0 });
+    engine.setAutoBattle(true);
+    expect(engine.getManualGuidancePath()).toEqual([]);
+  });
+
+  it('marches through two moat crossings without riding into the Keep', () => {
+    const engine = start(50);
+    Object.assign(engine.hero, { x: 0, z: 18 });
+    engine.issueManualGroundOrder(0, -18);
+    const path = engine.getManualGuidancePath();
+    expect(path[path.length - 1]).toEqual({ x: 0, z: -18 });
+    path.slice(1).forEach((point, i) => expectDrySegment(engine, path[i], point));
+    let insideMoat = false;
+    for (let i = 0; i < 160; i++) {
+      const previous = { ...engine.hero };
+      engine.step(0.05);
+      expectDrySegment(engine, previous, engine.hero);
+      expect(Math.hypot(engine.hero.x, engine.hero.z)).toBeGreaterThanOrEqual(3.6 - 1e-8);
+      insideMoat ||= Math.max(Math.abs(engine.hero.x), Math.abs(engine.hero.z)) < 12.2;
+    }
+    expect(insideMoat).toBe(true);
+    expect(Math.hypot(engine.hero.x, engine.hero.z + 18)).toBeLessThan(0.7);
+  });
+
+  it('keeps enemy columns and occupation caravans dry on each simulation step', () => {
+    const engine = start(50);
+    const camp = engine.camps[0];
+    camp.captured = camp.destroyed = true;
+    camp.caravanTimer = 7.99;
+    engine.triggerNextWaveNow();
+    let enemyUsedBridge = false;
+    let caravanUsedBridge = false;
+    let delivery = false;
+    for (let i = 0; i < 140; i++) {
+      const previous = new Map([...engine.enemies, ...engine.taxCaravans].map(unit => [unit.id, { x: unit.x, z: unit.z }]));
+      engine.step(0.05);
+      for (const unit of [...engine.enemies, ...engine.taxCaravans]) expectDrySegment(engine, previous.get(unit.id) ?? unit, unit);
+      enemyUsedBridge ||= engine.enemies.some(unit => getBridgeSurfaceHeight(engine.waterNav, unit.x, unit.z) > 0.25);
+      caravanUsedBridge ||= engine.taxCaravans.some(unit => getBridgeSurfaceHeight(engine.waterNav, unit.x, unit.z) > 0.25);
+      delivery ||= engine.consumeTaxTicks().some(tick => tick.kind === 'caravan');
+    }
+    expect(enemyUsedBridge).toBe(true);
+    expect(caravanUsedBridge).toBe(true);
+    expect(delivery).toBe(true);
+  });
+
+  it('blocks the coast beside the pier and allows movement along its deck', () => {
+    const engine = start(4);
+    const nav = engine.waterNav;
+    expect(isPointInWater(nav, -28, -19)).toBe(true);
+    expect(isPointInWater(nav, -28, -17.4)).toBe(false);
+    expectDrySegment(engine, { x: -22, z: -17.4 }, { x: -28, z: -17.4 });
+    const blocked = resolveWaterStep(nav, -22, -19, -28, -19);
+    expect(blocked.x).toBeGreaterThan(-24);
+    expect(isPointInWater(nav, blocked.x, blocked.z)).toBe(false);
+  });
+
+  it('routes between exterior banks when a direct segment would cut a moat corner', () => {
+    const engine = start(50);
+    const from = { x: -16, z: -5 };
+    const to = { x: -5, z: -16 };
+    const route = computeBridgeAwareWaypoints(engine.waterNav, from.x, from.z, to.x, to.z);
+    expect(route.length).toBeGreaterThan(1);
+    expect(route[route.length - 1]).toEqual(to);
+    route.forEach((point, i) => expectDrySegment(engine, route[i - 1] ?? from, point));
   });
 });
 
