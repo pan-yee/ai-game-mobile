@@ -26,6 +26,8 @@ import {
   type PullResult
 } from './game/retention.ts';
 import type { War3DScene } from './game/scene3d.ts';
+import { DialogueManager, type DialogueLine } from './game/dialogue.ts';
+import { LEVEL_SCRIPTS } from './game/levels.ts';
 import {
   ACHIEVEMENTS,
   canClaimDaily,
@@ -211,8 +213,40 @@ let guideStep = 0; // 0 = inactive, 1..4 = active steps
 // ==================== ENGINE & 3D SCENE ====================
 let scene3d: War3DScene | null = null;
 let pendingBattleResult: number | undefined;
+const dialogue = new DialogueManager();
+const dialogueBanner = $<HTMLElement>('dialogue-banner');
+let renderedDialogue: DialogueLine | undefined;
+
+function renderDialogue(): void {
+  const line = dialogue.activeLine;
+  if (line === renderedDialogue) return;
+  renderedDialogue = line;
+  dialogueBanner.classList.toggle('hidden', !line);
+  if (!line) return;
+  dialogueBanner.dataset.tone = line.tone ?? 'ally';
+  $<HTMLImageElement>('dialogue-portrait').src = line.portrait;
+  $('dialogue-speaker').textContent = line.speaker;
+  $('dialogue-title').textContent = line.title;
+  $('dialogue-text').textContent = line.text;
+}
+
+$('dialogue-advance').addEventListener('click', () => {
+  dialogue.advance();
+  renderDialogue();
+});
+$('dialogue-skip').addEventListener('click', () => {
+  dialogue.skip();
+  renderDialogue();
+});
 
 const engine = new War3DEngine(meta, {
+  onDialogue: (trigger, lines) => {
+    if (!inBattle) return;
+    if (trigger !== 'wave_alert') dialogue.clear();
+    dialogue.enqueue(lines);
+    renderDialogue();
+  },
+  onOilBlast: (x, z) => scene3d?.spawnOilBlastPopup(x, z),
   onSfx: (sfx) => audio.play(sfx),
   onToast: (tag, msg) => showToast(tag, msg),
   onBossSpawn: (bossName, maxHp) => {
@@ -743,6 +777,8 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
 
   window.clearTimeout(pendingBattleResult);
   pendingBattleResult = undefined;
+  dialogue.clear();
+  renderDialogue();
   engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
   engine.setAutoBattle(!meta.settings.rememberBattleMode || meta.settings.preferredAutoBattle);
   keysDown.clear();
@@ -785,6 +821,9 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
 function returnToLobby(): void {
   clearDraftAutoTimer();
   inBattle = false;
+  scene3d?.clearOilBarrelVisuals();
+  dialogue.clear();
+  renderDialogue();
   window.clearTimeout(pendingBattleResult);
   pendingBattleResult = undefined;
   ultCutin.classList.remove('playing');
@@ -1046,6 +1085,9 @@ function syncBattleHud(): void {
 
   if (engine.waveActive) {
     hudWaveLabel.textContent = "第" + engine.wave + "波";
+    btnNextWave.classList.add('hidden');
+  } else if (!engine.hasUpcomingWave) {
+    hudWaveLabel.textContent = '敌阵已退 · 夺取敌营';
     btnNextWave.classList.add('hidden');
   } else {
     hudWaveLabel.textContent = "第" + (engine.wave + 1) + "波 · " + Math.ceil(Math.max(0, engine.prepTimer)) + "s";
@@ -1845,6 +1887,11 @@ function openRanksModal(): void {
 function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: number, stars = 0): void {
   const banner = $<HTMLElement>('result-banner');
   const sub = $<HTMLElement>('result-sub');
+  const quote = $('result-narrative-quote');
+  const script = LEVEL_SCRIPTS[engine.stage.id];
+  const line = victory ? script.victory : script.defeat;
+  quote.classList.toggle('hidden', engine.mode !== 'campaign');
+  quote.textContent = `${line.speaker}：「${line.text}」`;
   const starStr = victory ? ` ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}` : '';
   banner.textContent = victory
     ? `🏆 第${engine.stage.id}关大捷 · ${engine.stage.name}${starStr}`
@@ -2485,7 +2532,9 @@ function tick(now: number): void {
 
   audio.updateBattleIntensity(inBattle && !engine.ended && (engine.activeBoss !== null || engine.grandSiegeMusicTimer > 0), dt);
   if (inBattle) {
+    dialogue.update(dt, engine.paused || engine.awaitingDraft);
     engine.stepFrame(dt);
+    renderDialogue();
     syncStandingPad();
     scene3d?.render(padDrawerEl);
     hudAcc += dt;

@@ -1654,6 +1654,93 @@ body,
   gap: 6px;
 }
 
+#dialogue-banner {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 13;
+  display: flex;
+  align-items: center;
+  width: min(420px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid #b28b50;
+  border-radius: 8px;
+  background: linear-gradient(110deg, #30201bef, #171411ed);
+  box-shadow: 0 3px 14px #0006;
+  color: #f6e6cb;
+}
+
+#dialogue-banner[data-tone="enemy"] { border-color: #c3825a; }
+#screen-battle:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden)) #dialogue-banner { visibility: hidden; }
+
+#dialogue-advance {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+#dialogue-portrait {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  border: 1px solid #bd9055;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.dialogue-copy { font-size: 13px; line-height: 1.35; }
+#dialogue-speaker { color: #ffda90; font-weight: 700; }
+#dialogue-title { margin-left: 6px; color: #d6b990; font-size: 11px; }
+#dialogue-text { display: block; }
+
+#dialogue-skip {
+  flex: none;
+  min-height: 32px;
+  margin-left: 8px;
+  padding: 3px 8px;
+  border: 1px solid #886b48;
+  border-radius: 5px;
+  color: #f8d895;
+  background: #3c2c23;
+  font-size: 12px;
+}
+
+#result-narrative-quote {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border-inline-start: 2px solid #b28b50;
+  background: #2c211b;
+  color: #f4dcae;
+  line-height: 1.45;
+}
+
+@media (max-width: 520px) and (orientation: portrait) {
+  #screen-battle:has(#joystick-zone:not(.hidden)) #dialogue-banner {
+    width: calc(100vw - 94px);
+  }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  #dialogue-banner { width: min(420px, 45vw); }
+  .dialogue-copy { font-size: 12px; }
+  #screen-battle:has(#dialogue-banner:not(.hidden)) #guide-bar.in-battle {
+    top: 42px;
+    left: max(10px, calc((100% - 640px) / 2));
+    right: max(10px, calc((100% - 640px) / 2));
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
 #manual-command-bar {
   display: flex;
   flex-wrap: nowrap;

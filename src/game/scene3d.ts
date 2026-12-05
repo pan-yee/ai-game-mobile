@@ -20,7 +20,7 @@ import { hasGoldenRankInsignia } from './ranks20';
 import {
   buildFireOx, buildHeroWeapon, buildMountedWarringGeneral, buildTaxCaravan3D, buildHillBastion, buildWarringUnit, factionGlyph,
   buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep,
-  buildWarringSceneTerrain, clearScenePropGroup, updateAnimatedSceneProps,
+  buildWarringSceneTerrain, buildOilBarrel3D, clearScenePropGroup, updateAnimatedSceneProps,
   type AnimatedSceneProp, type UnitRig, type VisualArchetype
 } from './zhanguoProps3d.ts';
 
@@ -308,6 +308,7 @@ export class War3DScene {
   private frameNo = 0;
 
   private raycaster = new THREE.Raycaster();
+  private readonly barrelVisuals = new Map<string, ReturnType<typeof buildOilBarrel3D>>();
   private pointer = new THREE.Vector2();
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -1081,6 +1082,10 @@ export class War3DScene {
     );
   }
 
+  spawnOilBlastPopup(x: number, z: number): void {
+    this.spawnPopup(x, 2, z, '💥 火油连环爆燃！', 'crit');
+  }
+
   setGraphicsQuality(mode: GraphicsQuality): void {
     this.graphicsQuality = mode;
     const pr = mode === 'eco' ? Math.min(window.devicePixelRatio || 1, 1.25) : Math.min(window.devicePixelRatio || 1, 2);
@@ -1222,8 +1227,24 @@ export class War3DScene {
     };
   }
 
+  clearOilBarrelVisuals(): void {
+    for (const { root } of this.barrelVisuals.values()) {
+      root.removeFromParent();
+      clearScenePropGroup(root);
+    }
+    this.barrelVisuals.clear();
+  }
+
   rebuildWorldHooks(): void {
     this.siegeVfx.reset();
+    this.clearOilBarrelVisuals();
+    for (const barrel of this.engine.oilBarrels) {
+      if (barrel.detonated) continue;
+      const visual = buildOilBarrel3D();
+      visual.root.position.set(barrel.x, getBridgeSurfaceHeight(this.engine.waterNav, barrel.x, barrel.z), barrel.z);
+      this.scene.add(visual.root);
+      this.barrelVisuals.set(barrel.id, visual);
+    }
     this.manualPulse = null;
     this.manualChevronOutlines.count = this.manualChevrons.count = 0;
     this.manualRipple.visible = false;
@@ -1670,6 +1691,19 @@ export class War3DScene {
         }
       }
 
+      let tappedBarrel: string | undefined;
+      for (const [id, visual] of this.barrelVisuals) {
+        const hit = this.raycaster.intersectObject(visual.body, true)[0];
+        if (hit && hit.distance < closestHit) {
+          closestHit = hit.distance;
+          tappedBarrel = id;
+        }
+      }
+      if (tappedBarrel) {
+        this.engine.detonateOilBarrel(tappedBarrel);
+        return;
+      }
+
       if (!tappedPad) {
         const ray = this.raycaster.ray;
         let bestDistance = 2.75;
@@ -2060,6 +2094,21 @@ export class War3DScene {
     this.syncFireOxen();
     this.syncVfx();
     this.syncChests(t);
+    for (const barrel of this.engine.oilBarrels) {
+      const visual = this.barrelVisuals.get(barrel.id);
+      if (!visual) continue;
+      if (barrel.detonated) {
+        visual.root.removeFromParent();
+        clearScenePropGroup(visual.root);
+        this.barrelVisuals.delete(barrel.id);
+        continue;
+      }
+      const pulse = (1 + Math.sin(t * (barrel.fuseTimer === null ? 5 : 21))) * 0.5;
+      visual.ring.material.color.setHex(barrel.fuseTimer === null ? 0xff773e : 0xffcb6b);
+      visual.ring.material.opacity = 0.32 + pulse * 0.4;
+      visual.spark.scale.setScalar(0.75 + pulse * 0.55);
+      visual.spark.rotation.y = t * 5;
+    }
     this.syncAutoRoute(t);
     this.syncManualMarkers(t);
     this.updateJuice(animDt);

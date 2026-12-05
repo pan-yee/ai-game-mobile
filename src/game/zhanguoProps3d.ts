@@ -221,6 +221,50 @@ export function clearScenePropGroup(group: THREE.Object3D) {
   group.clear();
 }
 
+export function buildOilBarrel3D() {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const lacquer = new THREE.MeshStandardMaterial({ color: 0x972923, roughness: 0.84 });
+  const seams = new THREE.MeshStandardMaterial({ color: 0x63201a, roughness: 0.89 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x474047, roughness: 0.8, metalness: 0.65 });
+  const timber = new THREE.MeshStandardMaterial({ color: 0x674227, roughness: 0.89 });
+  const amber = new THREE.MeshStandardMaterial({ color: 0xffdc8c, emissive: 0xff6b15, emissiveIntensity: 2 });
+  const profile = [[0.36, 0.04], [0.43, 0.08], [0.51, 0.31], [0.54, 0.62],
+    [0.51, 0.93], [0.43, 1.16], [0.36, 1.2]].map(([r, y]) => new THREE.Vector2(r, y));
+
+  function part(geometry: THREE.BufferGeometry, material: THREE.Material, y = 0): THREE.Mesh {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.y = y;
+    mesh.castShadow = true;
+    body.add(mesh);
+    return mesh;
+  }
+
+  part(new THREE.LatheGeometry(profile, 28), seams);
+  const staveProfile = profile.map(point => new THREE.Vector2(point.x + 0.011, point.y));
+  const staves = new THREE.LatheGeometry(staveProfile, 2, 0.025, Math.PI / 7 - 0.05);
+  for (let i = 0; i < 14; i++) part(staves, lacquer).rotation.y = i * Math.PI / 7;
+  part(new THREE.CylinderGeometry(0.38, 0.4, 0.08, 24), timber, 1.16);
+  for (const y of [0.23, 1.01]) {
+    const band = [[0.476, -0.064], [0.505, -0.047], [0.505, 0.047], [0.476, 0.064]]
+      .map(([r, height]) => new THREE.Vector2(r, height));
+    part(new THREE.LatheGeometry(band, 28), iron, y);
+  }
+  part(new THREE.CylinderGeometry(0.12, 0.15, 0.085, 12), iron, 1.22);
+  const wick = part(new THREE.CylinderGeometry(0.028, 0.038, 0.2, 8), timber, 1.33);
+  wick.rotation.z = -0.44;
+  const spark = part(new THREE.OctahedronGeometry(0.105), amber, 1.44);
+  spark.position.x = 0.06;
+  spark.castShadow = false;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 0.97, 40),
+    new THREE.MeshBasicMaterial({ color: 0xff773e, transparent: true, opacity: 0.54, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.06;
+  root.add(ring);
+  return { root, body, spark, ring };
+}
+
 const styles = {
   hangu:    { wall: 0xb78955, base: 0x8d8579, roof: 0x343b45, post: 0x963e2b, banner: 0x22222a },
   maling:   { wall: 0x796a55, base: 0xa5a398, roof: 0x38404a, post: 0x784531, banner: 0xa03c32 },

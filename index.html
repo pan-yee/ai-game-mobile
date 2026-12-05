@@ -272,6 +272,17 @@
 
         <!-- Bottom Right Tactical Command Dock -->
         <div class="battle-dock">
+          <section id="dialogue-banner" class="hidden" aria-label="战场对白">
+            <button id="dialogue-advance" type="button" aria-label="下一句">
+              <img id="dialogue-portrait" width="44" height="44" alt="">
+              <span class="dialogue-copy" aria-live="polite">
+                <span id="dialogue-speaker"></span>
+                <span id="dialogue-title"></span>
+                <span id="dialogue-text"></span>
+              </span>
+            </button>
+            <button id="dialogue-skip" type="button">跳过</button>
+          </section>
           <section id="expand-drawer" class="pad-drawer expand-drawer hidden" aria-label="扩军发展">
             <div class="pad-drawer-head">
               <strong id="expand-city-level"></strong>
@@ -497,6 +508,7 @@
         <div class="modal-card result-card">
           <div class="result-banner" id="result-banner">大捷 · 荡平六国敌营</div>
           <p class="result-sub" id="result-sub">王城岿然不动，三军凯旋而归！</p>
+          <blockquote id="result-narrative-quote" class="hidden"></blockquote>
           <div id="result-stats" class="result-stats"></div>
           <div class="result-actions">
             <button id="btn-next-stage" class="btn-primary-hero hidden" type="button">🚩 挑战下一关</button>
