@@ -457,6 +457,22 @@ export class War3DEngine {
   cityLevel = 1;
   siegePromptDismissed = false;
   siegeReadyNotified = false;
+  siegeFocusCampId: string | null = null;
+  siegeCaptureHoldTimer = 0;
+
+  get playerFactionChar(): string {
+    return { baiqi: '秦', sunbin: '齊', limu: '趙' }[this.generalId];
+  }
+
+  focusCameraHome(): void {
+    this.siegeFocusCampId = null;
+    this.siegeCaptureHoldTimer = 0;
+  }
+
+  focusCameraOnCamp(campId: string): void {
+    this.siegeFocusCampId = campId;
+  }
+
   private ledSiege = false;
   private passiveGoldBank = 0;
   private homeTaxBank = 0;
@@ -714,6 +730,7 @@ export class War3DEngine {
     this.counterAttackMode = false;
     this.cityLevel = 1;
     this.siegePromptDismissed = this.siegeReadyNotified = this.ledSiege = false;
+    this.focusCameraHome();
     this.passiveGoldBank = this.homeTaxBank = this.taxTimer = this.endlessOccupationTimer = this.garrisonRotation = 0;
     this.taxTicks.length = 0;
     this.selectedPadId = null;
@@ -1006,6 +1023,7 @@ export class War3DEngine {
 
   toggleCounterAttack(): boolean {
     this.counterAttackMode = !this.counterAttackMode;
+    if (!this.counterAttackMode) this.focusCameraHome();
     if (!this.counterAttackMode && this.ledSiege) {
       this.ledSiege = false;
       this.autoPlanWaypoints = [];
@@ -1179,7 +1197,10 @@ export class War3DEngine {
     if (!camp || !this.canOrderSiege()) return false;
     this.launchGrandSiegeAt(camp);
     this.counterAttackMode = this.ledSiege = true;
-    if (dismissPrompt) this.siegePromptDismissed = true;
+    if (dismissPrompt) {
+      this.siegePromptDismissed = true;
+      this.deployAtSiegeGate(camp);
+    }
     this.manualOverrideTimer = 0;
     this.targetHeroSiege(camp);
     for (const troop of this.allies) {
@@ -1189,6 +1210,38 @@ export class War3DEngine {
     }
     this.callbacks.onSfx?.('drum');
     return true;
+  }
+
+  private deployAtSiegeGate(camp: EnemyCamp): void {
+    const distance = Math.hypot(camp.x, camp.z) || 1;
+    const dx = -camp.x / distance;
+    const dz = -camp.z / distance;
+    const pointAt = (depth: number, lateral: number) => ({
+      x: clamp(camp.x + dx * depth - dz * lateral, -20, 20),
+      z: clamp(camp.z + dz * depth + dx * lateral, -20, 20)
+    });
+    const approach = pointAt(5.4, 0);
+    this.hero.x = approach.x;
+    this.hero.z = approach.z;
+
+    const eligible: AllyUnitClass[] = ['siege_ram', 'siege_tower', 'halberdier', 'archer', 'cavalry', 'chariot'];
+    const vanguard = this.allies.filter(troop => troop.hp > 0 && eligible.includes(troop.unitClass))
+      .sort((a, b) => Math.hypot(a.x - camp.x, a.z - camp.z) - Math.hypot(b.x - camp.x, b.z - camp.z))
+      .slice(0, 8);
+    vanguard.forEach((troop, index) => {
+      const point = pointAt(index < 4 ? 4.8 : 6.7, (index % 4 - 1.5) * 1.25);
+      troop.x = point.x;
+      troop.z = point.z;
+      troop.yaw = Math.atan2(-dx, -dz);
+      troop.siegeCamp = camp.id;
+      troop.siegeWaypoint = this.siegeRoad(camp).length - 1;
+      troop.siegeMarchDelay = 0;
+    });
+    this.siegeCaptureHoldTimer = 0;
+    this.focusCameraOnCamp(camp.id);
+    this.emitSiege({ kind: 'horn', from: approach });
+    this.emitSiege({ kind: 'breach', from: approach, count: 22 });
+    this.callbacks.onSfx?.('horn');
   }
 
   consumeSiegeVfxEvents(): SiegeVfxEvent[] {
@@ -1236,9 +1289,14 @@ export class War3DEngine {
     return this.getArmyPopulation() + GRAND_SIEGE_ROSTER.length <= this.getMaxArmyCap() + ARMY_BURST_ALLOWANCE;
   }
 
-  launchGrandSiege(): boolean {
+  launchGrandSiege(focusCamera = true): boolean {
     const camp = this.camps.find(c => !c.destroyed);
-    return camp ? this.launchGrandSiegeAt(camp) : false;
+    if (!camp || !this.launchGrandSiegeAt(camp)) return false;
+    if (focusCamera) {
+      this.siegeCaptureHoldTimer = 0;
+      this.focusCameraOnCamp(camp.id);
+    }
+    return true;
   }
 
   private launchGrandSiegeAt(camp: EnemyCamp): boolean {
@@ -1421,7 +1479,7 @@ export class War3DEngine {
       const order = this.keepHp < this.keepMaxHp - 220 ? ['def_mohist_wall', 'def_rolling_logs'] : ['def_boiling_oil', 'def_arrow_rain', 'def_rolling_logs'];
       order.some(id => this.castTactic(id));
     } else if (this.stage.battleRole !== 'defend') {
-      if (this.gold >= GRAND_SIEGE_COST + 12) this.launchGrandSiege();
+      if (this.gold >= GRAND_SIEGE_COST + 12) this.launchGrandSiege(false);
       if (this.gold >= 42 && this.allies.some(a => a.siegeCamp && a.hp > 0)) {
         ['siege_surround_song', 'siege_fire_rain', 'siege_ladders'].some(id => this.castTactic(id));
       }
@@ -1856,6 +1914,7 @@ export class War3DEngine {
     if (camp.hp <= 0) {
       camp.destroyed = true;
       camp.captured = true;
+      if (this.siegeFocusCampId === camp.id) this.siegeCaptureHoldTimer = 3.2;
       camp.garrisonTimer = 9;
       this.gold += 35;
       this.queueTaxTick({ x: camp.x, z: camp.z, amount: 35, kind: 'capture' });
@@ -1865,7 +1924,7 @@ export class War3DEngine {
       this.spawnVfx(camp.x, 1.8, camp.z, 0xff6d2e, 5.5, 0.8, 'explosion');
       this.dropCoins(camp.x, camp.z, 18, 3);
       this.callbacks.onSfx?.('capture');
-      this.callbacks.onToast?.('占城战利品', `大捷！已占领「${camp.name}」，缴获 35 刀币！`);
+      this.callbacks.onToast?.('占城战利品', `已攻克「${camp.name}」，城楼改悬「${this.playerFactionChar}」字大旗！缴获 35 刀币！`);
 
       if (this.camps.every((c) => c.destroyed)) {
         if (this.mode === 'endless') {
@@ -1931,7 +1990,11 @@ export class War3DEngine {
   }
 
   step(rawDt: number): void {
-    if (this.ended || this.paused || this.awaitingDraft) return;
+    if (this.ended) {
+      this.updateSiegeCameraHold(Math.max(0, Math.min(rawDt, 0.05)));
+      return;
+    }
+    if (this.paused || this.awaitingDraft) return;
     const scaled = Math.min(rawDt, 0.05) * this.speedMult;
     if (scaled <= 0) return;
 
@@ -1944,7 +2007,20 @@ export class War3DEngine {
     }
   }
 
+  private updateSiegeCameraHold(dt: number): void {
+    if (this.siegeCaptureHoldTimer <= 0) return;
+    this.siegeCaptureHoldTimer = Math.max(0, this.siegeCaptureHoldTimer - dt);
+    if (this.siegeCaptureHoldTimer > 1e-9) return;
+    this.siegeCaptureHoldTimer = 0;
+    const captured = this.camps.find(camp => camp.id === this.siegeFocusCampId);
+    if (!captured?.captured) return;
+    const next = this.ledSiege && this.counterAttackMode
+      ? this.nearestEnemyCity(captured.x, captured.z) : undefined;
+    this.siegeFocusCampId = next?.id ?? null;
+  }
+
   private stepFixed(dt: number): void {
+    this.updateSiegeCameraHold(dt);
     this.time += dt;
     this.stats.elapsed += dt;
     this.shake = Math.max(0, this.shake - dt * 2.5);

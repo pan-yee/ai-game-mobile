@@ -137,6 +137,104 @@ describe('City prosperity, occupation and army expansion', () => {
     expect(engine.allies.every(troop => troop.siegeCamp)).toBe(true);
   });
 
+  it('deploys the hero and eight vanguard troops at the focused gate on an explicit order', () => {
+    const engine = newRun();
+    expect(engine.leadArmyToSiege(true)).toBe(true);
+    const camp = engine.camps.find(city => city.id === engine.siegeFocusCampId)!;
+    expect(camp).toBeDefined();
+    expect(Math.hypot(engine.hero.x - camp.x, engine.hero.z - camp.z)).toBeCloseTo(5.4);
+    const staged = engine.allies.filter(troop => Math.hypot(troop.x - camp.x, troop.z - camp.z) < 8.5);
+    expect(staged).toHaveLength(8);
+    for (const troop of staged) {
+      const distance = Math.hypot(troop.x - camp.x, troop.z - camp.z);
+      expect(distance).toBeGreaterThanOrEqual(4.8);
+      expect(distance).toBeLessThan(7.2);
+      expect(troop).toMatchObject({ siegeCamp: camp.id, siegeMarchDelay: 0 });
+    }
+    expect(engine.consumeSiegeVfxEvents()).toContainEqual(expect.objectContaining({
+      kind: 'breach', from: { x: engine.hero.x, z: engine.hero.z }
+    }));
+  });
+
+  it('keeps automated siege orders off camera and focuses a manually summoned corps', () => {
+    const engine = newRun();
+    const { x, z } = engine.hero;
+    expect(engine.leadArmyToSiege(false)).toBe(true);
+    expect(engine.siegeFocusCampId).toBeNull();
+    expect(engine.hero).toMatchObject({ x, z });
+
+    const summoned = newRun();
+    expect(summoned.launchGrandSiege()).toBe(true);
+    expect(summoned.siegeFocusCampId).toBe(summoned.allies[0].siegeCamp);
+    const automated = newRun();
+    expect(automated.launchGrandSiege(false)).toBe(true);
+    expect(automated.siegeFocusCampId).toBeNull();
+  });
+
+  it.each([
+    ['baiqi', '秦'], ['sunbin', '齊'], ['limu', '趙']
+  ] as const)('holds on a captured city flying %s’s banner, %s', (general, char) => {
+    const engine = newRun();
+    engine.startNewRun(general, structuredClone(DEFAULT_META));
+    engine.autoBattle = engine.autoUpgrade = false;
+    engine.gold = 500;
+    engine.prepTimer = 60;
+    expect(engine.leadArmyToSiege(true)).toBe(true);
+    const camp = engine.camps.find(city => city.id === engine.siegeFocusCampId)!;
+    camp.hp = 1;
+    expect(engine.castTactic('siege_tunnel')).toBe(true);
+    expect(camp.captured).toBe(true);
+    expect(engine.playerFactionChar).toBe(char);
+    expect(engine.siegeCaptureHoldTimer).toBeCloseTo(3.2);
+    advance(engine, 1);
+    expect(engine.siegeFocusCampId).toBe(camp.id);
+    advance(engine, 2.2);
+    const next = engine.camps.filter(city => !city.captured).sort((a, b) =>
+      Math.hypot(a.x - camp.x, a.z - camp.z) - Math.hypot(b.x - camp.x, b.z - camp.z))[0];
+    expect(engine.siegeFocusCampId).toBe(next.id);
+    engine.focusCameraHome();
+    expect(engine.siegeFocusCampId).toBeNull();
+    expect(engine.siegeCaptureHoldTimer).toBe(0);
+  });
+
+  it('clears a capture hold on return to defense, Home, or a new run', () => {
+    const engine = newRun();
+    engine.leadArmyToSiege(true);
+    const camp = engine.camps.find(city => city.id === engine.siegeFocusCampId)!;
+    camp.hp = 1;
+    engine.castTactic('siege_tunnel');
+    expect(engine.siegeCaptureHoldTimer).toBeGreaterThan(0);
+    expect(engine.toggleCounterAttack()).toBe(false);
+    expect(engine.siegeFocusCampId).toBeNull();
+    expect(engine.siegeCaptureHoldTimer).toBe(0);
+    engine.focusCameraOnCamp(camp.id);
+    engine.siegeCaptureHoldTimer = 3.2;
+    engine.focusCameraHome();
+    expect(engine.siegeFocusCampId).toBeNull();
+    expect(engine.siegeCaptureHoldTimer).toBe(0);
+    engine.focusCameraOnCamp(camp.id);
+    engine.startNewRun('limu', structuredClone(DEFAULT_META));
+    expect(engine.siegeFocusCampId).toBeNull();
+    expect(engine.siegeCaptureHoldTimer).toBe(0);
+  });
+
+  it('finishes the last capture hold and restores the Home camera after victory', () => {
+    const engine = newRun();
+    const [last, ...otherCamps] = engine.camps;
+    for (const camp of otherCamps) {
+      camp.destroyed = camp.captured = true;
+    }
+    expect(engine.leadArmyToSiege(true)).toBe(true);
+    last.hp = 1;
+    expect(engine.castTactic('siege_tunnel')).toBe(true);
+    expect(engine.victory).toBe(true);
+    advance(engine, 3);
+    expect(engine.siegeFocusCampId).toBe(last.id);
+    advance(engine, 0.25);
+    expect(engine.siegeFocusCampId).toBeNull();
+    expect(engine.siegeCaptureHoldTimer).toBe(0);
+  });
+
   it('charges exact squad and prosperity costs and scales existing and newly recruited troops', () => {
     const engine = newRun();
     expect(engine.recruitSquad('vanguard')).toBe(true);

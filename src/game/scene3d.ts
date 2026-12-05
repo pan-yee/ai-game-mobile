@@ -16,7 +16,7 @@ import {
 import type { GraphicsQuality } from './storage.ts';
 import {
   buildFireOx, buildHeroWeapon, buildHillBastion, buildWarringUnit, factionGlyph,
-  buildOccupationStandard, buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep,
+  buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep,
   buildWarringSceneTerrain, clearScenePropGroup, updateAnimatedSceneProps,
   type AnimatedSceneProp, type UnitRig
 } from './zhanguoProps3d.ts';
@@ -31,6 +31,8 @@ export interface Scene3DHandlers {
 }
 
 const CAM_OFFSET = new THREE.Vector3(16, 19, 16);
+const CAM_DISTANCE = Math.hypot(CAM_OFFSET.x, CAM_OFFSET.z);
+const HOME_CAM_YAW = Math.atan2(CAM_OFFSET.x, CAM_OFFSET.z);
 const MOBILE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 const RIG_CLIPS = ['Rig_Medium_General', 'Rig_Medium_MovementBasic'];
 
@@ -81,6 +83,8 @@ interface CampVisual {
   flags: THREE.Object3D[];
   occupation: THREE.Group;
   occupationFlags: THREE.Object3D[];
+  hoistTimer: number;
+  defendersGroup: THREE.Object3D | null;
   nameEl: HTMLSpanElement;
   barTrack: HTMLDivElement;
   labelObj: CSS2DObject;
@@ -213,6 +217,8 @@ export class War3DScene {
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   private zoom = 1.0;
+  private siegeZoomMult = 1.0;
+  private camYaw = HOME_CAM_YAW;
   private camLookTarget = new THREE.Vector3(0, 0, 1.5);
   private lastRenderTime = performance.now();
 
@@ -851,6 +857,10 @@ export class War3DScene {
   // ==================== 6. BUILD PADS & ENEMY CAMPS ====================
   rebuildWorldHooks(): void {
     this.siegeVfx.reset();
+    this.camLookTarget.set(0, 0, 1.5);
+    this.camYaw = HOME_CAM_YAW;
+    this.siegeZoomMult = this.camera.zoom = 1;
+    this.camera.updateProjectionMatrix();
     this.scene.remove(this.keepGroup);
     clearScenePropGroup(this.keepGroup);
     this.keepFlags.length = 0;
@@ -963,10 +973,9 @@ export class War3DScene {
     for (const camp of this.engine.camps) {
       const group = new THREE.Group();
       const flags: THREE.Object3D[] = [];
-      const intactGroup = buildWarringEnemyCamp(camp.color, sceneArchetype, flags, this.animatedSceneProps, camp.factionShort);
-      const occupationFlags: THREE.Object3D[] = [];
-      const occupation = buildOccupationStandard(occupationFlags);
-      intactGroup.add(occupation);
+      const { root: intactGroup, occupation, occupationFlags } = buildWarringEnemyCamp(
+        camp.color, sceneArchetype, flags, camp.factionShort, this.engine.generalId, this.animatedSceneProps
+      );
       const path = this.engine.pathsById.get(camp.roadId);
       const exit = path?.waypoints[1];
       if (exit) {
@@ -1005,7 +1014,9 @@ export class War3DScene {
       this.scene.add(group);
       this.campVisuals.set(camp.id, {
         group, intactGroup, gate: intactGroup.getObjectByName('fortress-gate')!, flags,
-        occupation, occupationFlags, nameEl: hpTextEl, barTrack, labelObj, hpBarEl, lastHpPct: 100
+        occupation, occupationFlags, hoistTimer: -1,
+        defendersGroup: intactGroup.getObjectByName('enemy-defenders') ?? null,
+        nameEl: hpTextEl, barTrack, labelObj, hpBarEl, lastHpPct: 100
       });
     }
   }
@@ -1091,6 +1102,10 @@ export class War3DScene {
     this.updateCameraFrustum();
   }
 
+  getCameraView(): { camX: number; camZ: number; zoom: number } {
+    return { camX: this.camLookTarget.x, camZ: this.camLookTarget.z, zoom: this.camera.zoom };
+  }
+
   // ==================== 7. 60FPS RENDER LOOP ====================
   render(): void {
     const now = performance.now();
@@ -1166,10 +1181,32 @@ export class War3DScene {
     if (stackCount > 0) this.heroStackMesh.instanceMatrix.needsUpdate = true;
 
     // 3. Smooth Orthographic Isometric Camera + Sun follow
-    const targetX = hx * 0.48;
-    const targetZ = hz * 0.48;
-    this.camLookTarget.x += (targetX - this.camLookTarget.x) * 0.1;
-    this.camLookTarget.z += (targetZ - this.camLookTarget.z) * 0.1;
+    const focusId = this.engine.siegeFocusCampId;
+    const focusCamp = focusId ? this.engine.camps.find(camp => camp.id === focusId) : undefined;
+    let targetX = hx * 0.48;
+    let targetZ = hz * 0.48;
+    let targetYaw = HOME_CAM_YAW;
+    if (focusCamp) {
+      const len = Math.hypot(focusCamp.x, focusCamp.z) || 1;
+      targetX = focusCamp.x - focusCamp.x / len * 2.6;
+      targetZ = focusCamp.z - focusCamp.z / len * 2.6;
+      const gateYaw = this.campVisuals.get(focusCamp.id)?.intactGroup.rotation.y
+        ?? Math.atan2(-focusCamp.x, -focusCamp.z);
+      const side = Math.sign(Math.sin(HOME_CAM_YAW - gateYaw)) || 1;
+      targetYaw = gateYaw + side * Math.PI / 7;
+    }
+    const cameraLerp = focusCamp ? 0.14 : 0.1;
+    this.camLookTarget.x += (targetX - this.camLookTarget.x) * cameraLerp;
+    this.camLookTarget.z += (targetZ - this.camLookTarget.z) * cameraLerp;
+    const yawDelta = targetYaw - this.camYaw;
+    this.camYaw += Math.atan2(Math.sin(yawDelta), Math.cos(yawDelta)) * cameraLerp;
+    const targetZoom = focusCamp ? 1.28 : 1;
+    const zoomDelta = targetZoom - this.siegeZoomMult;
+    this.siegeZoomMult = Math.abs(zoomDelta) < 0.001 ? targetZoom : this.siegeZoomMult + zoomDelta * cameraLerp;
+    if (this.camera.zoom !== this.siegeZoomMult) {
+      this.camera.zoom = this.siegeZoomMult;
+      this.camera.updateProjectionMatrix();
+    }
 
     for (const event of this.engine.consumeSiegeVfxEvents()) this.siegeVfx.dispatch(event);
     this.siegeVfx.update(animDt, this.camera);
@@ -1177,9 +1214,9 @@ export class War3DScene {
     const shakeZ = this.engine.shake > 0.02 ? (Math.random() - 0.5) * this.engine.shake * 0.8 : 0;
 
     this.camera.position.set(
-      this.camLookTarget.x + CAM_OFFSET.x + shakeX + this.siegeVfx.shakeX,
+      this.camLookTarget.x + Math.sin(this.camYaw) * CAM_DISTANCE + shakeX + this.siegeVfx.shakeX,
       CAM_OFFSET.y,
-      this.camLookTarget.z + CAM_OFFSET.z + shakeZ + this.siegeVfx.shakeZ
+      this.camLookTarget.z + Math.cos(this.camYaw) * CAM_DISTANCE + shakeZ + this.siegeVfx.shakeZ
     );
     this.camera.lookAt(this.camLookTarget.x, 0, this.camLookTarget.z);
 
@@ -1295,18 +1332,27 @@ export class War3DScene {
       if (!vis) continue;
       vis.intactGroup.visible = !camp.destroyed || camp.captured;
       vis.gate.visible = !camp.gateBreached || camp.captured;
-      vis.labelObj.visible = camp.captured || (!camp.destroyed && camp.hitFlash > 0);
+      vis.labelObj.visible = camp.captured || !camp.destroyed;
       vis.intactGroup.scale.y = camp.captured ? 1 : 1 + camp.hitFlash * 0.018;
       if (vis.occupation.visible !== camp.captured) {
         vis.occupation.visible = camp.captured;
+        vis.hoistTimer = camp.captured ? 0 : -1;
         for (const flag of vis.flags) flag.visible = !camp.captured;
-        vis.nameEl.textContent = camp.captured ? '🚩 已占领 · +税入' : `⛺ ${camp.name}`;
+        if (vis.defendersGroup) vis.defendersGroup.visible = !camp.captured;
+        vis.nameEl.textContent = camp.captured ? `🚩 已攻占·悬「${this.engine.playerFactionChar}」旗 (+税入)` : `⛺ ${camp.name}`;
+        vis.labelObj.position.set(0, camp.captured ? 3.3 : 4.35, camp.captured ? 2.75 : 0);
         vis.labelObj.element.classList.toggle('occupied', camp.captured);
         vis.barTrack.hidden = camp.captured;
       }
       for (const flag of camp.captured ? vis.occupationFlags : vis.flags) {
-        flag.rotation.y = Math.sin(t * 4.5 + camp.gx) * 0.25;
+        flag.rotation.y = Math.sin(now * 0.0045 + camp.gx + flag.position.x) * 0.25;
+        if (camp.captured) {
+          const progress = Math.min(1, vis.hoistTimer / 0.85);
+          const targetY = Number(flag.userData.targetY);
+          flag.position.y = targetY - 2.2 * (1 - easeOutBack(progress));
+        }
       }
+      if (camp.captured) vis.hoistTimer = Math.min(0.9, vis.hoistTimer + animDt);
       if (!camp.destroyed) {
         const pct = Math.max(4, Math.round((camp.hp / camp.maxHp) * 100));
         if (vis.lastHpPct !== pct) {

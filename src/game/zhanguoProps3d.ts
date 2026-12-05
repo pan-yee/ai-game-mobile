@@ -3,7 +3,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SceneArchetype } from './campaigns10.ts';
 import { bannerTex, contactShadow, glowHalo, surfaceTexture } from './textures3d';
 import type { HeroWeaponId } from './weapons';
-import type { AllyUnitClass, EnemyArchetype, PadBuildingKind } from './war3dEngine.ts';
+import type { AllyUnitClass, EnemyArchetype, GeneralId, PadBuildingKind } from './war3dEngine.ts';
+
+export const PLAYER_FACTION_STYLES = {
+  baiqi: { char: '秦', bg: '#1b1816', border: '#f4c752', text: '#ffd866', trimHex: 0xb8291e },
+  sunbin: { char: '齊', bg: '#8f1f1a', border: '#f4c752', text: '#ffe285', trimHex: 0x2b6cb0 },
+  limu: { char: '趙', bg: '#17485c', border: '#f4c752', text: '#ffe285', trimHex: 0x22889c }
+} as const satisfies Record<GeneralId, { char: string; bg: string; border: string; text: string; trimHex: number }>;
 
 type Point = { x: number; z: number };
 type XYZ = [number, number, number];
@@ -283,18 +289,17 @@ function pavilion(g: THREE.Group, a: SceneArchetype, y: number, w: number, d: nu
   if (a === 'snow_pass') part(g, roofGeo, 0xe1edf3, 0, y + h + 0.028, 0, w * 1.03, w * 0.23, d * 0.79);
 }
 
-function flag(g: THREE.Group, flags: THREE.Object3D[], color: number, x: number, y: number, z: number, size = 1, char = '秦', occupation = false) {
-  if (!occupation) beam(g, wood, [x, y, z], [x, y + size, z], size * 0.04, true);
+function flag(g: THREE.Group, flags: THREE.Object3D[], color: number, x: number, y: number, z: number, size = 1, char = '秦') {
+  beam(g, wood, [x, y, z], [x, y + size, z], size * 0.04, true);
   const cloth = new THREE.Group();
   cloth.position.set(x, y + size * 0.91, z);
   cloth.scale.setScalar(size);
   box(cloth, gild, 0.27, 0, 0, 0.63, 0.038, 0.045);
-  const key = occupation ? 'occupation' : char + color;
+  const key = char + color;
   let textile = texturedMaterials.get(key);
   if (!textile) {
     textile = new THREE.MeshStandardMaterial({
-      map: occupation ? bannerTex('秦', '#99221d', '#ffd466', '#ffe79e')
-        : bannerTex(char, '#' + color.toString(16).padStart(6, '0'), '#ba9746', '#f4d17d'),
+      map: bannerTex(char, '#' + color.toString(16).padStart(6, '0'), '#ba9746', '#f4d17d'),
       roughness: 0.88
     });
     texturedMaterials.set(key, textile);
@@ -945,20 +950,64 @@ export function buildWarringPadStructure(kind: PadBuildingKind, level: number, a
   return { root, turretHead, crystalSpin, items };
 }
 
-export function buildOccupationStandard(flags: THREE.Object3D[]): THREE.Group {
+function buildOccupationStandard(flags: THREE.Object3D[], general: GeneralId, items?: AnimatedSceneProp[]): THREE.Group {
   const group = new THREE.Group();
-  flag(group, flags, 0x99221d, 0.73, 2.37, 0.62, 1.72, '秦', true);
-  const beacon = glowHalo(1.4);
-  beacon.position.set(0.73, 4.16, 0.62);
-  group.add(beacon);
+  group.name = 'occupation';
+  const style = PLAYER_FACTION_STYLES[general];
+  const key = `occupation-${general}`;
+  let textile = texturedMaterials.get(key);
+  if (!textile) {
+    textile = new THREE.MeshStandardMaterial({
+      map: bannerTex(style.char, style.bg, style.border, style.text),
+      roughness: 0.88
+    });
+    texturedMaterials.set(key, textile);
+    shared.add(textile);
+  }
+  for (const x of [-2.75, 0, 2.75]) {
+    const central = x === 0;
+    const z = central ? 2.4 : 2.37;
+    const base = central ? 2.81 : 2.57;
+    const top = central ? 6.4 : 4.4;
+    const width = central ? 1.65 : 1.05;
+    const height = central ? 1.25 : 0.85;
+    part(group, postGeo, bronze, x, base + 0.09, z, 0.23, 0.19, 0.23);
+    beam(group, wood, [x, base, z], [x, top, z], central ? 0.1 : 0.07, true);
+    part(group, rockGeo, gild, x, top, z, 0.19, 0.24, 0.19);
+
+    const cloth = new THREE.Group();
+    const targetY = top - 0.19;
+    cloth.position.set(x, targetY - 2.2, z);
+    cloth.userData.targetY = targetY;
+    box(cloth, gild, width * 0.5, 0, 0, width + 0.15, 0.055, 0.06);
+    box(cloth, textile, width * 0.5, -height * 0.5, 0, width, height, 0.035);
+    for (const fraction of [0.16, 0.5, 0.84]) {
+      box(cloth, style.trimHex, width * fraction, -height - 0.055, 0, 0.1, 0.13, 0.035);
+    }
+    batch(cloth);
+    flags.push(cloth);
+    group.add(cloth);
+  }
+  for (const side of [-1, 1]) brazier(group, side * 1.38, 0.06, 3.35, 0.9, items);
+  for (const [radius, color, opacity] of [[3.82, 0x50df9c, 0.32], [3.94, 0xffcf61, 0.63]]) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.075, radius, 64),
+      new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.12;
+    group.add(ring);
+  }
   group.visible = false;
   return group;
 }
 
 export function buildWarringEnemyCamp(
-  color: number, a: SceneArchetype, flags: THREE.Object3D[], items?: AnimatedSceneProp[], faction = '秦'
+  color: number, a: SceneArchetype, flags: THREE.Object3D[], faction = '秦',
+  playerGeneralId: GeneralId = 'baiqi', items?: AnimatedSceneProp[]
 ) {
   const g = new THREE.Group();
+  const defenders = new THREE.Group();
+  defenders.name = 'enemy-defenders';
+  g.add(defenders);
   watchtower(g, a, 0.12, 2.17, 1.43, false);
   flag(g, flags, color, 0.73, 2.37, 0.62, 1.72, factionGlyph(faction));
   for (const side of [-1, 1]) {
@@ -1001,7 +1050,7 @@ export function buildWarringEnemyCamp(
     box(g, 0x665740, side * 0.98, 1.39, 2.45, 0.33, 2.7, 0.9);
     const guard = buildWarringUnit('archer', color, faction);
     guard.root.position.set(side * 1.83, 2.6, 2.43);
-    g.add(guard.root);
+    defenders.add(guard.root);
   }
   box(g, 0x8b7555, 0, 2.61, 2.4, 2.1, 0.42, 0.94);
   const gate = new THREE.Group();
@@ -1016,7 +1065,10 @@ export function buildWarringEnemyCamp(
   brazier(g, -0.65, 0.14, 1.72, 0.68, items, a === 'changping' ? 2 : 0);
   drum(g, 0.98, 0.15, 1.64, 0.75);
   batch(g);
-  return g;
+  const occupationFlags: THREE.Object3D[] = [];
+  const occupation = buildOccupationStandard(occupationFlags, playerGeneralId, items);
+  g.add(occupation);
+  return { root: g, occupation, occupationFlags };
 }
 
 export function updateAnimatedSceneProps(items: AnimatedSceneProp[], t: number) {

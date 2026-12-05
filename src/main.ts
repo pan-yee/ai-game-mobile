@@ -117,6 +117,7 @@ const btnNextWave = $<HTMLButtonElement>('btn-next-wave');
 const hudBondsEl = $<HTMLElement>('hud-bonds');
 const hudAllusionCountEl = $<HTMLElement>('hud-allusion-count');
 const btnCounterAttack = $<HTMLButtonElement>('btn-counter-attack');
+const btnCameraFocus = $<HTMLButtonElement>('btn-camera-focus');
 const stratagemSlotsEl = $<HTMLElement>('stratagem-slots');
 const padDrawerEl = $<HTMLElement>('pad-drawer');
 const padDrawerTitle = $<HTMLElement>('pad-drawer-title');
@@ -170,6 +171,7 @@ let guideStep = 0; // 0 = inactive, 1..4 = active steps
 
 // ==================== ENGINE & 3D SCENE ====================
 let scene3d: War3DScene | null = null;
+let pendingBattleResult: (() => void) | null = null;
 
 const engine = new War3DEngine(meta, {
   onSfx: (sfx) => audio.play(sfx),
@@ -215,7 +217,11 @@ const engine = new War3DEngine(meta, {
     meta.jade += totalJade;
     if (stats.wave > meta.bestWave) meta.bestWave = stats.wave;
     saveMeta(meta);
-    openResultModal(victory, stats, totalJade, stars);
+    if (victory && engine.siegeCaptureHoldTimer > 0) {
+      pendingBattleResult = () => openResultModal(victory, stats, totalJade, stars);
+    } else {
+      openResultModal(victory, stats, totalJade, stars);
+    }
   }
 });
 
@@ -633,6 +639,7 @@ async function startBattle(
   guideBarEl.classList.add('in-battle');
   closeAllModals();
 
+  pendingBattleResult = null;
   engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
   showToast('战场目标', BATTLE_OBJECTIVES[engine.stage.battleRole]);
   const recommendedPower = getRecommendedPower(engine.stage.id);
@@ -735,7 +742,10 @@ function orderGrandSiege(): boolean {
 
 function leadArmyToSiege(): boolean {
   const launched = engine.leadArmyToSiege();
-  if (launched) setTacticTab('siege');
+  if (launched) {
+    setTacticTab('siege');
+    syncBattleHud();
+  }
   return launched;
 }
 
@@ -843,6 +853,7 @@ function renderPadDrawer(): void {
 
 function syncBattleHud(): void {
   syncFortressHud();
+  btnCameraFocus.classList.toggle('hidden', engine.siegeFocusCampId === null);
   const hpPct = Math.max(0, Math.min(100, (engine.keepHp / Math.max(1, engine.keepMaxHp)) * 100));
   hudKeepFill.style.width = `${hpPct}%`;
   hudKeepText.textContent = `${Math.round(engine.keepHp)} / ${engine.keepMaxHp}`;
@@ -1867,9 +1878,15 @@ minimapCanvas.addEventListener('pointerdown', (e) => {
   const rect = minimapCanvas.getBoundingClientRect();
   const nx = (e.clientX - rect.left) / rect.width;
   const nz = (e.clientY - rect.top) / rect.height;
+  const worldX = nx * 48 - 24;
+  const worldZ = nz * 48 - 24;
+  if (Math.hypot(worldX, worldZ) < 11) {
+    engine.focusCameraHome();
+    syncBattleHud();
+  }
   engine.notifyManualControl(5.0);
-  engine.hero.moveTargetX = Math.max(-22, Math.min(22, nx * 48 - 24));
-  engine.hero.moveTargetZ = Math.max(-22, Math.min(22, nz * 48 - 24));
+  engine.hero.moveTargetX = Math.max(-22, Math.min(22, worldX));
+  engine.hero.moveTargetZ = Math.max(-22, Math.min(22, worldZ));
   audio.play('march');
 });
 
@@ -1919,6 +1936,10 @@ btnCounterAttack.addEventListener('click', () => {
 
 $<HTMLButtonElement>('btn-battle-allusions').addEventListener('click', openAllusionsModal);
 $<HTMLButtonElement>('btn-grand-siege').addEventListener('click', orderGrandSiege);
+btnCameraFocus.addEventListener('click', () => {
+  engine.focusCameraHome();
+  syncBattleHud();
+});
 expandButton.addEventListener('click', () => setExpandDrawer(expandDrawer.classList.contains('hidden')));
 $<HTMLButtonElement>('btn-close-expand').addEventListener('click', () => setExpandDrawer(false));
 $<HTMLButtonElement>('btn-lead-siege').addEventListener('click', leadArmyToSiege);
@@ -2009,6 +2030,11 @@ function tick(now: number): void {
   if (inBattle) {
     engine.step(dt);
     ensureScene3D().render();
+    if (pendingBattleResult && engine.siegeCaptureHoldTimer === 0) {
+      const showResult = pendingBattleResult;
+      pendingBattleResult = null;
+      showResult();
+    }
     hudAcc += dt;
     if (hudAcc >= 0.1) {
       hudAcc = 0;
@@ -2024,6 +2050,8 @@ declare global {
   interface Window {
     __OHMYGAME_PLAYTEST__?: {
       snapshot: () => ReturnType<War3DEngine['snapshot']>;
+      getCameraFocusState: () => ReturnType<War3DScene['getCameraView']> &
+        Pick<War3DEngine, 'siegeFocusCampId' | 'siegeCaptureHoldTimer' | 'playerFactionChar'>;
       reset: (general?: GeneralId, levelId?: number) => Promise<void>;
       selectLevel: (levelId: number) => void;
       setSeed: (seed: number) => void;
@@ -2051,6 +2079,12 @@ declare global {
 
 window.__OHMYGAME_PLAYTEST__ = {
   snapshot: () => engine.snapshot(),
+  getCameraFocusState: () => ({
+    siegeFocusCampId: engine.siegeFocusCampId,
+    siegeCaptureHoldTimer: engine.siegeCaptureHoldTimer,
+    playerFactionChar: engine.playerFactionChar,
+    ...(scene3d?.getCameraView() ?? { camX: 0, camZ: 1.5, zoom: 1 })
+  }),
   reset: async (general = 'baiqi', levelId = selectedLevel) => {
     selectedGeneral = general;
     selectedLevel = levelId;

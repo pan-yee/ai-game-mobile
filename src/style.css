@@ -1230,6 +1230,25 @@ body,
   gap: 6px;
 }
 
+.camera-focus-pill {
+  padding: 3px 8px;
+  border: 1px solid var(--border-gold);
+  border-radius: 999px;
+  background: #141811eb;
+  color: #f8e7b8;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+@media (max-width: 760px), (max-height: 480px) {
+  .camera-focus-pill { padding: 3px 6px; }
+  .camera-focus-detail { display: none; }
+}
+
 .fortress-state {
   padding: 4px 8px;
   border: 1px solid var(--border-gold);
@@ -2476,6 +2495,14 @@ body,
   }
 
   .battle-hud-top > * { flex: none; }
+
+  .hud-sub-strip:has(.camera-focus-pill:not(.hidden)),
+  .hud-status-row:has(.camera-focus-pill:not(.hidden)) {
+    display: contents;
+  }
+
+  .hud-status-row:has(.camera-focus-pill:not(.hidden)) > * { flex: none; }
+  .camera-focus-pill { order: -1; }
 
   #minimap-wrap {
     top: 52px;
