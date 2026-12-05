@@ -170,6 +170,13 @@ export function surfaceTexture(kind: Surface) {
   }, true);
 }
 
+// Workspace-drawn monoline faction insignia on a 100-unit grid.
+const factionStrokes: Readonly<Record<string, string>> = {
+  '秦': 'M25 16H75 M20 26H80 M14 37H86 M51 9Q45 41 11 61 M56 37Q68 51 89 61 M37 58L64 53 M50 56V91 M24 68H77 M48 69Q37 80 21 87 M51 69Q64 80 80 87',
+  '齊': 'M45 9L56 15 M13 23H87 M19 32L33 44L45 30 M55 30L68 43L82 31 M15 50L35 39 M65 40L87 49 M29 50V65Q29 83 17 92 M73 50V91 M40 54H61 M41 65H61 M40 76H61',
+  '趙': 'M13 27H45 M29 13V43 M9 43H49 M32 44V72 M32 58H47 M19 52Q19 73 10 86 M18 66Q40 92 91 87 M67 13V32 M54 20L59 28 M82 19L76 28 M53 77V36H81V74Q81 80 73 77 M54 49H80 M54 62H80',
+};
+
 export function bannerTex(char: string, bgHex: string, borderHex: string, textHex: string) {
   return makeTexture(JSON.stringify([char, bgHex, borderHex, textHex]), ctx => {
     ctx.fillStyle = bgHex;
@@ -179,6 +186,17 @@ export function bannerTex(char: string, bgHex: string, borderHex: string, textHe
     ctx.strokeRect(13, 13, 230, 230);
     ctx.lineWidth = 2;
     ctx.strokeRect(25, 25, 206, 206);
+    const strokes = factionStrokes[char];
+    if (strokes) {
+      ctx.translate(46, 46);
+      ctx.scale(1.64, 1.64);
+      ctx.strokeStyle = textHex;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4.7;
+      ctx.stroke(new Path2D(strokes));
+      return;
+    }
     ctx.fillStyle = textHex;
     ctx.font = 'bold 152px KaiTi, STKaiti, serif';
     ctx.textAlign = 'center';

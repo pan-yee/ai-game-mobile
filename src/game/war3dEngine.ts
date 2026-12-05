@@ -5,9 +5,11 @@ import {
   createPath,
   createSimulation,
   ReplayRecorder,
+  SpatialHashGrid,
   WardspireTowerManager,
   type Grid,
   type GridTowerKind,
+  type EnemySnapshot,
   type Path,
   type ReplayLog,
   type Simulation,
@@ -39,6 +41,9 @@ import expansionData from '../../data/city-expansion.json';
 
 export const GRID_SIZE = 24;
 export const CELL_WORLD = 2.0; // 24 * 2 = 48 world units (-24..+24)
+const SPATIAL_GRID_MIN_UNITS = 48;
+const CROWD_CELL_SIZE = 0.8;
+
 export const TICKS_PER_SECOND = 20;
 export const GRAND_SIEGE_COST = 36;
 const SIEGE_COLUMN: EnemyArchetype[] = ['heavy', 'infantry', 'ram', 'archer', 'heavy', 'bannerman'];
@@ -116,7 +121,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'baiqi',
     name: '白起',
     title: '大秦武安君 · 杀神',
-    portrait: './assets/general-baiqi.webp',
+    portrait: './assets/general-baiqi.webp?v=3.0.1',
     color: 0xd93829,
     heroAtkMult: 1.25,
     heroSpeedMult: 1.05,
@@ -131,7 +136,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'sunbin',
     name: '孙膑',
     title: '齐国军师 · 兵圣',
-    portrait: './assets/general-sunbin.webp',
+    portrait: './assets/general-sunbin.webp?v=3.0.1',
     color: 0x3c8ce7,
     heroAtkMult: 1.08,
     heroSpeedMult: 1.1,
@@ -146,7 +151,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'limu',
     name: '李牧',
     title: '大赵武安君 · 军神',
-    portrait: './assets/general-limu.webp',
+    portrait: './assets/general-limu.webp?v=3.0.1',
     color: 0x2fa4b8,
     heroAtkMult: 1.14,
     heroSpeedMult: 1.24,
@@ -284,6 +289,7 @@ export interface EnemyCamp {
 }
 
 export interface EnemyUnit {
+  crowdSlot?: number;
   heavyHitCount?: number;
   id: number;
   entityId: string; // @wardspire/core EntityId
@@ -313,6 +319,7 @@ export interface EnemyUnit {
 }
 
 export interface AllyUnit {
+  crowdSlot?: number;
   unitClass: AllyUnitClass;
   siegeCamp?: string;
   siegeWaypoint?: number;
@@ -538,6 +545,18 @@ export class War3DEngine {
   enemies: EnemyUnit[] = [];
   enemyByEntityId: Map<string, EnemyUnit> = new Map();
   allies: AllyUnit[] = [];
+  private readonly enemyGrid = new SpatialHashGrid<EnemyUnit>(4);
+  private readonly allyGrid = new SpatialHashGrid<AllyUnit>(4);
+  private readonly standardGrid = new SpatialHashGrid<EnemyUnit>(5.2);
+  private readonly enemyNeighbors: EnemyUnit[] = [];
+  private readonly defenseTargets: EnemyUnit[] = [];
+  private readonly crowdGrid = new SpatialHashGrid<EnemyUnit | AllyUnit>(CROWD_CELL_SIZE);
+  private readonly enemySnapshots = new Map<string, EnemySnapshot>();
+  private enemyGridDirty = true;
+  private enemyGridPopulated = false;
+  private readonly activeStandards: EnemyUnit[] = [];
+  private readonly crowdCellX = new Int32Array(SPATIAL_GRID_MIN_UNITS);
+  private readonly crowdCellZ = new Int32Array(SPATIAL_GRID_MIN_UNITS);
   coins: CoinDrop[] = [];
   projectiles: Projectile3D[] = [];
   fireOxen: FireOx[] = [];
@@ -698,6 +717,8 @@ export class War3DEngine {
   private nextId = 1;
   private rng = 2026;
   private tickAcc = 0;
+  private stepping = false;
+  private pendingVictory = false;
   private pendingCommands: SimulationCommand[] = [];
 
   constructor(meta: MetaProgress, callbacks: War3DCallbacks = {}) {
@@ -821,6 +842,15 @@ export class War3DEngine {
 
     this.enemies = [];
     this.enemyByEntityId.clear();
+    this.enemyGrid.clear();
+    this.enemyGridPopulated = false;
+    this.enemyGridDirty = true;
+    this.enemySnapshots.clear();
+    this.allyGrid.clear();
+    this.standardGrid.clear();
+    this.activeStandards.length = 0;
+    this.crowdGrid.clear();
+    this.enemyNeighbors.length = this.defenseTargets.length = 0;
     this.allies = [];
     this.coins = [];
     this.projectiles = [];
@@ -848,6 +878,7 @@ export class War3DEngine {
     this.waveActive = false;
     this.prepTimer = this.stage.pacing?.initialPrep ?? 5;
     this.spawnQueue = [];
+    this.spawnElapsed = 0;
     this.counterAttackMode = false;
     this.cityLevel = 1;
     this.siegePromptDismissed = this.siegeReadyNotified = this.ledSiege = false;
@@ -856,6 +887,9 @@ export class War3DEngine {
     this.taxTicks.length = 0;
     this.selectedPadId = null;
     this.paused = false;
+    this.speedMult = 1;
+    this.inputMoveX = this.inputMoveZ = 0;
+    this.pendingVictory = false;
     this.awaitingDraft = false;
     this.ended = false;
     this.victory = false;
@@ -1062,6 +1096,7 @@ export class War3DEngine {
   }
 
   buildOrUpgradePad(padId: string, kind?: PadBuildingKind, free = false): boolean {
+    if (!this.canOrderSiege()) return false;
     const pad = this.pads.find((p) => p.id === padId);
     if (!pad) return false;
     const targetKind = pad.kind ?? kind ?? pad.allowedKinds[0];
@@ -1069,16 +1104,12 @@ export class War3DEngine {
 
     const cost = this.getPadCost(pad, targetKind);
     if (cost === null) return false;
-    if (!free && this.gold < cost) return false;
-
-    if (!free) this.gold -= cost;
+    if (!free && !this.canAfford(cost)) return false;
 
     const isWardspireTower =
       targetKind === 'crossbow' || targetKind === 'catapult' || targetKind === 'beacon';
 
     if (!pad.kind) {
-      pad.kind = targetKind;
-      pad.level = 1;
       if (isWardspireTower) {
         const tid = `wt_${pad.id}_${this.nextId++}`;
         const res = this.towerManager.deploy({
@@ -1089,23 +1120,27 @@ export class War3DEngine {
           level: 1,
           targeting: targetKind === 'catapult' ? 'strongest' : 'first'
         });
-        if (res.ok) pad.wardspireTowerId = tid;
-      } else if (targetKind === 'barracks') {
+        if (!res.ok) return false;
+        pad.wardspireTowerId = tid;
+      }
+      pad.kind = targetKind;
+      pad.level = 1;
+      if (targetKind === 'barracks') {
         this.spawnBarracksSquad(pad);
       } else if (targetKind === 'farm') {
         this.dropCoins(pad.x, pad.z, 5, 2);
       }
     } else {
+      if (pad.wardspireTowerId && !this.towerManager.upgrade(pad.wardspireTowerId).ok) return false;
       pad.level += 1;
-      if (pad.wardspireTowerId) {
-        this.towerManager.upgrade(pad.wardspireTowerId);
-      } else if (targetKind === 'barracks') {
+      if (targetKind === 'barracks') {
         this.spawnBarracksSquad(pad);
       } else if (targetKind === 'farm') {
         this.dropCoins(pad.x, pad.z, 6, 2);
       }
     }
 
+    if (!free) this.gold -= cost;
     pad.fireFlash = 1;
     pad.standProgress = 0;
     this.stats.towersBuilt += 1;
@@ -1144,7 +1179,7 @@ export class War3DEngine {
   }
 
   feastArmy(): boolean {
-    if (this.ended || this.paused || this.awaitingDraft || this.gold < 35) return false;
+    if (!this.canOrderSiege() || this.armyFeastTimer > 0 || !this.canAfford(35)) return false;
     this.gold -= 35;
     this.armyFeastTimer = 12;
     this.callbacks.onSfx?.('cheer');
@@ -1153,7 +1188,7 @@ export class War3DEngine {
   }
 
   forgeWeapons(): boolean {
-    if (this.ended || this.paused || this.awaitingDraft || this.gold < this.forgeCost) return false;
+    if (!this.canOrderSiege() || !this.canAfford(this.forgeCost)) return false;
     this.gold -= this.forgeCost;
     this.forgeLevel++;
     this.callbacks.onSfx?.('forge');
@@ -1411,7 +1446,7 @@ export class War3DEngine {
   recruitSquad(kind: RecruitSquad): boolean {
     if (!this.canOrderSiege() || !Object.hasOwn(RECRUIT_SQUADS, kind)) return false;
     const squad = RECRUIT_SQUADS[kind];
-    if (this.gold < squad.cost || this.getArmyPopulation() + squad.units.length > this.getMaxArmyCap() + ARMY_BURST_ALLOWANCE) return false;
+    if (!this.canAfford(squad.cost) || this.getArmyPopulation() + squad.units.length > this.getMaxArmyCap() + ARMY_BURST_ALLOWANCE) return false;
     this.gold -= squad.cost;
     squad.units.forEach((unitClass, index) => {
       const angle = index * Math.PI * 2 / squad.units.length;
@@ -1422,7 +1457,7 @@ export class War3DEngine {
 
   upgradeCityProsperity(): boolean {
     const cost = CITY_PROSPERITY_COSTS[this.cityLevel - 1];
-    if (!this.canOrderSiege() || cost === undefined || this.gold < cost) return false;
+    if (!this.canOrderSiege() || cost === undefined || !this.canAfford(cost)) return false;
     this.gold -= cost;
     const previousMultiplier = this.cityArmyMultiplier;
     this.cityLevel++;
@@ -1563,7 +1598,7 @@ export class War3DEngine {
   }
 
   private isGrandSiegeReady(): boolean {
-    return this.canOrderSiege() && this.grandSiegeCd <= 0 && this.gold >= GRAND_SIEGE_COST &&
+    return this.canOrderSiege() && this.grandSiegeCd <= 0 && this.canAfford(GRAND_SIEGE_COST) &&
       this.camps.some(camp => !camp.destroyed);
   }
 
@@ -1596,13 +1631,17 @@ export class War3DEngine {
   }
 
   private canOrderSiege(): boolean {
-    return !this.ended && !this.paused && !this.awaitingDraft;
+    return !this.ended && !this.paused && !this.awaitingDraft && this.keepHp > 0;
+  }
+
+  private canAfford(cost: number): boolean {
+    return Number.isFinite(this.gold) && this.gold >= cost && Number.isFinite(cost) && cost >= 0;
   }
 
   castTactic(id: string): boolean {
     const card = Object.hasOwn(SIEGE_TACTIC_MAP, id) ? SIEGE_TACTIC_MAP[id] : undefined;
     const camps = this.camps.filter(c => !c.destroyed);
-    if (!card || !this.canOrderSiege() || this.gold < card.cost || (this.tacticCooldowns[id] ?? 0) > 0 ||
+    if (!card || !this.canOrderSiege() || !this.canAfford(card.cost) || (this.tacticCooldowns[id] ?? 0) > 0 ||
       (card.doctrine === 'siege' && !camps.length) ||
       (id === 'siege_ladders' && this.getArmyPopulation() + 7 > this.getMaxArmyCap() + ARMY_BURST_ALLOWANCE)) return false;
     this.gold -= card.cost;
@@ -1834,7 +1873,8 @@ export class War3DEngine {
 
     // The column holds its heading around turns. Ranged escorts fire while advancing.
     if (a.unitClass !== 'siege_ram' && a.attackCd <= 0) {
-      const enemy = this.enemies.find(e => e.hp > 0 && e.charmTimer <= 0 && Math.hypot(e.x - a.x, e.z - a.z) < a.range);
+      const enemy = this.findNearestEnemy(a.x, a.z, a.range,
+        e => e.hp > 0 && e.charmTimer <= 0 && (e.x - a.x) ** 2 + (e.z - a.z) ** 2 < a.range ** 2);
       if (enemy) {
         this.queueEnemyDamage(enemy, this.attackWithAlly(a, enemy.x, enemy.z));
         a.attackCd = 0.8;
@@ -1929,11 +1969,11 @@ export class War3DEngine {
   }
 
   castStratagem(stratagemId: string): boolean {
-    if (this.ended || this.awaitingDraft) return false;
-    const s = STRATAGEM_MAP[stratagemId];
+    if (!this.canOrderSiege()) return false;
+    const s = Object.hasOwn(STRATAGEM_MAP, stratagemId) ? STRATAGEM_MAP[stratagemId] : undefined;
     if (!s) return false;
     const cd = this.stratagemCooldowns[stratagemId] ?? 0;
-    if (cd > 0 || this.gold < s.cost) return false;
+    if (cd > 0 || !this.canAfford(s.cost)) return false;
 
     const mods = this.getMods();
     this.gold -= s.cost;
@@ -2286,7 +2326,7 @@ export class War3DEngine {
   }
 
   private damageCamp(camp: EnemyCamp, dmg: number, heroHit = false): void {
-    if (camp.destroyed) return;
+    if (this.ended || camp.destroyed || !Number.isFinite(dmg) || dmg <= 0) return;
     if (heroHit) this.bloodlustHeal(Math.min(dmg, camp.hp));
     camp.hp = Math.max(0, camp.hp - dmg);
     camp.hitFlash = 1;
@@ -2327,7 +2367,8 @@ export class War3DEngine {
         } else {
           this.siegeFocusCampId = camp.id;
           this.siegeCaptureHoldTimer = VICTORY_HOLD_SECONDS;
-          this.finishBattle(true);
+          if (this.stepping) this.pendingVictory = true;
+          else this.finishBattle(true);
         }
       }
     }
@@ -2428,13 +2469,18 @@ export class War3DEngine {
     }
     if (this.paused || this.awaitingDraft) return;
     const scaled = Math.min(rawDt, 0.05) * this.speedMult;
-    if (scaled <= 0) return;
+    if (!Number.isFinite(scaled) || scaled <= 0) return;
 
     this.tickAcc += scaled;
     let guard = 0;
     while (this.tickAcc >= FIXED_DT && guard < 6 && !this.ended && !this.awaitingDraft) {
       this.tickAcc -= FIXED_DT;
-      this.stepFixed(FIXED_DT);
+      this.stepping = true;
+      try {
+        this.stepFixed(FIXED_DT);
+      } finally {
+        this.stepping = false;
+      }
       guard++;
     }
   }
@@ -2505,6 +2551,7 @@ export class War3DEngine {
       this.stratagemCooldowns[k] = Math.max(0, this.stratagemCooldowns[k] - dt);
     }
 
+    this.enemyGridDirty = true;
     // 1. Update Hero movement, Thronefall stand-to-build, auto-combat & coin magnet!
     this.updateHero(dt);
 
@@ -2531,20 +2578,102 @@ export class War3DEngine {
 
     // 5. Sync EnemyUnits from Wardspire Snapshot & Events
     this.syncEnemiesFromWardspire(frame.snapshot, frame.events, dt);
+    this.enemyGridDirty = true;
 
     // 6. Update Friendly Barracks Soldiers & Fire Oxen
     this.updateAllies(dt);
+    this.updateCrowdSpacing();
     this.updateFireOxen(dt);
 
     // 7. Update Projectiles & VFX
     this.updateProjectilesAndVfx(dt);
 
     // 8. Wave Director
-    this.updateWaveDirector(dt);
+    if (this.keepHp > 0 && !this.pendingVictory) this.updateWaveDirector(dt);
 
     // 9. Keep survival check
     if (this.keepHp <= 0) {
       this.finishBattle(false);
+    } else if (this.pendingVictory) {
+      this.finishBattle(true);
+    }
+  }
+
+  private get useSpatialGrid(): boolean {
+    return this.enemies.length + this.allies.length >= SPATIAL_GRID_MIN_UNITS;
+  }
+
+  private rebuildEnemyGrid(): void {
+    if (!this.enemyGridDirty && this.enemyGridPopulated) return;
+    this.enemyGridDirty = false;
+    this.enemyGridPopulated = true;
+    this.enemyGrid.clear();
+    for (const enemy of this.enemies) if (enemy.hp > 0) this.enemyGrid.insert(enemy);
+  }
+
+  private get indexedEnemies(): SpatialHashGrid<EnemyUnit> | undefined {
+    if (this.useSpatialGrid) {
+      this.rebuildEnemyGrid();
+      return this.enemyGrid;
+    }
+    if (this.enemyGridPopulated) {
+      this.enemyGrid.clear();
+      this.enemyGridPopulated = false;
+    }
+  }
+
+  private findNearestEnemy(x: number, z: number, radius: number, predicate: (enemy: EnemyUnit) => boolean) {
+    const grid = this.indexedEnemies;
+    return grid ? grid.findNearest(x, z, radius, predicate)
+      : this.findNearestUnit(this.enemies, x, z, radius, predicate);
+  }
+
+  private findNearestUnit<T extends EnemyUnit | AllyUnit>(
+    units: readonly T[], x: number, z: number, radius: number, predicate: (unit: T) => boolean
+  ): T | undefined {
+    let nearest: T | undefined;
+    let best = radius * radius;
+    for (const unit of units) {
+      const distance = (unit.x - x) ** 2 + (unit.z - z) ** 2;
+      if (distance <= best && (!nearest || distance < best) && unit.hp > 0 && predicate(unit)) {
+        nearest = unit;
+        best = distance;
+      }
+    }
+    return nearest;
+  }
+
+  private queryEnemies(x: number, z: number, radius: number, out: EnemyUnit[]): EnemyUnit[] {
+    const grid = this.indexedEnemies;
+    if (grid) return grid.queryRadius(x, z, radius, out);
+    out.length = 0;
+    const radiusSquared = radius * radius;
+    for (const enemy of this.enemies) {
+      if (enemy.hp > 0 && (enemy.x - x) ** 2 + (enemy.z - z) ** 2 <= radiusSquared) out.push(enemy);
+    }
+    return out;
+  }
+
+  private updateCrowdSpacing(): void {
+    this.crowdGrid.clear();
+    if (this.useSpatialGrid) {
+      for (const enemy of this.enemies) enemy.crowdSlot = this.crowdGrid.insert(enemy);
+      for (const ally of this.allies) ally.crowdSlot = this.crowdGrid.insert(ally);
+      return;
+    }
+    const enemyCount = this.enemies.length;
+    const total = enemyCount + this.allies.length;
+    for (let i = 0; i < total; i++) {
+      const unit = i < enemyCount ? this.enemies[i] : this.allies[i - enemyCount];
+      const x = Math.floor(unit.x / CROWD_CELL_SIZE);
+      const z = Math.floor(unit.z / CROWD_CELL_SIZE);
+      let slot = 0;
+      for (let j = 0; j < i; j++) {
+        if (this.crowdCellX[j] === x && this.crowdCellZ[j] === z) slot++;
+      }
+      this.crowdCellX[i] = x;
+      this.crowdCellZ[i] = z;
+      unit.crowdSlot = slot;
     }
   }
 
@@ -2656,17 +2785,10 @@ export class War3DEngine {
 
     // Hero auto-combat: strike nearest enemy or enemy camp within 6.2 units!
     if (this.hero.attackCd <= 0) {
-      let nearestEnemy: EnemyUnit | null = null;
       const weapon = HERO_WEAPON_MAP[this.heroWeaponId];
-      let nearestD = 6.4 + weapon.rangeBonus;
-      for (const e of this.enemies) {
-        if (e.hp <= 0 || e.charmTimer > 0) continue;
-        const d = Math.hypot(e.x - this.hero.x, e.z - this.hero.z);
-        if (d < nearestD) {
-          nearestD = d;
-          nearestEnemy = e;
-        }
-      }
+      const range = 6.4 + weapon.rangeBonus;
+      const nearestEnemy = this.findNearestEnemy(this.hero.x, this.hero.z, range,
+        e => e.hp > 0 && e.charmTimer <= 0 && (e.x - this.hero.x) ** 2 + (e.z - this.hero.z) ** 2 < range * range);
 
       if (nearestEnemy) {
         const isCrit = this.rand() < mods.critChance + weapon.critBonus;
@@ -2680,7 +2802,7 @@ export class War3DEngine {
 
         // Military 6-bond sword wave AoE!
         if (this.bondCounts.military >= 6) {
-          for (const other of this.enemies) {
+          for (const other of this.queryEnemies(nearestEnemy.x, nearestEnemy.z, 3.4, this.enemyNeighbors)) {
             if (other.id !== nearestEnemy.id && other.hp > 0 && other.charmTimer <= 0 && Math.hypot(other.x - nearestEnemy.x, other.z - nearestEnemy.z) < 3.4) {
               this.queueEnemyDamage(other, Math.round(dmg * 0.55), true, isCrit);
             }
@@ -2776,9 +2898,10 @@ export class War3DEngine {
       const flame = pad.kind === 'flamethrower';
       const spec = SIEGE_TOWERS[flame ? 1 : 0];
       const range = (spec.range + (pad.level - 1) * 1.2) * mods.towerRange;
-      const candidates = this.enemies.filter(e => e.hp > 0 && e.charmTimer <= 0).map(e => ({
+      const candidates = this.queryEnemies(pad.x, pad.z, range, this.enemyNeighbors)
+        .filter(e => e.hp > 0 && e.charmTimer <= 0).map(e => ({
         e, x: e.x - pad.x, z: e.z - pad.z, distance: Math.hypot(e.x - pad.x, e.z - pad.z)
-      })).filter(e => e.distance > 0.01 && e.distance <= range).sort((a, b) => a.distance - b.distance);
+      })).filter(e => e.distance > 0.01).sort((a, b) => a.distance - b.distance || a.e.id - b.e.id);
       const first = candidates[0];
       if (!first) continue;
       const nx = first.x / first.distance;
@@ -2813,10 +2936,24 @@ export class War3DEngine {
   }
 
   private updateEnemyTactics(dt: number): void {
-    const standards = this.enemies.filter(e => e.archetype === 'bannerman' && e.charmTimer <= 0 && e.hp > 0);
+    this.standardGrid.clear();
+    this.allyGrid.clear();
+    const indexed = this.useSpatialGrid;
+    const alive = (unit: AllyUnit) => unit.hp > 0;
+    this.activeStandards.length = 0;
+    if (indexed) for (const a of this.allies) if (alive(a)) this.allyGrid.insert(a);
+    for (const e of this.enemies) {
+      if (e.archetype !== 'bannerman' || e.charmTimer > 0 || e.hp <= 0) continue;
+      if (indexed) this.standardGrid.insert(e);
+      else this.activeStandards.push(e);
+    }
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
-      e.auraBuff = e.charmTimer <= 0 && standards.some(b => b !== e && Math.hypot(b.x - e.x, b.z - e.z) < 5.2);
+      const otherStandard = (b: EnemyUnit) =>
+        b !== e && (b.x - e.x) ** 2 + (b.z - e.z) ** 2 < 5.2 ** 2;
+      e.auraBuff = e.charmTimer <= 0 && (indexed
+        ? this.standardGrid.findNearest(e.x, e.z, 5.2, otherStandard)
+        : this.findNearestUnit(this.activeStandards, e.x, e.z, 5.2, otherStandard)) !== undefined;
       const baseSpeed = ENEMY_ARCHETYPES[e.archetype].speed * (this.endlessMutator === 'swift_steeds' ? 1.22 : 1);
       e.siegeSlowTimer = Math.max(0, (e.siegeSlowTimer ?? 0) - dt);
       let speed = Math.round(baseSpeed * (e.auraBuff ? 1.25 : 1) * (e.slowTimer > 0 ? 0.55 : 1) * (e.siegeSlowTimer > 0 ? 0.35 : 1));
@@ -2825,7 +2962,10 @@ export class War3DEngine {
       if (e.charmTimer <= 0 && e.stunTimer <= 0) {
         const ranged = e.archetype === 'archer';
         const range = ranged ? 7 : 1.7;
-        const ally = this.allies.find(a => a.hp > 0 && Math.hypot(a.x - e.x, a.z - e.z) <= range);
+        const ally = ranged || e.attackCd <= dt
+          ? indexed ? this.allyGrid.findNearest(e.x, e.z, range, alive)
+            : this.findNearestUnit(this.allies, e.x, e.z, range, alive)
+          : undefined;
         const keepInRange = ranged && Math.hypot(e.x, e.z) <= range;
         if (ranged && (ally || keepInRange)) speed = 0;
         e.attackCd -= dt;
@@ -3132,6 +3272,7 @@ export class War3DEngine {
   }
 
   private evaluateWardspireTowers(): void {
+    if (this.towerManager.size === 0) return;
     const snap = this.simulation.snapshot();
     if (snap.enemies.length === 0) return;
     const mods = this.getMods();
@@ -3213,7 +3354,9 @@ export class War3DEngine {
     events: readonly any[],
     dt: number
   ): void {
-    const snapMap = new Map(snapshot.enemies.map((e) => [e.id as string, e]));
+    const snapMap = this.enemySnapshots;
+    snapMap.clear();
+    for (const snapshotEnemy of snapshot.enemies) snapMap.set(snapshotEnemy.id, snapshotEnemy);
 
     for (const ev of events) {
       if (ev.type === 'enemy-defeated') {
@@ -3278,7 +3421,8 @@ export class War3DEngine {
     }
 
     const burnMult = 1 + this.getMods().burnBonus;
-    for (const u of this.enemies) {
+    for (let i = 0, count = this.enemies.length; i < count; i++) {
+      const u = this.enemies[i];
       const ws = snapMap.get(u.entityId);
       if (!ws || u.hp <= 0) {
         u.hp = 0;
@@ -3348,14 +3492,21 @@ export class War3DEngine {
       }
     }
 
-    this.enemies = this.enemies.filter((u) => u.hp > 0 && this.enemyByEntityId.has(u.entityId));
-    const liveBoss = this.enemies.find((u) => u.archetype === 'boss');
+    let remaining = 0;
+    let liveBoss: EnemyUnit | undefined;
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || !this.enemyByEntityId.has(enemy.entityId)) continue;
+      this.enemies[remaining++] = enemy;
+      if (!liveBoss && enemy.archetype === 'boss') liveBoss = enemy;
+    }
+    this.enemies.length = remaining;
     this.activeBoss = liveBoss
       ? { name: this.stage.bossName, hp: Math.round(liveBoss.hp), maxHp: liveBoss.maxHp }
       : null;
   }
 
   private updateAllies(dt: number): void {
+    if (this.allies.length === 0) return;
     const manual = !this.autoBattle;
     const orderedCamp = this.camps.find(c => c.id === this.manualTargetCampId && !c.destroyed);
     if (!orderedCamp) this.manualTargetCampId = null;
@@ -3363,6 +3514,7 @@ export class War3DEngine {
       ? orderedCamp ?? this.nearestEnemyCity(this.hero.x, this.hero.z) : undefined;
     const defending = manual && this.manualStance === 'defend';
     const anchor = defending ? { x: 0, z: 0 } : this.manualRallyPoint ?? this.hero;
+    if (manual) this.queryEnemies(anchor.x, anchor.z, defending ? 11 : 7.5, this.defenseTargets);
     for (let i = this.allies.length - 1; i >= 0; i--) {
       const a = this.allies[i];
       if (a.hp <= 0) {
@@ -3394,14 +3546,16 @@ export class War3DEngine {
       let targetX = 0;
       let targetZ = 0;
       let nearestEnemy: EnemyUnit | null = null;
-      let bestD = manual ? Infinity : this.counterAttackMode ? 8 : 16;
+      const range = this.counterAttackMode ? 8 : 16;
+      let bestDistanceSquared = manual ? Infinity : range * range;
 
-      for (const e of this.enemies) {
+      const targets = manual ? this.defenseTargets : this.queryEnemies(a.x, a.z, range, this.enemyNeighbors);
+      for (const e of targets) {
         if (e.hp <= 0 || e.charmTimer > 0) continue;
-        if (manual && Math.hypot(e.x - anchor.x, e.z - anchor.z) > (defending ? 11 : 7.5)) continue;
-        const d = Math.hypot(e.x - a.x, e.z - a.z);
-        if (d < bestD) {
-          bestD = d;
+        const distanceSquared = (e.x - a.x) ** 2 + (e.z - a.z) ** 2;
+        if (distanceSquared < bestDistanceSquared ||
+            (distanceSquared === bestDistanceSquared && nearestEnemy && e.id < nearestEnemy.id)) {
+          bestDistanceSquared = distanceSquared;
           nearestEnemy = e;
         }
       }
@@ -3409,14 +3563,14 @@ export class War3DEngine {
       if (nearestEnemy) {
         targetX = nearestEnemy.x;
         targetZ = nearestEnemy.z;
-        if (bestD < a.range) {
+        if (bestDistanceSquared < a.range * a.range) {
           a.yaw = Math.atan2(targetX - a.x, targetZ - a.z);
           if (a.attackCd <= 0) {
             this.queueEnemyDamage(nearestEnemy, this.attackWithAlly(a, targetX, targetZ), false, a.unitClass === 'siege_ram');
             if (a.unitClass === 'chariot' || a.unitClass === 'mohist_pyro') {
               const radius = a.unitClass === 'chariot' ? 1.9 : 2.4;
-              for (const e of this.enemies) {
-                if (e.hp <= 0 || e.charmTimer > 0 || Math.hypot(e.x - targetX, e.z - targetZ) > radius) continue;
+              for (const e of this.queryEnemies(targetX, targetZ, radius, this.enemyNeighbors)) {
+                if (e.hp <= 0 || e.charmTimer > 0) continue;
                 if (e !== nearestEnemy) this.queueEnemyDamage(e, a.atk * this.allyAttackMultiplier(a) * 0.55);
                 if (a.unitClass === 'mohist_pyro') e.burnTimer = Math.max(e.burnTimer, 2);
               }
@@ -3476,13 +3630,14 @@ export class War3DEngine {
   }
 
   private updateFireOxen(dt: number): void {
+    if (this.fireOxen.length === 0) return;
     for (let i = this.fireOxen.length - 1; i >= 0; i--) {
       const ox = this.fireOxen[i];
       ox.remaining -= dt;
       ox.x += ox.vx * dt;
       ox.z += ox.vz * dt;
 
-      for (const e of this.enemies) {
+      for (const e of this.queryEnemies(ox.x, ox.z, 2.8, this.enemyNeighbors)) {
         if (e.hp > 0 && Math.hypot(e.x - ox.x, e.z - ox.z) < 2.8) {
           this.queueEnemyDamage(e, Math.round(ox.damage * dt * 5));
           e.burnTimer = Math.max(e.burnTimer, 3.5);
@@ -3716,6 +3871,9 @@ export class War3DEngine {
 
   private finishBattle(victory: boolean): void {
     if (this.ended) return;
+    victory = victory && this.keepHp > 0;
+    this.pendingVictory = false;
+    if (!victory) this.siegeCaptureHoldTimer = 0;
     this.ended = true;
     this.victory = victory;
     const hpRatio = this.keepHp / Math.max(1, this.keepMaxHp);

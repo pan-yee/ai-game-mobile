@@ -60,7 +60,7 @@ body,
   inset: 0;
   background:
     linear-gradient(180deg, rgba(16, 20, 14, 0.52) 0%, rgba(15, 18, 13, 0.86) 55%, rgba(12, 15, 10, 0.96) 100%),
-    url('/assets/hero-banner.webp') center / cover no-repeat;
+    url('/assets/hero-banner.webp?v=3.0.1') center / cover no-repeat;
   z-index: 0;
 }
 
@@ -3099,4 +3099,72 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .has-upgrade-dot::after, #ult-cutin::before, .ult-ink-slash { animation: none; }
   #ult-cutin::before { opacity: 0; }
+}
+.settings-card { width: min(100%, 30rem); overflow-y: auto; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block: 0.75rem; }
+.settings-actions button {
+  flex: 1 1 auto;
+  min-height: 2.75rem;
+  padding-inline: 0.7rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: #282e22;
+  color: var(--text-main);
+  font: inherit;
+  cursor: pointer;
+}
+.settings-actions #btn-settings-resume {
+  background: var(--gold);
+  color: var(--bg-deep);
+  font-weight: 700;
+}
+.settings-card :focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
+.settings-card summary { padding-block: 0.65rem; cursor: pointer; }
+.settings-card label, .settings-footer {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.5rem;
+}
+.settings-card input { accent-color: #e7b758; }
+.settings-card input[type="range"] { width: min(38vw, 12rem); }
+.settings-card input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
+.settings-footer { border-top: 1px solid #ab895866; margin-top: 0.75rem; }
+.settings-footer a { color: #f4d182; }
+
+
+.battle-top-stack { display: contents; }
+
+@media (max-width: 480px) and (orientation: portrait) {
+  .battle-top-stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top));
+    inset-inline: 8px;
+    gap: 4px;
+    pointer-events: none;
+  }
+
+  .battle-top-stack .battle-hud-top {
+    position: relative;
+    inset: auto;
+  }
+
+  #guide-bar.in-battle {
+    position: relative;
+    inset: auto;
+    width: auto;
+    padding: 6px 8px;
+    gap: 4px 8px;
+  }
+
+  #guide-bar.in-battle .guide-body { gap: 3px; }
+  #guide-bar.in-battle .guide-text { font-size: 12px; line-height: 1.35; }
+  #guide-bar.in-battle :is(.btn-guide-next, .btn-guide-skip) { padding: 5px 12px; min-height: 34px; }
+
+  #screen-battle:has(#guide-bar.in-battle:not(.hidden)) .battle-toast {
+    display: none;
+  }
 }

@@ -25,7 +25,7 @@ import {
   type DailyMutator,
   type PullResult
 } from './game/retention.ts';
-import { War3DScene } from './game/scene3d.ts';
+import type { War3DScene } from './game/scene3d.ts';
 import {
   ACHIEVEMENTS,
   canClaimDaily,
@@ -37,6 +37,7 @@ import {
   loadMeta,
   saveMeta,
   TECH_CONFIG,
+  recordCampaignVictory,
   type MetaProgress
 } from './game/storage.ts';
 import {
@@ -81,9 +82,23 @@ let pendingPowerWarning: number | undefined;
 let appToastTimer: number | undefined;
 
 const audio = new AudioSystem();
+audio.applySettings(meta.settings);
 
 // ==================== DOM REFS ====================
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const modalSettings = $('modal-settings');
+let settingsTrigger: HTMLElement | null = null;
+let pausedBeforeSettings = false;
+const volumeKeys = ['masterVolume', 'bgmVolume', 'sfxVolume'] as const;
+const flagKeys = ['screenShake', 'showDamageNumbers', 'rememberBattleMode'] as const;
+const lastPurchaseClick = new Map<string, number>();
+
+function purchaseClick(key: string, purchase: () => void): void {
+  const now = performance.now();
+  if (now - (lastPurchaseClick.get(key) ?? -Infinity) < 300) return;
+  lastPurchaseClick.set(key, now);
+  purchase();
+}
 
 const screenLobby = $<HTMLElement>('screen-lobby');
 const screenBattle = $<HTMLElement>('screen-battle');
@@ -244,11 +259,7 @@ const engine = new War3DEngine(meta, {
           screenLobby.classList.remove('lobby-newbie-compact');
           $('btn-expand-lobby-modes').classList.add('hidden');
         }
-        const prevStars = meta.levelStars[engine.levelId] ?? 0;
-        meta.levelStars[engine.levelId] = Math.max(prevStars, stars);
-        if (engine.levelId >= meta.unlockedLevel && engine.levelId < TOTAL_CAMPAIGN_STAGES) {
-          meta.unlockedLevel = engine.levelId + 1;
-        }
+        recordCampaignVictory(meta, engine.levelId, stars);
       }
     }
     meta.jade += totalJade;
@@ -265,9 +276,18 @@ const engine = new War3DEngine(meta, {
   }
 });
 
-function ensureScene3D(): War3DScene {
+let sceneModule: Promise<typeof import('./game/scene3d.ts')> | undefined;
+
+function loadScene3D() {
+  return sceneModule ??= import('./game/scene3d.ts').catch(error => {
+    sceneModule = undefined;
+    throw error;
+  });
+}
+
+function ensureScene3D(Scene: typeof War3DScene): War3DScene {
   if (!scene3d) {
-    scene3d = new War3DScene(threeStage, engine, {
+    scene3d = new Scene(threeStage, engine, {
       onSelectPad: (padId) => {
         engine.selectedPadId = padId;
         if (padId) {
@@ -690,24 +710,45 @@ async function startBattle(
 ): Promise<void> {
   if (startingBattle) return;
   startingBattle = true;
+  const level = levelOverride ?? selectedLevel;
+  const general = selectedGeneral;
+  try {
+    audio.unlockAndStartBgm();
+    const { War3DScene } = await loadScene3D();
+    enterBattle(War3DScene, general, level, mode, mutators);
+  } catch (error) {
+    console.error('Battle startup failed', error);
+    returnToLobby();
+    showAppNotice('战场加载失败', '请检查连接后重试。');
+  } finally {
+    startingBattle = false;
+  }
+}
+
+function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number, mode: BattleMode, mutators: DailyMutator[]): void {
   activeMode = mode;
   activeDailyMutators = mutators;
-  if (levelOverride !== undefined) selectedLevel = levelOverride;
-  activeChapter = getCampaignStage(selectedLevel).chapter;
-  startingBattle = false;
-  audio.unlockAndStartBgm();
+  selectedGeneral = general;
+  selectedLevel = level;
+  activeChapter = getCampaignStage(level).chapter;
   audio.play('drum');
 
   screenLobby.classList.remove('active');
   screenBattle.classList.add('active');
   inBattle = true;
   guideBarEl.classList.add('in-battle');
-  screenBattle.append(guideBarEl);
+  screenBattle.querySelector('.battle-hud-top')?.after(guideBarEl);
   closeAllModals();
 
   window.clearTimeout(pendingBattleResult);
   pendingBattleResult = undefined;
   engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
+  engine.setAutoBattle(!meta.settings.rememberBattleMode || meta.settings.preferredAutoBattle);
+  keysDown.clear();
+  resetJoystick();
+  lastPurchaseClick.clear();
+  $('btn-speed').textContent = '1x';
+  $('btn-speed').classList.remove('active');
   showToast('战场目标', BATTLE_OBJECTIVES[engine.stage.battleRole]);
   const recommendedPower = getRecommendedPower(engine.stage.id);
   pendingPowerWarning = computeAccountPower(meta) < recommendedPower * 0.75 ? recommendedPower : undefined;
@@ -723,18 +764,19 @@ async function startBattle(
   ultIconEl.textContent = gProf.ultimateIcon;
   ultNameEl.textContent = gProf.ultimateName;
   ultCutinPortrait.src = gProf.portrait;
-  const sc = ensureScene3D();
+  const needsRebuild = scene3d !== null;
+  const sc = ensureScene3D(Scene);
   sc.setRank(getPlayerRank(meta).current);
   sc.setGraphicsQuality(meta.graphicsQuality);
   btnArmoryQuality.textContent = btnQualityEl.textContent = meta.graphicsQuality === 'high' ? '✨高清' : '🔋省电';
-  sc.rebuildWorldHooks();
+  if (needsRebuild) sc.rebuildWorldHooks();
   sc.resize();
   controlsHintEl.classList.remove('hidden');
   setTimeout(() => controlsHintEl.classList.add('hidden'), 6500);
   padDrawerEl.classList.add('hidden');
   renderBattleStratagemDock();
   syncBattleHud();
-  if (guideStep === 1 || guideStep === 2) {
+  if (guideStep === 1 || guideStep === 2 || (!meta.onboardingDone && guideStep === 0)) {
     showGuideStep(3);
   }
 }
@@ -867,7 +909,7 @@ function syncFortressHud(): void {
     ? '🏛️ 王城繁荣已达上限'
     : `🏛️ 扩建王城 Lv.${cityLevel}→${cityLevel + 1} ${prosperityCost}🪙`;
   prosperityButton.disabled = !canAct || prosperityCost === undefined || gold < prosperityCost;
-  feastButton.disabled = !canAct || gold < 35;
+  feastButton.disabled = !canAct || gold < 35 || engine.armyFeastTimer > 0;
   feastButton.textContent = engine.armyFeastTimer > 0
     ? `🔥 犒赏三军 35🪙 · ${Math.ceil(engine.armyFeastTimer)}s`
     : '🔥 犒赏三军 35🪙';
@@ -927,13 +969,13 @@ function renderPadDrawer(): void {
         <div class="pb-top"><span>${cfg.icon} ${actionLabel}</span><span class="pb-cost">🪙 ${cost}</span></div>
         <div class="pb-desc">${cfg.desc}</div>
       `;
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', () => purchaseClick(`pad:${pad.id}`, () => {
         if (engine.buildOrUpgradePad(pad.id, kind)) {
           lastPadDrawerKey = '';
           renderPadDrawer();
           syncBattleHud();
         }
-      });
+      }));
     }
     padDrawerActions.appendChild(btn);
   }
@@ -944,7 +986,7 @@ function renderPadDrawer(): void {
     demolish.className = 'pad-build-btn';
     demolish.textContent = `♻️ 拆除返还 ${engine.getDemolitionRefund(pad)}🪙`;
     demolish.disabled = engine.ended || engine.paused || engine.awaitingDraft;
-    demolish.addEventListener('click', () => demolishPad(pad.id));
+    demolish.addEventListener('click', () => purchaseClick(`pad:${pad.id}`, () => demolishPad(pad.id)));
     padDrawerActions.appendChild(demolish);
   }
 }
@@ -1809,6 +1851,8 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
 }
 
 function closeAllModals(): void {
+  modalSettings.classList.add('hidden');
+  settingsTrigger = null;
   modalStratagems.classList.add('hidden');
   modalAllusions.classList.add('hidden');
   modalDraft.classList.add('hidden');
@@ -1846,6 +1890,19 @@ function syncHeroInput(): void {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (!modalSettings.classList.contains('hidden')) {
+    if (e.code === 'Escape') closeSettings();
+    if (e.code === 'Tab') {
+      const controls = [...modalSettings.querySelectorAll<HTMLElement>('button, input, summary, a')]
+        .filter(control => control.getClientRects().length > 0);
+      const boundary = e.shiftKey ? controls[0] : controls.at(-1);
+      if (document.activeElement === boundary) {
+        e.preventDefault();
+        (e.shiftKey ? controls.at(-1) : controls[0])?.focus();
+      }
+    }
+    return;
+  }
   const target = e.target instanceof HTMLElement ? e.target : undefined;
   if (!inBattle || engine.ended || fieldGuide.open ||
       isBattleTypingTarget(target?.tagName, target?.isContentEditable) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1948,12 +2005,12 @@ $<HTMLButtonElement>('btn-replay-guide').addEventListener('click', () => {
   audio.play('ui');
   showGuideStep(1);
 });
-btnQuickBuildEl.addEventListener('click', () => {
+btnQuickBuildEl.addEventListener('click', () => purchaseClick('quick-build', () => {
   if (engine.quickBestBuildOrUpgrade()) {
     syncBattleHud();
     if (guideStep === 3) showGuideStep(4);
   }
-});
+}));
 btnGuideNextEl.addEventListener('click', () => {
   audio.play('ui');
   if (!inBattle && (guideStep === 2 ||
@@ -2014,6 +2071,7 @@ $('btn-import-save-code').addEventListener('click', () => {
     return;
   }
   meta = engine.meta = restored;
+  audio.applySettings(meta.settings);
   selectedLevel = meta.unlockedLevel;
   activeChapter = getCampaignStage(selectedLevel).chapter;
   lobbyFullExpanded = false;
@@ -2089,18 +2147,20 @@ $<HTMLButtonElement>('btn-next-wave').addEventListener('click', () => {
 const btnGrid = $<HTMLButtonElement>('btn-toggle-grid');
 const btnArmoryGrid = $<HTMLButtonElement>('btn-armory-grid');
 btnGrid.addEventListener('click', () => {
-  const active = ensureScene3D().toggleElevationGrid();
+  const active = scene3d?.toggleElevationGrid() ?? false;
   btnGrid.classList.toggle('active', active);
   btnArmoryGrid.setAttribute('aria-pressed', String(active));
 });
 
 btnAutoBattleEl.addEventListener('click', () => {
   engine.toggleAutoBattle();
+  rememberBattleMode();
   syncBattleHud();
 });
 
 $<HTMLButtonElement>('btn-return-auto').addEventListener('click', () => {
   engine.setAutoBattle(true);
+  rememberBattleMode();
   syncBattleHud();
   btnAutoBattleEl.focus();
 });
@@ -2118,11 +2178,59 @@ $<HTMLButtonElement>('btn-speed').addEventListener('click', (e) => {
   (e.currentTarget as HTMLButtonElement).classList.toggle('active', engine.speedMult > 1);
 });
 
-$<HTMLButtonElement>('btn-pause').addEventListener('click', (e) => {
-  engine.paused = !engine.paused;
-  (e.currentTarget as HTMLButtonElement).textContent = engine.paused ? '▶' : '⏸';
-  (e.currentTarget as HTMLButtonElement).classList.toggle('active', engine.paused);
-});
+function rememberBattleMode(): void {
+  if (!meta.settings.rememberBattleMode) return;
+  meta.settings.preferredAutoBattle = engine.autoBattle;
+  saveMeta(meta);
+}
+
+function openSettings(event: Event): void {
+  settingsTrigger = event.currentTarget as HTMLElement;
+  pausedBeforeSettings = engine.paused;
+  if (inBattle) {
+    engine.paused = true;
+    keysDown.clear();
+    resetJoystick();
+  }
+  for (const key of volumeKeys) $<HTMLInputElement>(key).valueAsNumber = meta.settings[key];
+  for (const key of flagKeys) $<HTMLInputElement>(key).checked = meta.settings[key];
+  $('settings-battle-actions').classList.toggle('hidden', !inBattle);
+  $<HTMLDetailsElement>('settings-controls').open = !inBattle;
+  setArmoryPopover(false);
+  modalSettings.classList.remove('hidden');
+  $('btn-close-settings').focus();
+}
+
+function closeSettings(resume = false): void {
+  modalSettings.classList.add('hidden');
+  if (inBattle && !engine.awaitingDraft && !engine.ended) engine.paused = !resume && pausedBeforeSettings;
+  settingsTrigger?.focus();
+  settingsTrigger = null;
+}
+
+for (const id of ['btn-open-settings', 'btn-pause', 'btn-battle-settings']) {
+  $(id).addEventListener('click', openSettings);
+}
+$('btn-close-settings').addEventListener('click', () => closeSettings());
+$('btn-settings-resume').addEventListener('click', () => closeSettings(true));
+$('btn-settings-restart').addEventListener('click', () => void startBattle(activeMode, selectedLevel, activeDailyMutators));
+$('btn-settings-lobby').addEventListener('click', returnToLobby);
+for (const key of volumeKeys) {
+  const slider = $<HTMLInputElement>(key);
+  slider.addEventListener('input', () => {
+    meta.settings[key] = slider.valueAsNumber;
+    audio.applySettings(meta.settings);
+  });
+  slider.addEventListener('change', () => saveMeta(meta));
+}
+for (const key of flagKeys) {
+  const checkbox = $<HTMLInputElement>(key);
+  checkbox.addEventListener('change', () => {
+    meta.settings[key] = checkbox.checked;
+    if (key === 'rememberBattleMode' && inBattle) rememberBattleMode();
+    saveMeta(meta);
+  });
+}
 
 $<HTMLButtonElement>('btn-mute').addEventListener('click', (e) => {
   const muted = audio.toggleMute();
@@ -2200,14 +2308,14 @@ function forgeWeapons(): boolean {
 }
 
 function toggleCameraMode(): ReturnType<War3DScene['toggleCameraMode']> {
-  const mode = ensureScene3D().toggleCameraMode();
+  const mode = scene3d?.toggleCameraMode() ?? 'ortho';
   cameraModeButton.textContent = mode === 'perspective' ? '📐 等距' : '📽️ 透视';
   cameraModeButton.setAttribute('aria-pressed', String(mode === 'perspective'));
   return mode;
 }
 
-feastButton.addEventListener('click', feastArmy);
-forgeButton.addEventListener('click', forgeWeapons);
+feastButton.addEventListener('click', () => purchaseClick('feast', feastArmy));
+forgeButton.addEventListener('click', () => purchaseClick('forge', forgeWeapons));
 cameraModeButton.addEventListener('click', toggleCameraMode);
 
 function recruitSquad(kind: RecruitSquad): boolean {
@@ -2223,7 +2331,7 @@ function upgradeCityProsperity(): boolean {
 for (const button of recruitButtons) {
   button.addEventListener('click', () => recruitSquad(button.dataset.recruitSquad as RecruitSquad));
 }
-prosperityButton.addEventListener('click', upgradeCityProsperity);
+prosperityButton.addEventListener('click', () => purchaseClick('prosperity', upgradeCityProsperity));
 document.querySelectorAll<HTMLButtonElement>('[data-tactic-tab]').forEach(button =>
   button.addEventListener('click', () => setTacticTab(button.dataset.tacticTab as TacticTab)));
 $<HTMLButtonElement>('btn-battle-swap-strat').addEventListener('click', () => {
@@ -2331,7 +2439,7 @@ function tick(now: number): void {
   audio.updateBattleIntensity(inBattle && !engine.ended && (engine.activeBoss !== null || engine.grandSiegeMusicTimer > 0), dt);
   if (inBattle) {
     engine.stepFrame(dt);
-    ensureScene3D().render();
+    scene3d?.render();
     hudAcc += dt;
     if (hudAcc >= 0.1) {
       hudAcc = 0;
@@ -2347,6 +2455,7 @@ declare global {
   interface Window {
     __OHMYGAME_PLAYTEST__?: {
       snapshot: () => ReturnType<War3DEngine['snapshot']>;
+      getRenderStats: () => ReturnType<War3DScene['getRenderStats']> | undefined;
       getRankInfo: (progress?: MetaProgress) => ReturnType<typeof getPlayerRank>;
       exportSaveCode: (progress?: MetaProgress) => string;
       importSaveCode: typeof importSaveCode;
@@ -2389,6 +2498,7 @@ declare global {
 
 window.__OHMYGAME_PLAYTEST__ = {
   snapshot: () => engine.snapshot(),
+  getRenderStats: () => scene3d?.getRenderStats(),
   getRankInfo: (progress = meta) => getPlayerRank(progress),
   exportSaveCode: (progress = meta) => exportSaveCode(progress),
   importSaveCode,
@@ -2422,6 +2532,7 @@ window.__OHMYGAME_PLAYTEST__ = {
     ...(scene3d?.getCameraView() ?? { camX: 0, camZ: 1.5, zoom: 1 })
   }),
   reset: async (general = 'baiqi', levelId = selectedLevel) => {
+    if (startingBattle) return;
     selectedGeneral = general;
     selectedLevel = levelId;
     await startBattle();
@@ -2437,7 +2548,7 @@ window.__OHMYGAME_PLAYTEST__ = {
     const steps = Math.max(1, Math.round(ms / 50));
     for (let i = 0; i < steps; i++) engine.step(0.05);
     if (inBattle) {
-      ensureScene3D().render();
+      scene3d?.render();
       syncBattleHud();
     }
   },
@@ -2487,7 +2598,7 @@ window.__OHMYGAME_PLAYTEST__ = {
     syncBattleHud();
     return active;
   },
-  toggleElevationGrid: () => ensureScene3D().toggleElevationGrid(),
+  toggleElevationGrid: () => scene3d?.toggleElevationGrid() ?? false,
   getPads: () => engine.pads
 };
 
@@ -2495,5 +2606,21 @@ window.__OHMYGAME_PLAYTEST__ = {
 renderLobby();
 requestAnimationFrame(tick);
 if (!meta.onboardingDone) {
-  setTimeout(() => showGuideStep(1), 280);
+  setTimeout(() => {
+    if (!inBattle && guideStep === 0 && !meta.onboardingDone) showGuideStep(1);
+  }, 280);
+}
+
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const prefetch = () => { void loadScene3D().catch(() => undefined); };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(prefetch);
+  else setTimeout(prefetch, 200);
+}));
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('./sw.js').catch(error => {
+      console.warn('Offline setup failed', error);
+    });
+  });
 }
