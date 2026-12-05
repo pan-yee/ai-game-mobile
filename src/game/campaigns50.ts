@@ -13,9 +13,18 @@ const mission = {
 };
 
 export const CAMPAIGNS_50: CampaignStage[] = [
-  ...LEGACY_STAGES.map((stage): CampaignStage => ({
-    ...stage, chapter: 1, chapterName: '关中崛起', battleRole: roles[(stage.id - 1) % roles.length]
-  })),
+  ...LEGACY_STAGES.map((stage): CampaignStage => {
+    const battleRole = roles[(stage.id - 1) % roles.length];
+    return {
+      ...stage,
+      chapter: 1,
+      chapterName: '关中崛起',
+      battleRole,
+      camps: stage.id >= 2 && stage.id <= 10 && battleRole !== 'defend'
+        ? stage.camps.map(camp => ({ ...camp, hp: Math.round(camp.hp * 1.38) }))
+        : stage.camps
+    };
+  }),
   ...chapters.flatMap(({ name: chapterName, stages }, chapterIndex) => stages.map(([name, templateId], index): CampaignStage => {
     const progress = chapterIndex * 10 + index + 1;
     const template = LEGACY_STAGES[Number(templateId) - 1];
@@ -46,4 +55,9 @@ export const CAMPAIGNS_50: CampaignStage[] = [
 
 export function getCampaignStage(levelId: number): CampaignStage {
   return CAMPAIGNS_50[levelId - 1] ?? CAMPAIGNS_50[0];
+}
+
+export function getRecommendedPower(stageId: number): number {
+  const progress = (getCampaignStage(stageId).id - 1) / (TOTAL_CAMPAIGN_STAGES - 1);
+  return Math.round(800 + 6000 * progress);
 }

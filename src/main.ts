@@ -8,7 +8,7 @@ import {
 } from './game/allusions100.ts';
 import { isAssets3DReady, preload3DAssets } from './game/assets3d.ts';
 import { AudioSystem } from './game/audio.ts';
-import { BATTLE_ROLE_LABELS, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage } from './game/campaigns50.ts';
+import { BATTLE_ROLE_LABELS, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage, getRecommendedPower } from './game/campaigns50.ts';
 import { SIEGE_TACTICS, SIEGE_TACTIC_MAP, type TacticDoctrine } from './game/siegeTactics.ts';
 import { ARMY_BURST_ALLOWANCE, GRAND_SIEGE_COST, RECRUIT_SQUADS, type RecruitSquad } from './game/war3dEngine.ts';
 import {
@@ -71,6 +71,8 @@ let targetSlotIndex = 0;
 let activeStratFilter: 'ALL' | StratagemCategory = 'ALL';
 let activeBondFilter: 'ALL' | AllusionBond = 'ALL';
 let toastTimer = 0;
+let pendingPowerWarning: number | undefined;
+let appToastTimer: number | undefined;
 
 const audio = new AudioSystem();
 
@@ -121,6 +123,7 @@ const padDrawerTitle = $<HTMLElement>('pad-drawer-title');
 const padDrawerElev = $<HTMLElement>('pad-drawer-elev');
 const padDrawerActions = $<HTMLElement>('pad-drawer-actions');
 const battleToastEl = $<HTMLElement>('battle-toast');
+const appToastEl = $<HTMLButtonElement>('app-toast');
 const toastTagEl = $<HTMLElement>('toast-tag');
 const toastMsgEl = $<HTMLElement>('toast-msg');
 const controlsHintEl = $<HTMLElement>('hud-controls-hint');
@@ -247,6 +250,21 @@ function showToast(tag: string, msg: string): void {
   toastTimer = 3.2;
 }
 
+function hideAppNotice(): void {
+  window.clearTimeout(appToastTimer);
+  appToastEl.classList.add('hidden');
+}
+
+function showAppNotice(title: string, body: string): void {
+  window.clearTimeout(appToastTimer);
+  $('app-toast-title').textContent = title;
+  $('app-toast-body').textContent = body;
+  appToastEl.classList.remove('hidden');
+  appToastTimer = window.setTimeout(hideAppNotice, 4200);
+}
+
+appToastEl.addEventListener('click', hideAppNotice);
+
 function showCutIn(tag: string, title: string, sub: string): void {
   cutinTagEl.textContent = tag;
   cutinTitleEl.textContent = title;
@@ -286,15 +304,19 @@ function drawMinimap(): void {
   minimapCtx.fillStyle = '#ffd859';
   minimapCtx.fillRect(w * 0.5 - 4, h * 0.5 - 4, 8, 8);
 
-  // Enemy Camps
+  // Fortress control
   for (const c of engine.camps) {
-    if (c.destroyed) continue;
+    if (c.destroyed && !c.captured) continue;
     const pt = toMap(c.x, c.z);
-    minimapCtx.fillStyle = `#${c.color.toString(16).padStart(6, '0')}`;
+    minimapCtx.fillStyle = c.captured ? '#ffd859' : `#${c.color.toString(16).padStart(6, '0')}`;
     minimapCtx.fillRect(pt.x - 4, pt.y - 4, 8, 8);
-    minimapCtx.strokeStyle = '#fff';
-    minimapCtx.lineWidth = 1;
+    minimapCtx.strokeStyle = c.captured ? '#4ef5a8' : '#fff';
+    minimapCtx.lineWidth = c.captured ? 2 : 1;
     minimapCtx.strokeRect(pt.x - 4, pt.y - 4, 8, 8);
+    if (c.captured) {
+      minimapCtx.fillStyle = '#184534';
+      minimapCtx.fillRect(pt.x - 1, pt.y - 1, 2, 2);
+    }
   }
 
   // Allies
@@ -481,7 +503,8 @@ function renderLobby(): void {
   questDot.classList.toggle('hidden', claimableQuests === 0);
 
   const curStage = getCampaignStage(selectedLevel);
-  btnStartBattleEl.textContent = `🥁 出征第 ${curStage.id} 关 · 【${curStage.name}】`;
+  $('start-battle-label').textContent = `🥁 出征第 ${curStage.id} 关 · 【${curStage.name}】`;
+  $('start-battle-power').textContent = `⚔️ 荐战力 ${getRecommendedPower(curStage.id)}`;
 
   const unlockBtn = $<HTMLButtonElement>('btn-unlock-all-stages');
   unlockBtn.classList.toggle('hidden', meta.unlockedLevel >= TOTAL_CAMPAIGN_STAGES);
@@ -571,6 +594,12 @@ function renderLobby(): void {
 // ==================== BATTLE LIFECYCLE ====================
 let startingBattle = false;
 
+const BATTLE_OBJECTIVES = {
+  defend: '🛡️ 守城御敌：筑牢高台抵御敌军波次，固若金汤后全军反推敌营！',
+  siege: '📯 大军攻城：集结冲车与云梯井阑，配合【攻城计】攻占全部敌城！',
+  grand_battle: '⚔️ 双向会战：边守家城边率大军夺城收税，以战养战全占敌境！'
+};
+
 async function startBattle(
   mode: BattleMode = 'campaign',
   levelOverride?: number,
@@ -582,16 +611,16 @@ async function startBattle(
   activeDailyMutators = mutators;
   if (levelOverride !== undefined) selectedLevel = levelOverride;
   activeChapter = getCampaignStage(selectedLevel).chapter;
-  const startBtn = $<HTMLButtonElement>('btn-start-battle');
-  const origLabel = startBtn.textContent;
+  const startLabel = $('start-battle-label');
+  const origLabel = startLabel.textContent;
 
   if (!isAssets3DReady()) {
-    startBtn.disabled = true;
+    btnStartBattleEl.disabled = true;
     await preload3DAssets((p) => {
-      startBtn.textContent = `⏳ 正在装载 3D 战国城防模型 ${Math.round(p * 100)}%...`;
+      startLabel.textContent = `⏳ 正在装载 3D 战国城防模型 ${Math.round(p * 100)}%...`;
     });
-    startBtn.disabled = false;
-    startBtn.textContent = origLabel;
+    btnStartBattleEl.disabled = false;
+    startLabel.textContent = origLabel;
   }
 
   startingBattle = false;
@@ -601,9 +630,13 @@ async function startBattle(
   screenLobby.classList.remove('active');
   screenBattle.classList.add('active');
   inBattle = true;
+  guideBarEl.classList.add('in-battle');
   closeAllModals();
 
   engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
+  showToast('战场目标', BATTLE_OBJECTIVES[engine.stage.battleRole]);
+  const recommendedPower = getRecommendedPower(engine.stage.id);
+  pendingPowerWarning = computeAccountPower(meta) < recommendedPower * 0.75 ? recommendedPower : undefined;
   setExpandDrawer(false);
   battleWeaponBadge.textContent = HERO_WEAPON_MAP[engine.heroWeaponId].icon + ' ' + HERO_WEAPON_MAP[engine.heroWeaponId].name;
   hudStagePill.textContent =
@@ -633,6 +666,8 @@ async function startBattle(
 function returnToLobby(): void {
   clearDraftAutoTimer();
   inBattle = false;
+  guideBarEl.classList.remove('in-battle');
+  pendingPowerWarning = undefined;
   engine.paused = false;
   closeAllModals();
   if (guideStep >= 3) showGuideStep(0);
@@ -688,6 +723,11 @@ function setTacticTab(tab: TacticTab): void {
 }
 
 function orderGrandSiege(): boolean {
+  if (engine.isGrandSiegeCapBlocked()) {
+    setExpandDrawer(true);
+    showToast('兵力上限已满', '请升级【扩建王城】或占领敌城以扩充兵力上限！');
+    return false;
+  }
   const launched = engine.launchGrandSiege();
   if (inBattle) syncBattleHud();
   return launched;
@@ -823,7 +863,7 @@ function syncBattleHud(): void {
 
   // Counter-attack button state
   btnCounterAttack.classList.toggle('active', engine.counterAttackMode);
-  btnCounterAttack.textContent = engine.counterAttackMode ? '🛡️ 召回防守' : '⚔️ 全军反攻';
+  btnCounterAttack.textContent = engine.counterAttackMode ? '🛡️ 调兵回防' : '⚔️ 调兵总攻';
 
   // Hero Musou Ultimate button state
   const ragePct = Math.round(engine.heroRage);
@@ -879,8 +919,12 @@ function syncBattleHud(): void {
   drawMinimap();
 
   const siegeButton = $<HTMLButtonElement>('btn-grand-siege');
-  siegeButton.disabled = !engine.canLaunchGrandSiege();
-  siegeButton.textContent = engine.grandSiegeCd > 0 ? `📯 攻城 ${Math.ceil(engine.grandSiegeCd)}s` : `📯 大军攻城 · ${GRAND_SIEGE_COST}`;
+  const siegeCapBlocked = engine.isGrandSiegeCapBlocked();
+  siegeButton.disabled = !siegeCapBlocked && !engine.canLaunchGrandSiege();
+  siegeButton.classList.toggle('warn', siegeCapBlocked);
+  siegeButton.textContent = siegeCapBlocked ? '🪖 兵满·先扩城'
+    : engine.grandSiegeCd > 0 ? `📯 攻城 ${Math.ceil(engine.grandSiegeCd)}s`
+      : `📯 召攻城大军 · ${GRAND_SIEGE_COST}`;
 
   // Stratagem cooldowns & affordability
   const buttons = stratagemSlotsEl.querySelectorAll<HTMLButtonElement>('.strat-btn');
@@ -1261,6 +1305,7 @@ function openCampaignsModal(): void {
         <span class="cc-tag">${BATTLE_ROLE_LABELS[st.battleRole]} · ${st.difficulty}</span>
       </div>
       <div class="cc-quote">${st.eraYear} · 统帅 Boss：${st.bossName}</div>
+      ${st.id >= 11 ? `<div class="cc-quote">⚔️ 荐战力 ${getRecommendedPower(st.id)}</div>` : ''}
       <div class="cc-desc">${st.subtitle}</div>
       <div class="cc-foot">
         <span>⛺ ${st.camps.length}敌营 · 🪙 赏${st.rewardJade} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>
@@ -1322,14 +1367,14 @@ function showGuideStep(step: number): void {
   } else if (step === 4) {
     targetId = 'btn-counter-attack';
     guideTextEl.textContent =
-      '👆 最后一招：点【⚔️ 全军反攻】率锐士推平敌营即大捷！右下角【三十六计】火烧敌阵爽度拉满！';
+      '👆 最后一招：点【⚔️ 调兵总攻】率锐士推平敌营即大捷！右下角【三十六计】火烧敌阵爽度拉满！';
     btnGuideNextEl.textContent = '完成引导 ✓';
   }
 
   const target = document.getElementById(targetId);
   if (target) {
     target.classList.add('guide-spotlight');
-    target.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    target.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   }
 }
 
@@ -1412,12 +1457,16 @@ function runOneTapPowerUp(): void {
     if (meta.tickets > 0) {
       openRelicsModal();
     } else {
-      alert('✨ 当前奖励已全领、和氏璧已尽数升级！快点击「出征」赢取更多和氏璧与虎符吧！');
+      showAppNotice('✨ 一键变强', '当前奖励已全领、和氏璧已尽数升级！快点击「出征」赢取更多和氏璧与虎符吧！');
     }
   } else {
-    alert(
-      `⚡ 一键变强完成！\n${gainedJade > 0 ? `• 自动领奖：+${gainedJade} 和氏璧${gainedTickets > 0 ? ` +${gainedTickets} 虎符` : ''}\n` : ''}${techUpgrades > 0 ? `• 商鞅科技自动连升：+${techUpgrades} 级\n` : ''}• 综合战力暴涨：+${deltaPower}（当前 ${computeAccountPower(meta).toLocaleString()}）！`
-    );
+    const summary = [
+      gainedJade > 0 ? `• 自动领奖：+${gainedJade} 和氏璧` : '',
+      gainedTickets > 0 ? `• 虎符：+${gainedTickets}` : '',
+      techUpgrades > 0 ? `• 商鞅科技自动连升：+${techUpgrades} 级` : '',
+      `• 综合战力：+${deltaPower}（当前 ${computeAccountPower(meta).toLocaleString()}）`
+    ].filter(Boolean).join('\n');
+    showAppNotice('⚡ 一键变强完成', summary);
   }
 }
 
@@ -1475,7 +1524,7 @@ function handleRelicPull(count: 1 | 5): void {
   } else if (meta.jade >= jadeCost) {
     meta.jade -= jadeCost;
   } else {
-    alert(`虎符与和氏璧不足！需 ${count} 枚虎符或 ${jadeCost} 和氏璧。通关、每日奇局与每日悬赏均可免费获得虎符！`);
+    showAppNotice('虎符与和氏璧不足', `需 ${count} 枚虎符或 ${jadeCost} 和氏璧。通关、每日奇局与每日悬赏均可免费获得虎符！`);
     return;
   }
   const results = pullRelics(meta, count);
@@ -1723,7 +1772,7 @@ btnClaimIdleEl.addEventListener('click', () => {
   saveMeta(meta);
   audio.play('victory');
   renderLobby();
-  alert(`🌾 离线屯田收益到账（累计 ${idle.minutes} 分钟）！获得 +${idle.jade} 和氏璧${idle.tickets > 0 ? ` +${idle.tickets} 虎符` : ''}！`);
+  showAppNotice('🌾 离线屯田收益到账', `累计 ${idle.minutes} 分钟，获得 +${idle.jade} 和氏璧${idle.tickets > 0 ? ` +${idle.tickets} 虎符` : ''}！`);
 });
 $<HTMLButtonElement>('btn-open-relics').addEventListener('click', () => {
   audio.play('ui');
@@ -1794,7 +1843,7 @@ $<HTMLButtonElement>('btn-daily-supply').addEventListener('click', () => {
   if (reward > 0) {
     audio.play('victory');
     renderLobby();
-    alert(`🎁 每日军饷领取成功！连续签到第 ${meta.dailyStreak} 天，获得 +${reward} 和氏璧！`);
+    showAppNotice('🎁 每日军饷领取成功', `连续签到第 ${meta.dailyStreak} 天，获得 +${reward} 和氏璧！`);
   }
 });
 
@@ -1943,7 +1992,14 @@ function tick(now: number): void {
 
   if (toastTimer > 0) {
     toastTimer -= dt;
-    if (toastTimer <= 0) battleToastEl.classList.add('hidden');
+    if (toastTimer <= 0) {
+      if (pendingPowerWarning !== undefined) {
+        showToast('强敌预警', `本关推荐战力 ${pendingPowerWarning}，建议先点大厅【⚡ 一键变强】或抽取名宝提升战力！`);
+        pendingPowerWarning = undefined;
+      } else {
+        battleToastEl.classList.add('hidden');
+      }
+    }
   }
   if (cutinTimer > 0) {
     cutinTimer -= dt;

@@ -716,6 +716,13 @@ body,
   transition: transform 0.14s ease, filter 0.14s ease;
 }
 
+#start-battle-power {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  letter-spacing: normal;
+}
+
 .btn-primary-hero:hover {
   filter: brightness(1.08);
   transform: translateY(-1px);
@@ -1242,8 +1249,11 @@ body,
 }
 
 .siege-ready-banner {
+  position: absolute;
+  top: 96px;
+  left: 10px;
+  z-index: 11;
   width: min(440px, 100%);
-  margin-top: 8px;
   padding: 10px 12px;
   border: 1px solid #ffd466;
   border-radius: 12px;
@@ -1251,6 +1261,10 @@ body,
   box-shadow: 0 0 18px #efb64555;
   color: #ffe79e;
   pointer-events: auto;
+}
+
+#app:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden), #guide-bar:not(.hidden)) #siege-ready-banner {
+  display: none;
 }
 
 .siege-ready-banner p {
@@ -1330,6 +1344,37 @@ body,
   font-size: 11px;
   font-weight: 800;
   flex-shrink: 0;
+}
+
+.app-toast {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  width: max-content;
+  max-width: min(460px, 92vw);
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 16px;
+  border: 1px solid #d9a953;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #3c2515, #19140e);
+  box-shadow: var(--shadow-lg);
+  color: #ffe3a3;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+#app-toast-body {
+  display: block;
+  margin-top: 4px;
+  color: #fff2d7;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .hud-controls-hint {
@@ -2040,14 +2085,14 @@ body,
   }
 
   .minimap-wrap {
-    top: calc(max(8px, env(safe-area-inset-top)) + 114px);
-    right: 8px;
-    width: 78px;
-    height: 78px;
+    top: 100px;
+    right: 6px;
+    width: 68px;
+    height: 68px;
   }
 
   .boss-hp-bar {
-    top: calc(max(8px, env(safe-area-inset-top)) + 114px);
+    top: 258px;
     left: 10px;
     transform: none;
     width: calc(100% - 102px);
@@ -2060,12 +2105,9 @@ body,
   .battle-hud-top {
     flex-direction: column;
     align-items: stretch;
-    gap: 5px;
-  }
-
-  .hud-left,
-  .hud-right {
-    justify-content: space-between;
+    padding: 4px 6px;
+    gap: 4px;
+    font-size: 11px;
   }
 
   .hp-track {
@@ -2073,7 +2115,8 @@ body,
   }
 
   .battle-toast {
-    top: calc(max(8px, env(safe-area-inset-top)) + 116px);
+    top: 306px;
+    width: max-content;
     font-size: 12px;
     padding: 6px 10px;
   }
@@ -2084,14 +2127,16 @@ body,
 
   .joystick-zone {
     left: 10px;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    width: 96px;
-    height: 96px;
+    bottom: 168px;
+    width: 76px;
+    height: 76px;
   }
 
   .battle-dock {
-    right: 8px;
-    bottom: max(10px, env(safe-area-inset-bottom));
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+    gap: 5px;
   }
 
   .strat-btn {
@@ -2103,9 +2148,6 @@ body,
     font-size: 11px;
   }
 
-  .pad-drawer {
-    bottom: 122px;
-  }
 }
 
 .weapon-section {
@@ -2220,6 +2262,23 @@ body,
 .btn-grand-siege:disabled { opacity: 0.52; box-shadow: none; cursor: default; }
 .dock-top-row { flex-wrap: wrap; }
 
+#btn-unlock-all-stages,
+#btn-open-campaigns,
+#lobby-chapter-tabs button,
+.tactic-tab,
+#btn-expand,
+#btn-grand-siege,
+.dock-top-row button {
+  min-height: 34px;
+}
+
+#btn-grand-siege.warn {
+  color: #ffe8a5;
+  background: #49351f;
+  border-color: #d4a757;
+  box-shadow: none;
+}
+
 .battle-dock > .expand-drawer {
   left: auto;
   right: 0;
@@ -2253,4 +2312,291 @@ body,
 .expand-actions button:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+@media (max-width: 760px), (max-height: 480px) {
+  .hud-sub-strip {
+    position: static;
+    pointer-events: auto;
+  }
+
+  .hud-left,
+  .hud-right,
+  .hud-status-row,
+  .hud-bonds-inline {
+    flex-wrap: nowrap;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .hud-stage-pill,
+  .keep-hp-box,
+  .hud-stat,
+  .hud-wave-pill,
+  .hud-rush-btn,
+  .hud-icon-btn,
+  .fortress-state,
+  .auto-intent-pill,
+  .bond-pill {
+    padding: 3px 6px;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+
+  .dock-top-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 5px;
+    max-width: 100%;
+    min-height: 34px;
+    justify-content: flex-start;
+    white-space: nowrap;
+  }
+
+  .dock-top-row button {
+    flex-shrink: 0;
+    padding: 4px 7px;
+  }
+
+  .tactic-tabs {
+    flex-wrap: nowrap;
+    min-height: 34px;
+    margin: 0;
+  }
+
+  .dock-bottom-row {
+    height: 60px;
+    max-width: 100%;
+  }
+
+  .stratagem-slots {
+    min-width: 0;
+  }
+
+  .strat-btn,
+  .hero-ult-btn {
+    padding-block: 3px;
+    justify-content: center;
+  }
+
+  .hero-ult-btn .sb-key {
+    position: absolute;
+    top: 4px;
+    left: 5px;
+    font-size: 10px;
+  }
+
+  .hero-ult-btn .sb-name,
+  #ult-pct {
+    font-size: 11px;
+  }
+
+  #screen-battle:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden)) #joystick-zone {
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 760px) {
+  .hud-left,
+  .hud-right,
+  .hud-status-row {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .hud-left > *,
+  .hud-right > *,
+  .hud-status-row > * {
+    flex-shrink: 0;
+  }
+
+  .hud-left .hud-wave-group { order: -1; }
+  .hud-left .hud-stage-pill { order: 1; }
+
+  #hud-combo {
+    top: 176px;
+    right: 6px;
+    left: auto;
+    padding: 4px 6px;
+    font-size: 11px;
+    max-width: 68px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #guide-bar.in-battle,
+  #siege-ready-banner {
+    top: 112px;
+    bottom: auto;
+    left: 8px;
+    right: 82px;
+    width: auto;
+    transform: none;
+  }
+
+  #siege-ready-banner {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .siege-ready-banner p { font-size: inherit; }
+
+  #expand-drawer,
+  #pad-drawer {
+    max-height: 44vh;
+    overflow-y: auto;
+  }
+
+  #pad-drawer { bottom: 152px; }
+
+  #app:not(:has(#guide-bar:not(.hidden))):has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden)) #battle-toast {
+    top: 112px;
+    left: 8px;
+    right: 82px;
+    width: auto;
+    transform: none;
+  }
+}
+
+@media (max-height: 480px) {
+  .battle-hud-top {
+    top: 4px;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: center;
+    padding: 3px 6px;
+    gap: 4px;
+    max-height: 46px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+  }
+
+  .battle-hud-top > * { flex: none; }
+
+  #minimap-wrap {
+    top: 52px;
+    right: 6px;
+    width: 64px;
+    height: 64px;
+  }
+
+  #hud-combo {
+    top: 124px;
+    right: 6px;
+    left: auto;
+    font-size: 11px;
+  }
+
+  .battle-dock {
+    left: auto;
+    right: 6px;
+    bottom: 4px;
+    max-width: min(480px, calc(100vw - 12px));
+    gap: 4px;
+    z-index: auto;
+  }
+
+  .battle-dock > :not(.expand-drawer) {
+    position: relative;
+    z-index: 12;
+  }
+
+  #btn-unlock-all-stages,
+  #btn-open-campaigns,
+  #lobby-chapter-tabs button,
+  .tactic-tab,
+  #btn-expand,
+  #btn-grand-siege,
+  .dock-top-row button,
+  .tactic-tabs,
+  .dock-top-row { min-height: 30px; }
+
+  .dock-bottom-row { height: 50px; }
+  .strat-btn { gap: 0; }
+  .strat-btn .sb-icon { font-size: 17px; }
+  .hero-ult-btn { gap: 0; }
+  .hud-controls-hint { display: none; }
+
+  #joystick-zone {
+    left: 10px;
+    bottom: 10px;
+    width: 76px;
+    height: 76px;
+  }
+
+  #guide-bar.in-battle {
+    top: 108px;
+    bottom: auto;
+    left: 8px;
+    right: 82px;
+    width: auto;
+    transform: none;
+  }
+
+  #app:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden)) #guide-bar.in-battle {
+    visibility: hidden;
+  }
+
+  #siege-ready-banner {
+    top: 52px;
+    left: 8px;
+    right: 80px;
+    width: auto;
+    max-width: none;
+    padding: 5px 10px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .siege-ready-banner strong,
+  .siege-ready-actions {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .siege-ready-banner p { margin: 0; }
+  .siege-ready-actions button { min-height: 30px; }
+
+  #expand-drawer,
+  #pad-drawer {
+    position: fixed;
+    top: 52%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(460px, 84vw);
+    max-height: 72vh;
+    overflow-y: auto;
+    z-index: 45;
+    bottom: auto;
+    right: auto;
+  }
+
+  #battle-toast {
+    top: 50px;
+    left: 8px;
+    right: 80px;
+    width: max-content;
+    max-width: calc(100% - 88px);
+    transform: none;
+    padding: 4px 8px;
+    font-size: 12px;
+    z-index: 22;
+  }
+
+  #app:not(:has(#guide-bar:not(.hidden), #expand-drawer:not(.hidden), #pad-drawer:not(.hidden))) #siege-ready-banner:not(.hidden) ~ #battle-toast {
+    top: 116px;
+  }
+
+  .boss-hp-bar {
+    top: 196px;
+    left: 8px;
+    width: min(330px, calc(100% - 90px));
+    transform: none;
+  }
 }

@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ALLUSIONS_100, BOND_INFO } from '../src/game/allusions100.ts';
 import { CAMPAIGNS_10, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage } from '../src/game/campaigns10.ts';
+import { getRecommendedPower } from '../src/game/campaigns50.ts';
+import { LEGACY_STAGES } from '../src/game/campaignTemplates.ts';
 import { SIEGE_TACTICS } from '../src/game/siegeTactics.ts';
 import {
   computeAccountPower,
@@ -17,9 +20,14 @@ import {
   DEFAULT_META
 } from '../src/game/storage.ts';
 import { STRATAGEMS_36 } from '../src/game/stratagems36.ts';
-import { ALLIED_CLASSES, ENEMY_ARCHETYPES, PAD_CONFIGS, PAD_KIND_LIST, War3DEngine,
+import { ALLIED_CLASSES, ARMY_BURST_ALLOWANCE, ENEMY_ARCHETYPES, GRAND_SIEGE_COST, PAD_CONFIGS, PAD_KIND_LIST, War3DEngine,
   type EnemyArchetype } from '../src/game/war3dEngine.ts';
 import { GENERAL_DEFAULT_WEAPONS, HERO_WEAPONS } from '../src/game/weapons.ts';
+
+it('uses in-game notices instead of native alerts', () => {
+  const source = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  expect(source).not.toMatch(/\balert\s*\(/);
+});
 
 describe('Warring States 3D — 36 Stratagems & 100 Allusions Integrity', () => {
   it('defines all 36 unique stratagems across 6 classical categories', () => {
@@ -534,6 +542,56 @@ describe('50-stage campaign and siege doctrines', () => {
     engine.gold = 500;
     return engine;
   }
+
+  it('increases recommended power at every stage from 800 to 6800', () => {
+    expect(getRecommendedPower(1)).toBe(800);
+    expect(getRecommendedPower(50)).toBe(6800);
+    for (let stageId = 2; stageId <= TOTAL_CAMPAIGN_STAGES; stageId++) {
+      expect(getRecommendedPower(stageId)).toBeGreaterThan(getRecommendedPower(stageId - 1));
+    }
+  });
+
+  it('strengthens early siege and grand-battle camps while retaining defend camp HP', () => {
+    for (const legacy of LEGACY_STAGES) {
+      const stage = getCampaignStage(legacy.id);
+      const hpMultiplier = stage.id >= 2 && stage.battleRole !== 'defend' ? 1.38 : 1;
+      expect(stage.camps.map(camp => camp.hp)).toEqual(legacy.camps.map(camp => Math.round(camp.hp * hpMultiplier)));
+    }
+  });
+
+  it('flags a grand siege blocked only by lack of room for its full roster', () => {
+    const engine = siegeRun(2);
+    expect(engine.isGrandSiegeCapBlocked()).toBe(false);
+    expect(engine.launchGrandSiege()).toBe(true);
+    const troop = engine.allies[0];
+    const capacity = engine.getMaxArmyCap() + ARMY_BURST_ALLOWANCE;
+    const rosterSize = engine.allies.length;
+    engine.allies = Array.from({ length: capacity - rosterSize }, () => ({ ...troop }));
+    engine.grandSiegeCd = 0;
+    engine.gold = GRAND_SIEGE_COST;
+    expect(engine.canLaunchGrandSiege()).toBe(true);
+    expect(engine.isGrandSiegeCapBlocked()).toBe(false);
+
+    engine.allies.push({ ...troop });
+    expect(engine.canLaunchGrandSiege()).toBe(false);
+    expect(engine.isGrandSiegeCapBlocked()).toBe(true);
+    expect(engine.launchGrandSiege()).toBe(false);
+    expect(engine.gold).toBe(GRAND_SIEGE_COST);
+
+    engine.gold--;
+    expect(engine.isGrandSiegeCapBlocked()).toBe(false);
+    engine.gold++;
+    engine.grandSiegeCd = 1;
+    expect(engine.isGrandSiegeCapBlocked()).toBe(false);
+    engine.grandSiegeCd = 0;
+    for (const flag of ['paused', 'ended', 'awaitingDraft'] as const) {
+      engine[flag] = true;
+      expect(engine.isGrandSiegeCapBlocked()).toBe(false);
+      engine[flag] = false;
+    }
+    for (const camp of engine.camps) camp.destroyed = true;
+    expect(engine.isGrandSiegeCapBlocked()).toBe(false);
+  });
 
   it('loads all 50 stages, retaining the original ten and validating each map', () => {
     expect(TOTAL_CAMPAIGN_STAGES).toBe(50);

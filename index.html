@@ -103,7 +103,8 @@
 
           <footer class="lobby-actions">
             <button id="btn-start-battle" class="btn-primary-hero" type="button">
-              🥁 策马出征 · 进入 3D 战场
+              <span id="start-battle-label">🥁 策马出征 · 进入 3D 战场</span>
+              <small id="start-battle-power"></small>
             </button>
             <div class="lobby-secondary-row commercial-row retention-row">
               <button id="btn-open-relics" class="btn-secondary has-dot gold-glow" type="button">
@@ -183,16 +184,16 @@
               <div id="hud-auto-intent" class="auto-intent-pill">🤖 智能规划：搜集刀币与抢筑高台</div>
               <div id="hud-bonds" class="hud-bonds-inline"></div>
             </div>
-            <section id="siege-ready-banner" class="siege-ready-banner hidden" aria-label="攻城诏令">
-              <strong>攻城诏令</strong>
-              <p id="siege-ready-message"></p>
-              <div class="siege-ready-actions">
-                <button id="btn-lead-siege" class="btn-grand-siege" type="button">📯 亲率大军攻城</button>
-                <button id="btn-dismiss-siege" class="btn-mini-pill" type="button">暂缓</button>
-              </div>
-            </section>
           </div>
         </header>
+        <section id="siege-ready-banner" class="siege-ready-banner hidden" aria-label="攻城诏令">
+          <strong>攻城诏令</strong>
+          <p id="siege-ready-message"></p>
+          <div class="siege-ready-actions">
+            <button id="btn-lead-siege" class="btn-grand-siege" type="button">📯 亲率大军攻城</button>
+            <button id="btn-dismiss-siege" class="btn-mini-pill" type="button">暂缓</button>
+          </div>
+        </section>
 
         <!-- Dedicated Boss General HP Bar -->
         <div id="boss-hp-bar" class="boss-hp-bar hidden">
@@ -272,9 +273,9 @@
             <button id="btn-quick-build" class="btn-quick-build" type="button" title="傻瓜式一键在最优位置建塔或升级">
               ⚡ 一键建/升
             </button>
-            <button id="btn-grand-siege" class="btn-grand-siege" type="button">📯 大军攻城</button>
+            <button id="btn-grand-siege" class="btn-grand-siege" type="button">📯 召攻城大军 · 36</button>
             <button id="btn-counter-attack" class="btn-counter" type="button">
-              ⚔️ 全军反攻
+              ⚔️ 调兵总攻
             </button>
             <button id="btn-battle-allusions" class="btn-mini-pill" type="button">
               📚 典故(<span id="hud-allusion-count">0</span>)
@@ -282,12 +283,12 @@
             <button id="btn-battle-swap-strat" class="btn-mini-pill" type="button">
               📜 换计
             </button>
+            <button id="btn-battle-weapon" type="button" class="guide-link battle-weapon-badge" aria-label="切换主公神兵">神兵</button>
           </div>
-          <button id="btn-battle-weapon" type="button" class="guide-link battle-weapon-badge" aria-label="切换主公神兵">神兵</button>
           <nav class="tactic-tabs" aria-label="计策类别">
-            <button type="button" data-tactic-tab="siege">⚔️ 攻城计</button>
-            <button type="button" data-tactic-tab="defense">🛡️ 守城计</button>
-            <button type="button" data-tactic-tab="stratagem">📜 36计</button>
+            <button class="tactic-tab" type="button" data-tactic-tab="siege">⚔️ 攻城计</button>
+            <button class="tactic-tab" type="button" data-tactic-tab="defense">🛡️ 守城计</button>
+            <button class="tactic-tab" type="button" data-tactic-tab="stratagem">📜 36计</button>
           </nav>
           <div class="dock-bottom-row">
             <button id="btn-hero-ult" class="hero-ult-btn" type="button" title="快捷键 Q 施放主公无双大招">
@@ -494,6 +495,13 @@
       </div>
     </div>
 
+    <button id="app-toast" class="app-toast hidden" type="button" title="点击关闭">
+      <span role="status">
+        <strong id="app-toast-title"></strong>
+        <span id="app-toast-body"></span>
+      </span>
+      <span aria-hidden="true">✕</span>
+    </button>
     <dialog id="field-guide" class="field-guide" aria-labelledby="field-guide-title">
       <form method="dialog" class="weapon-heading"><h2 id="field-guide-title">兵种与神兵图鉴</h2><button class="guide-link" autofocus type="submit">关闭</button></form>
       <h3>战国神兵武装</h3>

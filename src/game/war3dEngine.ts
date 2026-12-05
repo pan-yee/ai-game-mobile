@@ -1220,9 +1220,20 @@ export class War3DEngine {
   }
 
   canLaunchGrandSiege(): boolean {
+    return this.isGrandSiegeReady() && this.hasRoomForGrandSiege();
+  }
+
+  isGrandSiegeCapBlocked(): boolean {
+    return this.isGrandSiegeReady() && !this.hasRoomForGrandSiege();
+  }
+
+  private isGrandSiegeReady(): boolean {
     return this.canOrderSiege() && this.grandSiegeCd <= 0 && this.gold >= GRAND_SIEGE_COST &&
-      this.getArmyPopulation() + GRAND_SIEGE_ROSTER.length <= this.getMaxArmyCap() + ARMY_BURST_ALLOWANCE &&
       this.camps.some(camp => !camp.destroyed);
+  }
+
+  private hasRoomForGrandSiege(): boolean {
+    return this.getArmyPopulation() + GRAND_SIEGE_ROSTER.length <= this.getMaxArmyCap() + ARMY_BURST_ALLOWANCE;
   }
 
   launchGrandSiege(): boolean {
