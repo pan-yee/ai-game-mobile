@@ -83,6 +83,11 @@
               <span class="section-tip">主公亲临 3D 战场：骑马自动斩杀、磁吸拾币、驻足筑城</span>
             </div>
             <div id="general-grid" class="general-grid"></div>
+            <section class="weapon-section" aria-labelledby="weapon-heading">
+              <div class="weapon-heading"><h3 id="weapon-heading">战国神兵武装</h3><button id="btn-lobby-field-guide" class="guide-link" type="button">兵种与神兵图鉴</button></div>
+              <div id="lobby-weapon-list" class="weapon-list"></div>
+              <p id="lobby-weapon-detail" class="weapon-detail" aria-live="polite"></p>
+            </section>
           </section>
 
           <section class="lobby-section compact">
@@ -227,6 +232,7 @@
             <button id="btn-close-pad" class="pad-close-btn" type="button">✕</button>
           </div>
           <div id="pad-drawer-actions" class="pad-drawer-actions"></div>
+          <button id="btn-pad-field-guide" class="guide-link" type="button">兵种与神兵图鉴</button>
         </div>
 
         <!-- Bottom Left Mobile Virtual Joystick -->
@@ -252,6 +258,7 @@
               📜 换计
             </button>
           </div>
+          <button id="btn-battle-weapon" type="button" class="guide-link battle-weapon-badge" aria-label="切换主公神兵">神兵</button>
           <div class="dock-bottom-row">
             <button id="btn-hero-ult" class="hero-ult-btn" type="button" title="快捷键 Q 施放主公无双大招">
               <span class="sb-key">Q</span>
@@ -456,6 +463,13 @@
       </div>
     </div>
 
+    <dialog id="field-guide" class="field-guide" aria-labelledby="field-guide-title">
+      <form method="dialog" class="weapon-heading"><h2 id="field-guide-title">兵种与神兵图鉴</h2><button class="guide-link" autofocus type="submit">关闭</button></form>
+      <h3>战国神兵武装</h3>
+      <div id="guide-weapon-list" class="weapon-list"></div>
+      <p id="guide-weapon-detail" class="weapon-detail" aria-live="polite"></p>
+      <div id="guide-roster" class="guide-roster"></div>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

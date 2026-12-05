@@ -2,10 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { computeElevationAdvantage } from '@wardspire/core';
-import {
-  Character3D,
-  model
-} from './assets3d.ts';
+import { Character3D } from './assets3d.ts';
 import {
   CELL_WORLD,
   GENERAL_PROFILES,
@@ -18,10 +15,14 @@ import {
 } from './war3dEngine.ts';
 import type { GraphicsQuality } from './storage.ts';
 import {
+  buildHeroWeapon, buildHillBastion, buildWarringUnit, factionGlyph,
   buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep,
   buildWarringSceneTerrain, clearScenePropGroup, updateAnimatedSceneProps,
-  type AnimatedSceneProp
+  type AnimatedSceneProp, type UnitRig
 } from './zhanguoProps3d.ts';
+
+import { animateWaterTexture, glowHalo, preloadProceduralTextures, surfaceTexture } from './textures3d';
+import type { HeroWeaponId } from './weapons';
 
 export interface Scene3DHandlers {
   onSelectPad: (padId: string | null) => void;
@@ -82,15 +83,20 @@ interface CampVisual {
 }
 
 interface EnemyVisual {
-  ch: Character3D;
+  rig: UnitRig;
+  meter: THREE.Group;
   hpBar: THREE.Mesh;
-  charmHalo: THREE.Mesh;
+  aura?: THREE.Mesh;
+  lastX: number;
+  lastZ: number;
+  stride: number;
 }
 
 interface AllyVisual {
-  ch: Character3D;
+  rig: UnitRig;
   lastX: number;
   lastZ: number;
+  stride: number;
 }
 
 interface DustPuff {
@@ -112,13 +118,16 @@ interface FloatPopup {
   maxLife: number;
 }
 
-function groundMaterial(color: string, relief: number): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.96 });
+function groundMaterial(color: string, relief: number, surface: Parameters<typeof surfaceTexture>[0] = 'groundGrainTex'): THREE.MeshStandardMaterial {
+  const map = surfaceTexture(surface);
+  const material = new THREE.MeshStandardMaterial({ color, map, bumpMap: map, bumpScale: 0.032, roughness: 0.91 });
+  const soil = surface === 'groundGrainTex';
+  material.customProgramCacheKey = () => soil ? 'terrain-gravel' : 'terrain-paving';
   material.onBeforeCompile = shader => {
     shader.uniforms.terrainRelief = { value: relief };
     shader.vertexShader = 'varying vec2 terrainPoint;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\nterrainPoint = (modelMatrix * vec4(position, 1.0)).xz;'
+      '#include <begin_vertex>\nterrainPoint = (modelMatrix * vec4(position, 1.0)).xz;\nvMapUv = terrainPoint * 0.36;\nvBumpMapUv = vMapUv;'
     );
     shader.fragmentShader = `varying vec2 terrainPoint;
       uniform float terrainRelief;
@@ -128,11 +137,30 @@ function groundMaterial(color: string, relief: number): THREE.MeshStandardMateri
         vec4 rnd = fract(sin(vec4(dot(i, vec2(127.1, 311.7))) + vec4(0.0, 127.1, 311.7, 438.8)) * 43758.5453);
         return mix(mix(rnd.x, rnd.y, f.x), mix(rnd.z, rnd.w, f.x), f.y);
       }
+      ${soil ? `float cracks(vec2 p) {
+        vec2 cell = floor(p);
+        vec2 local = fract(p);
+        vec2 nearest = vec2(9.0);
+        for (int x = 0; x <= 1; x++) {
+          for (int y = 0; y <= 1; y++) {
+            vec2 offset = vec2(float(x), float(y));
+            float jitter = fract(sin(dot(cell + offset, vec2(52.29, 91.63))) * 43758.5453);
+            vec2 delta = offset + (vec2(jitter, fract(jitter * 7.41)) - 0.5) * 0.42 - local;
+            float d = dot(delta, delta);
+            nearest = vec2(min(nearest.x, d), min(nearest.y, max(nearest.x, d)));
+          }
+        }
+        return 1.0 - smoothstep(0.01, 0.10, nearest.y - nearest.x);
+      }` : ''}
     ` + shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
       vec2 rotated = mat2(0.8, -0.6, 0.6, 0.8) * terrainPoint;
       float terrain = 0.52 * grain(terrainPoint * 0.37) + 0.30 * grain(rotated * 2.7) + 0.18 * grain(terrainPoint * 17.0);
+      ${soil ? `vec3 gravel = diffuseColor.rgb * vec3(1.16, 1.06, 0.91);
+      gravel *= 1.0 - 0.095 * cracks(rotated * 1.7);
+      vec3 grass = diffuseColor.rgb * vec3(0.91, 1.04, 0.89);
+      diffuseColor.rgb = mix(gravel, grass, smoothstep(0.30, 0.72, terrain));` : ''}
       diffuseColor.rgb *= 1.0 + terrainRelief * (terrain * 2.0 - 1.0);
       `
     );
@@ -234,7 +262,11 @@ export class War3DScene {
   private weatherMode: 'snow' | 'embers' | 'leaves' | 'motes' = 'motes';
   private graphicsQuality: GraphicsQuality = 'high';
 
+  private weaponModel?: THREE.Group;
+  private renderedWeapon?: HeroWeaponId;
+
   constructor(container: HTMLElement, engine: War3DEngine, handlers: Scene3DHandlers) {
+    preloadProceduralTextures();
     this.container = container;
     this.engine = engine;
     this.handlers = handlers;
@@ -255,7 +287,7 @@ export class War3DScene {
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type = MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.AgXToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.02;
     container.appendChild(this.renderer.domElement);
 
     this.labelRenderer = new CSS2DRenderer();
@@ -279,11 +311,11 @@ export class War3DScene {
 
   // ==================== 1. BRIGHT SUNLIT COINKEEP LIGHTING ====================
   private setupLights(): void {
-    this.hemi = new THREE.HemisphereLight('#dff1ff', '#55703a', 1.45);
+    this.hemi = new THREE.HemisphereLight('#dff1ff', '#55703a', 0.98);
     this.scene.add(this.hemi);
 
-    this.sun = new THREE.DirectionalLight('#fff1d6', 2.65);
-    this.sun.position.set(23, 20, 17);
+    this.sun = new THREE.DirectionalLight('#fff1d6', 3.12);
+    this.sun.position.set(27, 23, 19);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048);
     const sc = this.sun.shadow.camera;
@@ -325,8 +357,8 @@ export class War3DScene {
       return pts;
     };
 
-    const flatLayer = (geo: THREE.BufferGeometry, color: string, y: number) => {
-      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 1 }));
+    const flatLayer = (geo: THREE.BufferGeometry, color: string, y: number, surface?: Parameters<typeof surfaceTexture>[0]) => {
+      const m = new THREE.Mesh(geo, groundMaterial(color, 0.12, surface));
       m.rotation.x = -Math.PI / 2;
       m.position.y = y;
       m.receiveShadow = true;
@@ -358,10 +390,10 @@ export class War3DScene {
     // Warm sunlit royal courtyard + earth trim rim
     const cSeed = 1.7 + this.engine.levelId * 0.5;
     flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.6, 0.42, cSeed))), theme.courtRimColor, 0.01);
-    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.1, 0.42, cSeed))), theme.courtColor, 0.016);
+    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.1, 0.42, cSeed))), theme.courtColor, 0.016, sceneArchetype === 'xianyang' ? 'marbleTileTex' : 'groundGrainTex');
 
     // Crisp roads traced EXACTLY along @wardspire/core Path waypoints!
-    const roadMat = groundMaterial(theme.roadColor, 0.12);
+    const roadMat = groundMaterial(theme.roadColor, 0.12, sceneArchetype === 'xianyang' ? 'marbleTileTex' : 'cobbleRoadTex');
     const roadRimMat = new THREE.MeshStandardMaterial({ color: theme.roadRimColor, roughness: 1 });
     const discRimGeo = new THREE.CylinderGeometry(1.55, 1.55, 0.02, 14);
     const discRoadGeo = new THREE.CylinderGeometry(1.28, 1.28, 0.02, 14);
@@ -416,8 +448,8 @@ export class War3DScene {
       return seed / 4294967296;
     };
 
-    const isClearOfKeySpots = (x: number, z: number, minPadDist = 3.1): boolean => {
-      if (Math.hypot(x, z) < 11.8) return false;
+    const isClearOfKeySpots = (x: number, z: number, minPadDist = 3.1, allowCourtyard = false): boolean => {
+      if (!allowCourtyard && Math.hypot(x, z) < 11.8) return false;
       for (const c of this.engine.camps) {
         if (Math.hypot(x - c.x, z - c.z) < 5.0) return false;
       }
@@ -515,10 +547,7 @@ export class War3DScene {
   private buildHero(): void {
     const profile = GENERAL_PROFILES[this.engine.generalId];
     this.heroChar = new Character3D('Rogue', 0.85, false, RIG_CLIPS);
-    const sword = model('dagger');
-    const bow = model('crossbow_1handed');
-    this.heroChar.bone('handslotr')?.add(sword);
-    this.heroChar.bone('handslotl')?.add(bow);
+    this.syncHeroWeapon();
     this.heroChar.play('Idle_A');
 
     this.heroRing = new THREE.Mesh(
@@ -564,6 +593,19 @@ export class War3DScene {
     this.heroChar.root.add(this.heroStackMesh);
 
     this.scene.add(this.heroChar.root);
+  }
+
+  private syncHeroWeapon() {
+    const id = this.engine.heroWeaponId;
+    if (id === this.renderedWeapon) return;
+    if (this.weaponModel) {
+      this.weaponModel.removeFromParent();
+      clearScenePropGroup(this.weaponModel);
+    }
+    this.weaponModel = buildHeroWeapon(id);
+    this.weaponModel.scale.setScalar(0.8);
+    (this.heroChar.bone('handslotr') ?? this.heroChar.root).add(this.weaponModel);
+    this.renderedWeapon = id;
   }
 
   private buildCoinPool(): void {
@@ -806,6 +848,7 @@ export class War3DScene {
     this.animatedSceneProps.length = 0;
     const { theme, sceneArchetype } = this.engine.stage;
     this.keepGroup = buildWarringRoyalKeep(sceneArchetype, this.keepFlags, this.animatedSceneProps);
+    this.keepGroup.scale.setScalar(1.42);
     this.scene.add(this.keepGroup);
     this.buildMeadowAndNature();
     this.buildWeatherParticles();
@@ -834,27 +877,7 @@ export class War3DScene {
       const hillH = pad.elevation >= 3 ? 1.45 : pad.elevation === 2 ? 0.38 : 0.02;
 
       if (pad.elevation >= 3) {
-        const rockBase = new THREE.Mesh(
-          new THREE.CylinderGeometry(2.15, 2.75, hillH, 8),
-          new THREE.MeshStandardMaterial({
-            color: sceneArchetype === 'xianyang' ? '#d9ccba' : sceneArchetype === 'hangu' ? '#a1896c' : theme.hillRockColor,
-            roughness: 0.94, flatShading: true
-          })
-        );
-        rockBase.position.y = hillH * 0.5;
-        rockBase.castShadow = true;
-        rockBase.receiveShadow = true;
-        freezeStatic(rockBase);
-        group.add(rockBase);
-
-        const cap = new THREE.Mesh(
-          new THREE.CylinderGeometry(2.05, 2.2, 0.2, 8),
-          new THREE.MeshStandardMaterial({ color: sceneArchetype === 'xianyang' ? '#eee4d4' : theme.hillCapColor, roughness: 0.9 })
-        );
-        cap.position.y = hillH + 0.05;
-        cap.receiveShadow = true;
-        freezeStatic(cap);
-        group.add(cap);
+        group.add(buildHillBastion(sceneArchetype, hillH));
       } else if (pad.elevation === 2) {
         const terrace = new THREE.Mesh(
           new THREE.CylinderGeometry(2.05, 2.3, hillH, 8),
@@ -931,7 +954,7 @@ export class War3DScene {
     for (const camp of this.engine.camps) {
       const group = new THREE.Group();
       const flags: THREE.Object3D[] = [];
-      const intactGroup = buildWarringEnemyCamp(camp.color, sceneArchetype, flags, this.animatedSceneProps);
+      const intactGroup = buildWarringEnemyCamp(camp.color, sceneArchetype, flags, this.animatedSceneProps, camp.factionShort);
       const path = this.engine.pathsById.get(camp.roadId);
       const exit = path?.waypoints[1];
       if (exit) {
@@ -1060,6 +1083,8 @@ export class War3DScene {
     this.lastRenderTime = now;
     const t = this.engine.time;
     this.frameNo++;
+    animateWaterTexture(now * 0.001);
+    this.syncHeroWeapon();
 
     // Throttled shadow recompute on mobile (2x GPU win!)
     if (this.frameNo % this.shadowEvery === 0) {
@@ -1072,7 +1097,7 @@ export class War3DScene {
     for (let i = 0; i < this.keepFlags.length; i++) {
       this.keepFlags[i].rotation.y = Math.sin(t * 4.8 + i) * 0.25;
     }
-    this.keepGroup.scale.setScalar(this.engine.keepHitFlash > 0.1 ? 1.03 : 1);
+    this.keepGroup.scale.setScalar(this.engine.keepHitFlash > 0.1 ? 1.45 : 1.42);
 
     // 2. Rigged Animated Hero + Dust Puffs + Back Gold Stack
     const hx = this.engine.hero.x;
@@ -1186,7 +1211,10 @@ export class War3DScene {
         vis.progressFill.scale.setScalar(Math.max(0.05, pad.standProgress));
       }
 
-      if (vis.turretHead && this.engine.enemies.length > 0) {
+      if (vis.turretHead && (pad.kind === 'ballista' || pad.kind === 'flamethrower')) {
+        vis.turretHead.rotation.y = pad.aimYaw;
+        vis.turretHead.scale.setScalar(pad.fireFlash > 0.2 ? 1.08 : 1);
+      } else if (vis.turretHead && this.engine.enemies.length > 0) {
         let bestE: EnemyUnit | null = null;
         let bestD = 18;
         for (const e of this.engine.enemies) {
@@ -1231,9 +1259,10 @@ export class War3DScene {
     // Tactical Wardspire High-Ground Range Ring!
     if (selectedPadObj) {
       const k = selectedPadObj.kind ?? selectedPadObj.allowedKinds[0];
+      const siegeRange = k === 'ballista' ? 15 : k === 'flamethrower' ? 7 : 0;
       const baseRange = k === 'catapult' ? 11.5 : k === 'crossbow' ? 9.5 : k === 'beacon' ? 7.2 : 6.0;
       const elev = computeElevationAdvantage(selectedPadObj.elevation, 1);
-      const radius = baseRange * elev.rangeMultiplier * this.engine.getMods().towerRange;
+      const radius = (siegeRange ? siegeRange + 1.2 * Math.max(0, selectedPadObj.level - 1) : baseRange * elev.rangeMultiplier) * this.engine.getMods().towerRange;
       this.rangeRing.visible = true;
       this.rangeRing.position.set(selectedPadObj.x, 0.12, selectedPadObj.z);
       this.rangeRing.scale.setScalar(radius);
@@ -1258,8 +1287,8 @@ export class War3DScene {
     }
 
     // 6. Dynamic Units, Coins, Projectiles, Fire Oxen, VFX, Dust, Weather & Popups
-    this.syncEnemies(animDt);
-    this.syncAllies(animDt);
+    this.syncEnemies();
+    this.syncAllies();
     this.syncCoins(t);
     this.syncProjectiles();
     this.syncFireOxen(t);
@@ -1307,152 +1336,88 @@ export class War3DScene {
     }
   }
 
-  private syncEnemies(animDt: number): void {
+  private animateUnit(vis: AllyVisual, x: number, z: number, yaw: number) {
+    const distance = Math.hypot(x - vis.lastX, z - vis.lastZ);
+    vis.lastX = x;
+    vis.lastZ = z;
+    vis.stride += distance * 5;
+    const { root, body, legs, wheels, flags } = vis.rig;
+    root.position.set(x, 0, z);
+    root.rotation.y = yaw;
+    const moving = distance > 0.0001;
+    body.position.y = moving && wheels.length === 0 ? Math.abs(Math.sin(vis.stride)) * 0.055 : 0;
+    for (let i = 0; i < legs.length; i++) {
+      const phase = (i % 2 === Math.floor(i / 2) % 2) ? 1 : -1;
+      legs[i].rotation.x = moving ? Math.sin(vis.stride) * phase * 0.49 : 0;
+    }
+    for (const wheel of wheels) wheel.rotation.z -= distance * 2.05;
+    for (let i = 0; i < flags.length; i++) flags[i].rotation.y = Math.sin(this.lastRenderTime * 0.006 + i) * 0.28;
+  }
+
+  private syncEnemies(): void {
     const alive = new Set<number>();
     for (const e of this.engine.enemies) {
+      if (e.hp <= 0) continue;
       alive.add(e.id);
       let vis = this.enemyVisuals.get(e.id);
       if (!vis) {
-        let modelName = 'Skeleton_Warrior';
-        let scale = 0.72;
-        let walkClip = 'Walking_A';
-        let rightW: string | null = 'Skeleton_Blade';
-        let leftW: string | null = 'Skeleton_Shield_Small_A';
-
-        if (e.archetype === 'cavalry') {
-          modelName = 'Skeleton_Minion';
-          scale = 0.68;
-          walkClip = 'Running_A';
-          rightW = 'Skeleton_Axe';
-          leftW = null;
-        } else if (e.archetype === 'chariot') {
-          modelName = 'Skeleton_Mage';
-          scale = 0.85;
-          walkClip = 'Walking_B';
-          rightW = 'Skeleton_Blade';
-          leftW = null;
-        } else if (e.archetype === 'heavy') {
-          modelName = 'Skeleton_Warrior';
-          scale = 0.88;
-        } else if (e.archetype === 'boss') {
-          modelName = 'Skeleton_Warrior';
-          scale = 1.38;
+        const rig = buildWarringUnit(e.archetype, e.color, factionGlyph(e.factionShort));
+        const boss = e.archetype === 'boss';
+        const meter = new THREE.Group();
+        meter.position.y = boss ? 2.95 : e.archetype === 'chariot' || e.archetype === 'cavalry' ? 2.25 : 1.87;
+        const width = boss ? 1.55 : 0.94;
+        const background = new THREE.Mesh(new THREE.BoxGeometry(width + 0.05, 0.105, 0.06),
+          new THREE.MeshBasicMaterial({ color: 0x1c1715 }));
+        const hpBar = new THREE.Mesh(new THREE.BoxGeometry(width, 0.065, 0.075),
+          new THREE.MeshBasicMaterial({ color: boss ? 0xffb733 : 0xf47858 }));
+        meter.add(background, hpBar);
+        rig.root.add(meter);
+        let aura: THREE.Mesh | undefined;
+        if (boss) {
+          aura = new THREE.Mesh(new THREE.RingGeometry(0.91, 1.03, 24),
+            new THREE.MeshBasicMaterial({ color: 0xff6434, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false }));
+          aura.rotation.x = -Math.PI / 2;
+          aura.position.y = 0.042;
+          rig.root.add(aura);
         }
-
-        const ch = new Character3D(modelName, scale, true, RIG_CLIPS, e.color);
-        if (rightW) ch.bone('handslotr')?.add(model(rightW));
-        if (leftW) ch.bone('handslotl')?.add(model(leftW));
-        ch.play(walkClip, e.archetype === 'cavalry' ? 1.35 : 1.1);
-
-        const hpY = e.archetype === 'boss' ? 3.65 : 2.2;
-        const barW = e.archetype === 'boss' ? 2.4 : 1.18;
-        const hpBg = new THREE.Mesh(
-          new THREE.BoxGeometry(barW + 0.08, 0.2, 0.08),
-          new THREE.MeshBasicMaterial({ color: '#171412' })
-        );
-        hpBg.position.set(0, hpY, 0);
-        ch.root.add(hpBg);
-
-        const hpBar = new THREE.Mesh(
-          new THREE.BoxGeometry(barW, 0.14, 0.12),
-          new THREE.MeshBasicMaterial({ color: e.archetype === 'boss' ? '#ffb733' : '#ff4938' })
-        );
-        hpBar.position.set(0, hpY, 0);
-        ch.root.add(hpBar);
-
-        if (e.archetype === 'boss') {
-          const bossAura = new THREE.Mesh(
-            new THREE.RingGeometry(1.15, 1.5, 24),
-            new THREE.MeshBasicMaterial({
-              color: '#ff422e',
-              transparent: true,
-              opacity: 0.8,
-              side: THREE.DoubleSide
-            })
-          );
-          bossAura.rotation.x = -Math.PI / 2;
-          bossAura.position.y = 0.08;
-          ch.root.add(bossAura);
-        }
-
-        const charmHalo = new THREE.Mesh(
-          new THREE.TorusGeometry(0.65, 0.08, 6, 16),
-          new THREE.MeshBasicMaterial({ color: '#d48cff' })
-        );
-        charmHalo.rotation.x = Math.PI / 2;
-        charmHalo.position.y = hpY + 0.35;
-        charmHalo.visible = false;
-        ch.root.add(charmHalo);
-
-        this.scene.add(ch.root);
-        vis = { ch, hpBar, charmHalo };
+        this.scene.add(rig.root);
+        vis = { rig, meter, hpBar, aura, lastX: e.x, lastZ: e.z, stride: e.id };
         this.enemyVisuals.set(e.id, vis);
       }
-
-      vis.ch.root.position.set(e.x, 0.02, e.z);
-      vis.ch.root.rotation.y = e.yaw;
-      vis.ch.setFlash(e.hitFlash, e.burnTimer > 0 ? 0xff621a : 0xffffff);
-      vis.ch.update(animDt * (e.slowTimer > 0 ? 0.55 : 1));
-      vis.hpBar.scale.x = Math.max(0.05, e.hp / Math.max(1, e.maxHp));
-      vis.charmHalo.visible = e.charmTimer > 0;
+      this.animateUnit(vis, e.x, e.z, e.yaw);
+      vis.meter.visible = e.hitFlash > 0.03 || e.charmTimer > 0;
+      vis.meter.rotation.y = this.camera.rotation.y - e.yaw;
+      vis.hpBar.scale.x = Math.max(0.04, e.hp / e.maxHp);
+      (vis.hpBar.material as THREE.MeshBasicMaterial).color.setHex(e.charmTimer > 0 ? 0xc586ff : e.archetype === 'boss' ? 0xffb733 : 0xf47858);
+      if (vis.aura) vis.aura.visible = e.hitFlash > 0 || (e.bossSkillCd ?? 9) > 8;
     }
 
     for (const [id, vis] of this.enemyVisuals) {
-      if (!alive.has(id)) {
-        this.scene.remove(vis.ch.root);
-        this.enemyVisuals.delete(id);
-      }
+      if (alive.has(id)) continue;
+      vis.rig.root.removeFromParent();
+      clearScenePropGroup(vis.rig.root);
+      this.enemyVisuals.delete(id);
     }
   }
 
-  private syncAllies(animDt: number): void {
+  private syncAllies(): void {
     const alive = new Set<number>();
     for (const a of this.engine.allies) {
       alive.add(a.id);
       let vis = this.allyVisuals.get(a.id);
       if (!vis) {
-        const ch = new Character3D(
-          'character-male-b',
-          a.isElite ? 1.55 : 1.32,
-          true,
-          [],
-          a.isElite ? 0xffd24d : 0x5bc0de
-        );
-        ch.play('walk', 1.2);
-
-        const ring = new THREE.Mesh(
-          new THREE.RingGeometry(0.45, 0.58, 16),
-          new THREE.MeshBasicMaterial({
-            color: a.isElite ? '#ffd859' : '#6ee7b7',
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.7
-          })
-        );
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.y = 0.04;
-        ch.root.add(ring);
-
-        this.scene.add(ch.root);
-        vis = { ch, lastX: a.x, lastZ: a.z };
+        const rig = buildWarringUnit(a.unitClass, a.isElite ? 0xa17c42 : 0x456871, '秦');
+        this.scene.add(rig.root);
+        vis = { rig, lastX: a.x, lastZ: a.z, stride: a.id };
         this.allyVisuals.set(a.id, vis);
       }
-
-      const moved = Math.hypot(a.x - vis.lastX, a.z - vis.lastZ);
-      vis.lastX = a.x;
-      vis.lastZ = a.z;
-      vis.ch.root.position.set(a.x, 0.02, a.z);
-      vis.ch.root.rotation.y = a.yaw;
-      vis.ch.play(moved > 0.02 ? 'sprint' : 'idle', 1.15);
-      vis.ch.setFlash(a.hitFlash, 0xffffff);
-      vis.ch.update(animDt);
+      this.animateUnit(vis, a.x, a.z, a.yaw);
     }
-
     for (const [id, vis] of this.allyVisuals) {
-      if (!alive.has(id)) {
-        this.scene.remove(vis.ch.root);
-        this.allyVisuals.delete(id);
-      }
+      if (alive.has(id)) continue;
+      vis.rig.root.removeFromParent();
+      clearScenePropGroup(vis.rig.root);
+      this.allyVisuals.delete(id);
     }
   }
 
@@ -1475,27 +1440,46 @@ export class War3DScene {
       alive.add(p.id);
       let mesh = this.projMeshes.get(p.id);
       if (!mesh) {
+        const effect = new THREE.Group();
+        const color = new THREE.MeshBasicMaterial({ color: p.color, side: THREE.DoubleSide });
         if (p.kind === 'boulder') {
-          mesh = model('weapon-ammo-cannonball');
-          mesh.scale.setScalar(1.35);
-        } else if (p.kind === 'bolt' || p.kind === 'hero_arrow') {
-          mesh = model('weapon-ammo-arrow');
-          mesh.scale.setScalar(1.1);
+          const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 0), color);
+          effect.add(rock, glowHalo(1.1));
+        } else if (p.kind === 'flame' || p.kind === 'beacon') {
+          const flame = new THREE.Mesh(new THREE.ConeGeometry(0.23, 0.92, 8, 1, true), color);
+          flame.rotation.x = Math.PI / 2;
+          effect.add(flame, glowHalo(1.45));
+        } else if (p.kind === 'slash' || p.kind === 'wave') {
+          const edge = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.095, 4, 15, Math.PI * 1.1), color);
+          edge.rotation.set(0.45, 0.25, Math.PI);
+          effect.add(edge);
+        } else if (p.kind === 'lightning') {
+          const length = Math.max(0.25, Math.hypot(p.targetX - p.startX, p.targetZ - p.startZ));
+          const edges: THREE.Vector3[] = [];
+          for (let i = 0; i <= 5; i++) edges.push(new THREE.Vector3(i % 2 ? 0.22 : -0.22, 0.05, length * i / 5));
+          const bolt = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edges), 7, 0.045, 3, false), color);
+          effect.add(bolt);
         } else {
-          mesh = new THREE.Mesh(
-            new THREE.BoxGeometry(0.18, 0.18, 1.1),
-            new THREE.MeshBasicMaterial({ color: p.color })
-          );
+          const siege = p.kind === 'siege_bolt';
+          const shaft = new THREE.Mesh(new THREE.CylinderGeometry(siege ? 0.087 : 0.035, siege ? 0.068 : 0.026, siege ? 1.32 : 0.73, 5), color);
+          const head = new THREE.Mesh(new THREE.ConeGeometry(siege ? 0.16 : 0.078, 0.29, 5), color);
+          shaft.rotation.x = head.rotation.x = Math.PI / 2;
+          head.position.z = siege ? 0.68 : 0.43;
+          effect.add(shaft, head);
+          if (siege) effect.add(glowHalo(1.08));
         }
+        mesh = effect;
         this.projMeshes.set(p.id, mesh);
         this.scene.add(mesh);
       }
-      mesh.position.set(p.x, p.y, p.z);
+      if (p.kind === 'lightning') mesh.position.set(p.startX, p.startY, p.startZ);
+      else mesh.position.set(p.x, p.y, p.z);
       mesh.lookAt(p.targetX, p.targetY, p.targetZ);
     }
     for (const [id, m] of this.projMeshes) {
       if (!alive.has(id)) {
         this.scene.remove(m);
+        if (m instanceof THREE.Group) clearScenePropGroup(m);
         this.projMeshes.delete(id);
       }
     }
@@ -1638,6 +1622,8 @@ export class War3DScene {
     for (const [id, m] of this.vfxMeshes) {
       if (!alive.has(id)) {
         this.scene.remove(m);
+        m.geometry.dispose();
+        (m.material as THREE.Material).dispose();
         this.vfxMeshes.delete(id);
       }
     }

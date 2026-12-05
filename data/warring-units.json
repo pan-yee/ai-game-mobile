@@ -1,0 +1,97 @@
+{
+  "allied": {
+    "halberdier": {
+      "name": "持戈盾锐士",
+      "hp": 1.45,
+      "speed": 5.2,
+      "attack": 1,
+      "range": 1.8
+    },
+    "archer": {
+      "name": "秦弩手",
+      "hp": 0.7,
+      "speed": 5.5,
+      "attack": 0.8,
+      "range": 8
+    },
+    "cavalry": {
+      "name": "披甲骑兵",
+      "hp": 0.95,
+      "speed": 9,
+      "attack": 1.25,
+      "range": 2.1
+    },
+    "chariot": {
+      "name": "青铜战车",
+      "hp": 1.25,
+      "speed": 7.1,
+      "attack": 1.15,
+      "range": 2.4
+    },
+    "mohist_pyro": {
+      "name": "墨家火罐手",
+      "hp": 0.85,
+      "speed": 5.4,
+      "attack": 0.93,
+      "range": 6
+    }
+  },
+  "enemy": {
+    "infantry": {
+      "name": "联军步卒",
+      "hp": 36,
+      "speed": 65,
+      "atk": 12,
+      "coin": 2
+    },
+    "cavalry": {
+      "name": "联军骑兵",
+      "hp": 32,
+      "speed": 95,
+      "atk": 14,
+      "coin": 2
+    },
+    "heavy": {
+      "name": "重甲盾兵",
+      "hp": 64,
+      "speed": 52,
+      "atk": 18,
+      "coin": 3
+    },
+    "chariot": {
+      "name": "联军战车",
+      "hp": 92,
+      "speed": 58,
+      "atk": 24,
+      "coin": 4
+    },
+    "boss": {
+      "name": "敌军统帅",
+      "hp": 290,
+      "speed": 46,
+      "atk": 45,
+      "coin": 7
+    },
+    "archer": {
+      "name": "六国连弩手",
+      "hp": 37,
+      "speed": 59,
+      "atk": 13,
+      "coin": 2
+    },
+    "ram": {
+      "name": "攻城冲车",
+      "hp": 145,
+      "speed": 37,
+      "atk": 26,
+      "coin": 5
+    },
+    "bannerman": {
+      "name": "战鼓旗手",
+      "hp": 65,
+      "speed": 56,
+      "atk": 14,
+      "coin": 3
+    }
+  }
+}

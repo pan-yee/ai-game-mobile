@@ -1,0 +1,32 @@
+[
+  {
+    "kind": "ballista",
+    "name": "床子破甲巨弩",
+    "shortName": "破甲巨弩",
+    "icon": "🏹",
+    "desc": "重弩贯穿最多三敌，对战车、冲车、重甲和敌将伤害 +60%",
+    "costs": [
+      22,
+      34,
+      52
+    ],
+    "range": 15,
+    "damage": 45,
+    "interval": 1.25
+  },
+  {
+    "kind": "flamethrower",
+    "name": "墨家猛火油柜",
+    "shortName": "猛火油柜",
+    "icon": "🔥",
+    "desc": "扇形火流同时灼烧最多五敌",
+    "costs": [
+      19,
+      30,
+      46
+    ],
+    "range": 7,
+    "damage": 21,
+    "interval": 0.86
+  }
+]

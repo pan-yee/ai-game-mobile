@@ -2061,3 +2061,83 @@ body,
     bottom: 122px;
   }
 }
+
+.weapon-section {
+  margin-top: 0.85rem;
+  padding: 0.75rem;
+  border: 1px solid #aa844954;
+  border-radius: 10px;
+  background: #1b1818e6;
+}
+.weapon-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+.weapon-heading h2, .weapon-heading h3, .field-guide h3 {
+  margin: 0;
+  color: #ffdd9a;
+}
+.weapon-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+.weapon-list button, .guide-link {
+  border: 1px solid #a6814f80;
+  border-radius: 6px;
+  background: #2c2424;
+  color: #f4e1c1;
+  padding: 0.43rem 0.35rem;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.weapon-list button[aria-pressed="true"] {
+  background: #5e472b;
+  color: #fff0c6;
+  border-color: #efbf67;
+  box-shadow: inset 0 0 0 1px #efbf6740;
+}
+.weapon-list button:focus-visible, .guide-link:focus-visible {
+  outline: 2px solid #ffdb89;
+  outline-offset: 2px;
+}
+.weapon-detail {
+  font-size: 0.78rem;
+  color: #e9d2af;
+  margin: 0.5rem 0 0;
+}
+.field-guide {
+  width: min(44rem, calc(100vw - 2rem));
+  max-height: 85dvh;
+  padding: 1rem;
+  overflow: auto;
+  border: 1px solid #bc9459;
+  border-radius: 12px;
+  background: #211b1c;
+  color: #f1dec0;
+}
+.field-guide::backdrop { background: #150f13b8; }
+.field-guide > h3 { margin-top: 0.9rem; }
+.field-guide .weapon-heading { margin-bottom: 0.65rem; }
+.guide-roster {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-top: 1rem;
+}
+.guide-roster section:first-child { grid-row: span 2; }
+.guide-roster h3 { font-size: 0.93rem; }
+.guide-roster p { margin: 0.38rem 0; font-size: 0.79rem; line-height: 1.45; }
+.pad-drawer > .guide-link { margin-top: 0.35rem; }
+.battle-weapon-badge { min-width: max-content; }
+
+@media (max-width: 520px) {
+  .weapon-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .guide-roster { grid-template-columns: 1fr; }
+  .guide-roster section:first-child { grid-row: auto; }
+  .battle-weapon-badge { font-size: 0.68rem; }
+}

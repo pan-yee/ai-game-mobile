@@ -50,6 +50,9 @@ import {
 } from './game/war3dEngine.ts';
 
 // ==================== STATE ====================
+import { GENERAL_DEFAULT_WEAPONS, HERO_WEAPON_MAP, HERO_WEAPONS } from './game/weapons';
+import { ALLIED_CLASSES, ENEMY_ARCHETYPES, PAD_KIND_LIST } from './game/war3dEngine';
+
 let meta: MetaProgress = loadMeta();
 let selectedGeneral: GeneralId = 'baiqi';
 let selectedLevel = Math.min(10, Math.max(1, meta.unlockedLevel));
@@ -336,7 +339,84 @@ function drawMinimap(): void {
 }
 
 // ==================== LOBBY RENDERING ====================
+const fieldGuide = $<HTMLDialogElement>('field-guide');
+const battleWeaponBadge = $<HTMLButtonElement>('btn-battle-weapon');
+
+function refreshWeaponChoices() {
+  const id = inBattle ? engine.heroWeaponId
+    : meta.weaponCustomized || meta.equippedWeapon !== 'goujian_sword'
+      ? meta.equippedWeapon : GENERAL_DEFAULT_WEAPONS[selectedGeneral];
+  const equipped = HERO_WEAPON_MAP[id];
+  battleWeaponBadge.textContent = equipped.icon + ' ' + equipped.name;
+  for (const location of ['lobby', 'guide']) {
+    const detail = $<HTMLElement>(location + '-weapon-detail');
+    detail.textContent = equipped.name + ' · ' + equipped.rarity + ' · ' + equipped.shortDesc +
+      (equipped.armorBonus ? ' · 主公驻守时王城减伤 ' + Math.round(equipped.armorBonus * 100) + '%' : '');
+    for (const choice of $<HTMLElement>(location + '-weapon-list').querySelectorAll('button')) {
+      choice.setAttribute('aria-pressed', String(choice.dataset.weapon === id));
+    }
+  }
+}
+
+for (const location of ['lobby', 'guide']) {
+  const list = $<HTMLElement>(location + '-weapon-list');
+  for (const weapon of HERO_WEAPONS) {
+    const choice = document.createElement('button');
+    choice.type = 'button';
+    choice.dataset.weapon = weapon.id;
+    choice.title = weapon.shortDesc;
+    choice.textContent = weapon.icon + ' ' + weapon.name;
+    choice.addEventListener('click', () => {
+      engine.setHeroWeapon(weapon.id);
+      saveMeta(meta);
+      refreshWeaponChoices();
+    });
+    list.appendChild(choice);
+  }
+}
+
+const guideSections = [
+  { title: '战场设施 · 7', entries: PAD_KIND_LIST.map(id => [PAD_CONFIGS[id].name, PAD_CONFIGS[id].desc]) },
+  { title: '己方兵种 · 5', entries: Object.entries(ALLIED_CLASSES).map(([id, unit]) => [unit.name,
+    ({ halberdier: '一阶 · 持盾抗线', archer: '一阶 · 远程射击', cavalry: '二阶 · 快速冲锋',
+       chariot: '三阶 · 范围碾压', mohist_pyro: '三阶 · 投掷火罐' } as const)[id as keyof typeof ALLIED_CLASSES]]) },
+  { title: '敌军兵种 · 8', entries: Object.entries(ENEMY_ARCHETYPES).map(([id, unit]) => [unit.name,
+    ({ infantry: '近战主力', cavalry: '快速突进', heavy: '重甲抗线', chariot: '重型快攻',
+       boss: '战吼召援', archer: '远程射击', ram: '冲撞主城，2.5 倍攻城伤害',
+       bannerman: '附近敌军速度和攻击 +25%' } as const)[id as keyof typeof ENEMY_ARCHETYPES]]) }
+];
+
+for (const { title, entries } of guideSections) {
+  const section = document.createElement('section');
+  const heading = document.createElement('h3');
+  heading.textContent = title;
+  section.appendChild(heading);
+  for (const [name, description] of entries) {
+    const entry = document.createElement('p');
+    const label = document.createElement('strong');
+    label.textContent = name;
+    entry.append(label, document.createTextNode(' · ' + description));
+    section.appendChild(entry);
+  }
+  $<HTMLElement>('guide-roster').appendChild(section);
+}
+
+let resumeAfterFieldGuide = false;
+fieldGuide.addEventListener('close', () => {
+  if (resumeAfterFieldGuide && inBattle && !engine.awaitingDraft && !engine.ended) engine.paused = false;
+  resumeAfterFieldGuide = false;
+});
+for (const button of [$('btn-lobby-field-guide'), $('btn-pad-field-guide'), battleWeaponBadge]) {
+  button.addEventListener('click', () => {
+    refreshWeaponChoices();
+    resumeAfterFieldGuide = inBattle && !engine.paused;
+    if (inBattle) engine.paused = true;
+    fieldGuide.showModal();
+  });
+}
+
 function renderLobby(): void {
+  refreshWeaponChoices();
   ensureDailyReset(meta);
   const totalStars = Object.values(meta.levelStars).reduce((a, b) => a + b, 0);
   metaPowerEl.textContent = computeAccountPower(meta).toLocaleString();
@@ -507,6 +587,7 @@ async function startBattle(
   closeAllModals();
 
   engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
+  battleWeaponBadge.textContent = HERO_WEAPON_MAP[engine.heroWeaponId].icon + ' ' + HERO_WEAPON_MAP[engine.heroWeaponId].name;
   hudStagePill.textContent =
     activeMode === 'daily'
       ? `🗓️ 今日奇局 · ${engine.stage.name}`
@@ -1440,7 +1521,7 @@ function syncHeroInput(): void {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (!inBattle) return;
+  if (!inBattle || fieldGuide.open) return;
   keysDown.add(e.code);
   syncHeroInput();
 

@@ -1,8 +1,12 @@
 import { DEFAULT_LOADOUT_IDS } from './stratagems36.ts';
 
+import { isHeroWeaponId, type HeroWeaponId } from './weapons';
+
 export type GraphicsQuality = 'high' | 'eco';
 
 export interface MetaProgress {
+  equippedWeapon: HeroWeaponId;
+  weaponCustomized?: boolean;
   jade: number;
   wins: number;
   bestWave: number;
@@ -164,6 +168,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
 const STORAGE_KEY = 'zhanguo_3d_wardspire_meta_v3';
 
 export const DEFAULT_META: MetaProgress = {
+  equippedWeapon: 'goujian_sword',
   jade: 150,
   wins: 0,
   bestWave: 0,
@@ -295,6 +300,8 @@ export function loadMeta(): MetaProgress {
         ? (parsed.equippedStratagems as [string, string, string])
         : ([...DEFAULT_LOADOUT_IDS] as [string, string, string]);
     const loaded: MetaProgress = {
+      equippedWeapon: isHeroWeaponId(parsed.equippedWeapon) ? parsed.equippedWeapon : DEFAULT_META.equippedWeapon,
+      weaponCustomized: isHeroWeaponId(parsed.equippedWeapon) && parsed.weaponCustomized === true,
       jade: typeof parsed.jade === 'number' ? parsed.jade : DEFAULT_META.jade,
       wins: typeof parsed.wins === 'number' ? parsed.wins : 0,
       bestWave: typeof parsed.bestWave === 'number' ? parsed.bestWave : 0,

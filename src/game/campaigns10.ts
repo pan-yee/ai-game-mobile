@@ -81,9 +81,9 @@ const BIOME_SPRING: BiomeTheme = {
   grassColors: ['#4c8e3c', '#72bc57', '#3f7f34', '#82c865'],
   hemiSky: '#dff1ff',
   hemiGround: '#55703a',
-  hemiIntensity: 1.45,
+  hemiIntensity: 0.97,
   sunColor: '#fff1d6',
-  sunIntensity: 2.65
+  sunIntensity: 3.2
 };
 
 const BIOME_AUTUMN: BiomeTheme = {
@@ -102,9 +102,9 @@ const BIOME_AUTUMN: BiomeTheme = {
   grassColors: ['#b88435', '#cf9c42', '#9e622b', '#d9a94e'],
   hemiSky: '#ffe8c2',
   hemiGround: '#6e4e2a',
-  hemiIntensity: 1.4,
+  hemiIntensity: 0.95,
   sunColor: '#ffd494',
-  sunIntensity: 2.75
+  sunIntensity: 3.1
 };
 
 const BIOME_COAST: BiomeTheme = {
@@ -123,9 +123,9 @@ const BIOME_COAST: BiomeTheme = {
   grassColors: ['#8fa64b', '#a8ba56', '#7a913d', '#b8c464'],
   hemiSky: '#e0f7ff',
   hemiGround: '#82714a',
-  hemiIntensity: 1.5,
+  hemiIntensity: 1.02,
   sunColor: '#fff6de',
-  sunIntensity: 2.7
+  sunIntensity: 3.06
 };
 
 const BIOME_SNOW: BiomeTheme = {
@@ -144,9 +144,9 @@ const BIOME_SNOW: BiomeTheme = {
   grassColors: ['#9eb8c7', '#b8d0de', '#7c99ab', '#cde0eb'],
   hemiSky: '#eef7ff',
   hemiGround: '#6c8094',
-  hemiIntensity: 1.55,
+  hemiIntensity: 0.93,
   sunColor: '#fff7eb',
-  sunIntensity: 2.5
+  sunIntensity: 2.98
 };
 
 const BIOME_DUSK: BiomeTheme = {
@@ -165,9 +165,9 @@ const BIOME_DUSK: BiomeTheme = {
   grassColors: ['#5b6f52', '#70825b', '#877a58', '#4f6349'],
   hemiSky: '#d6e3ee',
   hemiGround: '#5d5a52',
-  hemiIntensity: 1.38,
+  hemiIntensity: 1.05,
   sunColor: '#ffdfad',
-  sunIntensity: 2.4
+  sunIntensity: 2.9
 };
 
 const BIOME_IMPERIAL_FINAL: BiomeTheme = {
@@ -186,34 +186,34 @@ const BIOME_IMPERIAL_FINAL: BiomeTheme = {
   grassColors: ['#637d39', '#829c46', '#4f662b', '#9cb352'],
   hemiSky: '#ffe7b8',
   hemiGround: '#54442a',
-  hemiIntensity: 1.48,
+  hemiIntensity: 1,
   sunColor: '#ffd985',
-  sunIntensity: 2.85
+  sunIntensity: 3.25
 };
 
 // Standard 10-pad template + strategic variants
 const STD_PADS: CampaignPadSpec[] = [
-  { id: 'pad_nw_hill', name: '崤山西高台', gx: 7, gy: 7, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_ne_hill', name: '太行东高台', gx: 16, gy: 7, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_se_hill', name: '武关南高台', gx: 16, gy: 16, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_sw_hill', name: '函谷前高台', gx: 7, gy: 16, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_n_gate', name: '北关校场', gx: 11, gy: 7, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_e_gate', name: '东关兵营', gx: 16, gy: 12, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_s_gate', name: '南门校场', gx: 12, gy: 16, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'farm'] },
+  { id: 'pad_nw_hill', name: '崤山西高台', gx: 7, gy: 7, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon', 'ballista', 'flamethrower'] },
+  { id: 'pad_ne_hill', name: '太行东高台', gx: 16, gy: 7, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon', 'ballista', 'flamethrower'] },
+  { id: 'pad_se_hill', name: '武关南高台', gx: 16, gy: 16, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon', 'ballista', 'flamethrower'] },
+  { id: 'pad_sw_hill', name: '函谷前高台', gx: 7, gy: 16, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon', 'ballista', 'flamethrower'] },
+  { id: 'pad_n_gate', name: '北关校场', gx: 11, gy: 7, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon', 'flamethrower'] },
+  { id: 'pad_e_gate', name: '东关兵营', gx: 16, gy: 12, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon', 'flamethrower'] },
+  { id: 'pad_s_gate', name: '南门校场', gx: 12, gy: 16, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'farm', 'flamethrower'] },
   { id: 'pad_w_farm', name: '关中屯田·西', gx: 7, gy: 11, elevation: 1, allowedKinds: ['farm', 'barracks', 'crossbow'] },
   { id: 'pad_nw_farm', name: '渭水良田·北', gx: 9, gy: 14, elevation: 1, allowedKinds: ['farm', 'crossbow'] },
   { id: 'pad_se_farm', name: '河东屯田·东', gx: 14, gy: 14, elevation: 1, allowedKinds: ['farm', 'barracks'] }
 ];
 
 const FOUR_FRONT_PADS: CampaignPadSpec[] = [
-  { id: 'pad_nw_hill', name: '西北箭崖', gx: 7, gy: 7, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_ne_hill', name: '东北炮台', gx: 16, gy: 7, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_se_hill', name: '东南烽台', gx: 16, gy: 16, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_sw_hill', name: '西南高堡', gx: 7, gy: 16, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_n_gate', name: '北门重营', gx: 11, gy: 7, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_e_gate', name: '东门重营', gx: 16, gy: 11, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_s_gate', name: '南门重营', gx: 12, gy: 16, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon'] },
-  { id: 'pad_w_gate', name: '西门重营', gx: 7, gy: 12, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'farm'] },
+  { id: 'pad_nw_hill', name: '西北箭崖', gx: 7, gy: 7, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon', 'ballista', 'flamethrower'] },
+  { id: 'pad_ne_hill', name: '东北炮台', gx: 16, gy: 7, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon', 'ballista', 'flamethrower'] },
+  { id: 'pad_se_hill', name: '东南烽台', gx: 16, gy: 16, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon', 'ballista', 'flamethrower'] },
+  { id: 'pad_sw_hill', name: '西南高堡', gx: 7, gy: 16, elevation: 3, allowedKinds: ['crossbow', 'catapult', 'beacon', 'ballista', 'flamethrower'] },
+  { id: 'pad_n_gate', name: '北门重营', gx: 11, gy: 7, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon', 'flamethrower'] },
+  { id: 'pad_e_gate', name: '东门重营', gx: 16, gy: 11, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon', 'flamethrower'] },
+  { id: 'pad_s_gate', name: '南门重营', gx: 12, gy: 16, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'catapult', 'beacon', 'flamethrower'] },
+  { id: 'pad_w_gate', name: '西门重营', gx: 7, gy: 12, elevation: 2, allowedKinds: ['barracks', 'crossbow', 'farm', 'flamethrower'] },
   { id: 'pad_in_farm1', name: '内城粮仓·北', gx: 9, gy: 9, elevation: 1, allowedKinds: ['farm', 'crossbow'] },
   { id: 'pad_in_farm2', name: '内城粮仓·南', gx: 14, gy: 14, elevation: 1, allowedKinds: ['farm', 'barracks'] }
 ];
@@ -484,7 +484,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
         gy: 3,
         hp: 660,
         waypoints: PATH_NORTH,
-        preferredUnit: 'cavalry'
+        preferredUnit: 'bannerman'
       },
       {
         id: 'camp_5_e',
@@ -520,7 +520,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
         gy: 19,
         hp: 650,
         waypoints: PATH_WEST,
-        preferredUnit: 'chariot'
+        preferredUnit: 'archer'
       }
     ]
   },
@@ -807,7 +807,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
         gy: 4,
         hp: 1360,
         waypoints: PATH_EAST,
-        preferredUnit: 'heavy'
+        preferredUnit: 'ram'
       },
       {
         id: 'camp_fin_chu',

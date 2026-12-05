@@ -33,7 +33,13 @@ export interface DamageEnemyCommand {
   readonly amount: number;
 }
 
-export type SimulationCommand = SpawnEnemyCommand | DamageEnemyCommand;
+interface SetEnemySpeedCommand {
+  readonly type: "set-enemy-speed";
+  readonly enemyId: string;
+  readonly speed: number;
+}
+
+export type SimulationCommand = SpawnEnemyCommand | DamageEnemyCommand | SetEnemySpeedCommand;
 
 export type CommandRejectionReason =
   | {
@@ -167,6 +173,7 @@ interface EnemyState {
   readonly path: Path;
   hitPoints: PositiveSafeInteger;
   readonly movementPerTick: PositiveSafeInteger;
+  speedOverride?: number;
   pathDistance: number;
   position: WorldPosition;
 }
@@ -207,6 +214,14 @@ function parseCommand(value: unknown): ParsedCommand {
         movementPerTick: value["movementPerTick"],
       },
     };
+  }
+
+  if (value["type"] === "set-enemy-speed") {
+    const { enemyId, speed } = value;
+    if (typeof enemyId !== "string" || typeof speed !== "number" || !Number.isSafeInteger(speed) || speed < 0) {
+      return { ok: false, commandType: "set-enemy-speed" };
+    }
+    return { ok: true, command: { type: "set-enemy-speed", enemyId, speed } };
   }
 
   if (value["type"] === "damage-enemy") {
@@ -279,7 +294,7 @@ class DeterministicSimulation implements Simulation {
           id: enemy.id,
           pathId: enemy.path.id,
           hitPoints: enemy.hitPoints,
-          movementPerTick: enemy.movementPerTick,
+          movementPerTick: enemy.speedOverride ?? enemy.movementPerTick,
           pathDistance: enemy.pathDistance,
           position: freezePosition(enemy.position),
         }),
@@ -356,6 +371,12 @@ class DeterministicSimulation implements Simulation {
       case "spawn-enemy":
         this.#spawnEnemy(command, commandIndex, events);
         return;
+      case "set-enemy-speed": {
+        const id = createEntityId(command.enemyId);
+        const enemy = id.ok ? this.#enemies.get(id.value) : undefined;
+        if (enemy) enemy.speedOverride = command.speed;
+        return;
+      }
       case "damage-enemy":
         this.#damageEnemy(command, commandIndex, events);
         return;
@@ -512,7 +533,8 @@ class DeterministicSimulation implements Simulation {
   #advanceEnemies(events: SimulationEvent[]): void {
     for (const enemy of [...this.#enemies.values()]) {
       const remainingDistance = enemy.path.totalLength - enemy.pathDistance;
-      if (enemy.movementPerTick >= remainingDistance) {
+      const speed = enemy.speedOverride ?? enemy.movementPerTick;
+      if (speed >= remainingDistance) {
         const sampled = samplePath(enemy.path, enemy.path.totalLength);
         if (!sampled.ok) {
           throw new Error("A validated path rejected its total length");
@@ -531,7 +553,7 @@ class DeterministicSimulation implements Simulation {
         continue;
       }
 
-      enemy.pathDistance += enemy.movementPerTick;
+      enemy.pathDistance += speed;
       const sampled = samplePath(enemy.path, enemy.pathDistance);
       if (!sampled.ok) {
         throw new Error("A validated enemy distance was rejected");

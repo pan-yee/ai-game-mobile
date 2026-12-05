@@ -16,7 +16,9 @@ import {
   DEFAULT_META
 } from '../src/game/storage.ts';
 import { STRATAGEMS_36 } from '../src/game/stratagems36.ts';
-import { War3DEngine } from '../src/game/war3dEngine.ts';
+import { ALLIED_CLASSES, ENEMY_ARCHETYPES, PAD_CONFIGS, PAD_KIND_LIST, War3DEngine,
+  type EnemyArchetype } from '../src/game/war3dEngine.ts';
+import { GENERAL_DEFAULT_WEAPONS, HERO_WEAPONS } from '../src/game/weapons.ts';
 
 describe('Warring States 3D — 36 Stratagems & 100 Allusions Integrity', () => {
   it('defines all 36 unique stratagems across 6 classical categories', () => {
@@ -238,5 +240,99 @@ describe('War3DEngine + @wardspire/core Simulation', () => {
     }
     const totalLevelsAfter = engine.pads.reduce((sum, p) => sum + p.level, 0);
     expect(totalLevelsAfter).toBeGreaterThan(totalLevelsBefore + 1);
+  });
+});
+
+describe('Warring States equipment and combined arms', () => {
+  const newRun = (level = 1) => {
+    const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    engine.startNewRun('baiqi', structuredClone(DEFAULT_META), level);
+    engine.setSeed(722);
+    engine.autoBattle = false;
+    return engine;
+  };
+
+  it('uses the general defaults until the player equips a weapon', () => {
+    const engine = newRun();
+    for (const [general, weapon] of Object.entries(GENERAL_DEFAULT_WEAPONS)) {
+      engine.startNewRun(general as keyof typeof GENERAL_DEFAULT_WEAPONS);
+      expect(engine.heroWeaponId).toBe(weapon);
+    }
+    engine.setHeroWeapon('goujian_sword');
+    engine.startNewRun('limu');
+    expect(engine.heroWeaponId).toBe('goujian_sword');
+  });
+
+  it.each(HERO_WEAPONS)('equips and attacks with $id', weapon => {
+    const engine = newRun(6);
+    expect(engine.setHeroWeapon(weapon.id)).toBe(true);
+    expect(engine.heroWeaponId).toBe(weapon.id);
+    engine.triggerNextWaveNow();
+    engine.spawnQueue = [
+      { delay: 0, campId: engine.camps[0].id, archetype: 'ram' },
+      { delay: 0, campId: engine.camps[0].id, archetype: 'heavy' }
+    ];
+    engine.hero.attackCd = 15;
+    for (let i = 0; i < 4; i++) engine.step(0.05);
+    const ram = engine.enemies.find(e => e.archetype === 'ram')!;
+    engine.hero.x = ram.x;
+    engine.hero.z = ram.z - 2;
+    engine.hero.attackCd = 0;
+    engine.step(0.05);
+    expect(ram.hp).toBeLessThan(ram.maxHp);
+    expect(engine.projectiles.some(p => p.kind === weapon.projectileStyle)).toBe(true);
+    if (weapon.id === 'battle_axe') expect(ram.stunTimer).toBeGreaterThan(0);
+    if (weapon.id === 'iron_mace') expect(ram.sunderTimer).toBeGreaterThan(0);
+    if (weapon.id === 'ganjiang_twin') expect(ram.slowTimer).toBeGreaterThan(0);
+    if (weapon.id === 'mohist_flame' || weapon.id === 'ganjiang_twin') expect(ram.burnTimer).toBeGreaterThan(0);
+    if (weapon.id === 'qin_crossbow') expect(engine.projectiles.filter(p => p.kind === 'bolt' && p.startX === engine.hero.x && p.startZ === engine.hero.z)).toHaveLength(3);
+  });
+
+  it.each(PAD_KIND_LIST)('builds, upgrades, and activates %s', kind => {
+    const engine = newRun(6);
+    engine.gold = 1000;
+    const pad = engine.pads.find(p => !p.kind && p.allowedKinds.includes(kind))!;
+    const goldBefore = engine.gold;
+    for (let i = 0; i < 3; i++) expect(engine.buildOrUpgradePad(pad.id, kind)).toBe(true);
+    expect(pad.level).toBe(3);
+    expect(engine.gold).toBe(goldBefore - PAD_CONFIGS[kind].costs.reduce((sum, cost) => sum + cost, 0));
+    if (kind === 'farm') {
+      expect(engine.coins.length).toBeGreaterThan(0);
+    } else if (kind === 'barracks') {
+      expect(new Set(engine.allies.map(a => a.unitClass))).toEqual(new Set(Object.keys(ALLIED_CLASSES)));
+    } else {
+      engine.hero.attackCd = 100;
+      engine.triggerNextWaveNow();
+      const projectile = { crossbow: 'bolt', catapult: 'boulder', beacon: 'beacon',
+        ballista: 'siege_bolt', flamethrower: 'flame' }[kind];
+      let fired = false;
+      for (let i = 0; i < 480 && !fired; i++) {
+        engine.step(0.05);
+        fired = engine.projectiles.some(p => p.kind === projectile && p.startX === pad.x && p.startZ === pad.z);
+      }
+      expect(fired).toBe(true);
+    }
+  });
+
+  it('simulates all eight enemy archetypes alongside a combined-arms squad', () => {
+    const engine = newRun(6);
+    engine.gold = 1000;
+    const barracks = engine.pads.find(p => p.allowedKinds.includes('barracks'))!;
+    for (let i = 0; i < 3; i++) expect(engine.buildOrUpgradePad(barracks.id, 'barracks')).toBe(true);
+    const archetypes = Object.keys(ENEMY_ARCHETYPES) as EnemyArchetype[];
+    engine.triggerNextWaveNow();
+    engine.spawnQueue = archetypes.map(archetype => ({ delay: 0, campId: engine.camps[0].id, archetype }));
+    for (let i = 0; i < 4; i++) engine.step(0.05);
+    expect(new Set(engine.enemies.map(e => e.archetype))).toEqual(new Set(archetypes));
+    const ram = engine.enemies.find(e => e.archetype === 'ram')!;
+    expect(ram.auraBuff).toBe(true);
+    expect(ram.movementSpeed).toBe(Math.round(ENEMY_ARCHETYPES.ram.speed * 1.25));
+    for (let i = 0; i < 300 && !engine.ended; i++) {
+      if (engine.awaitingDraft) engine.pickAllusion(ALLUSIONS_100[i % ALLUSIONS_100.length].id);
+      engine.step(0.05);
+    }
+    expect(engine.stats.ticks).toBeGreaterThan(200);
+    expect(engine.allies.every(a => Number.isFinite(a.hp) && a.range > 0)).toBe(true);
+    expect(engine.stats.enemiesSlain > 0 || engine.keepHp < engine.keepMaxHp).toBe(true);
   });
 });
