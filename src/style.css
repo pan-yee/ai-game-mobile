@@ -715,31 +715,60 @@ body,
   bottom: 0;
   z-index: 25;
   flex: none;
-  padding: 8px;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 6px;
   border: 1px solid var(--border-gold);
   border-radius: 14px;
   background: linear-gradient(155deg, #382911, #17140d 74%);
+  box-shadow: 0 -6px 22px rgba(0, 0, 0, 0.52);
+}
+
+.btn-sticky-stages {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(245, 206, 107, 0.55);
+  background: rgba(255, 224, 140, 0.14);
+  color: #ffe8a6;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn-sticky-stages:hover {
+  background: rgba(255, 224, 140, 0.24);
 }
 
 .btn-primary-hero {
-  width: 100%;
-  padding: 14px 20px;
-  border-radius: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 9px 14px;
+  border-radius: 10px;
   border: 1.5px solid #ffe599;
   background: linear-gradient(135deg, #d63b2b 0%, #c87b1e 55%, #e5aa32 100%);
   color: #fffef7;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 900;
-  letter-spacing: 1.2px;
+  letter-spacing: 0.6px;
   cursor: pointer;
-  box-shadow: 0 8px 24px rgba(214, 75, 40, 0.42);
+  box-shadow: 0 6px 18px rgba(214, 75, 40, 0.38);
   transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+#start-battle-label {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #start-battle-power {
   display: block;
-  margin-top: 3px;
-  font-size: 12px;
+  margin-top: 2px;
+  font-size: 11px;
   letter-spacing: normal;
 }
 
@@ -2942,6 +2971,7 @@ body,
 }
 
 @media (max-width: 760px), (max-height: 480px) {
+  .battle-hud-top .hud-stage-pill { display: none; }
   .dock-top-row :is(#btn-battle-allusions, #btn-battle-swap-strat, #btn-battle-weapon, .dock-long) {
     display: none;
   }

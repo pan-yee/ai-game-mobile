@@ -59,6 +59,18 @@
             </div>
           </div>
 
+          <section class="lobby-section compact">
+            <div class="section-head">
+              <h2>🗺️ 战国战役 · 五章五十关</h2>
+              <div class="stage-head-actions">
+                <button id="btn-unlock-all-stages" class="link-btn" type="button">🔓 解锁全50关试玩</button>
+                <button id="btn-open-campaigns" class="link-btn" type="button">全部50关详情 ▸</button>
+              </div>
+            </div>
+            <nav id="campaign-chapters" class="chapter-tabs" aria-label="战役章节"></nav>
+            <div id="campaign-strip" class="campaign-strip"></div>
+          </section>
+
           <!-- Daily Retention Modes: Daily Mutator Challenge + Endless Tower -->
           <button id="btn-expand-lobby-modes" class="rank-plaque hidden" type="button">🌟 展开更多玩法（每日奇局 · 无尽爬塔 · 全 50 关）</button>
           <section class="daily-modes-row">
@@ -78,18 +90,6 @@
               </div>
               <button id="btn-start-endless" class="btn-mode-go endless" type="button">♾️ 无尽冲榜</button>
             </div>
-          </section>
-
-          <section class="lobby-section compact">
-            <div class="section-head">
-              <h2>🗺️ 战国战役 · 五章五十关</h2>
-              <div class="stage-head-actions">
-                <button id="btn-unlock-all-stages" class="link-btn" type="button">🔓 解锁全50关试玩</button>
-                <button id="btn-open-campaigns" class="link-btn" type="button">全部50关详情 ▸</button>
-              </div>
-            </div>
-            <nav id="campaign-chapters" class="chapter-tabs" aria-label="战役章节"></nav>
-            <div id="campaign-strip" class="campaign-strip"></div>
           </section>
 
           <section class="lobby-section">
@@ -141,6 +141,7 @@
             </div>
           </div>
           <footer class="lobby-cta-row">
+            <button id="btn-sticky-stages" class="btn-sticky-stages" type="button" title="打开50关选关列表">🗺️ 选关</button>
             <button id="btn-start-battle" class="btn-primary-hero" type="button">
               <span id="start-battle-label">⚔️ 开始征战</span>
               <small id="start-battle-power"></small>

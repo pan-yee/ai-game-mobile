@@ -20,7 +20,7 @@ function makeTexture(key: string, draw: (ctx: CanvasRenderingContext2D) => void,
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   cache.set(key, texture);
   return texture;
 }

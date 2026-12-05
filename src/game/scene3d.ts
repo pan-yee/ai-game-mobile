@@ -169,11 +169,11 @@ interface FloatPopup {
 }
 
 const CHAPTER_LOOKS = [
-  { fog: '#ad9272', density: 0.014, sun: '#ffe0b2', key: 2.65, sky: '#c8dcf2', fill: 1.05, ground: '#2c3a37', meadow: '#9ba267', forest: '#676f48', plaza: '#e2c9a5', road: '#cfc1a0', weather: 'motes', particle: '#ffe5a7', size: 0.19 },
-  { fog: '#b99a79', density: 0.017, sun: '#ffd4a1', key: 2.45, sky: '#d2dfed', fill: 1.00, ground: '#463b35', meadow: '#a29162', forest: '#785e45', plaza: '#d2b196', road: '#c6a789', weather: 'leaves', particle: '#ed9b42', size: 0.38 },
-  { fog: '#a9bdcf', density: 0.020, sun: '#bddaff', key: 2.15, sky: '#d6e7ff', fill: 1.22, ground: '#405169', meadow: '#cbdae5', forest: '#a4b6c6', plaza: '#d9e4ea', road: '#aebfcf', weather: 'snow', particle: '#f4fbff', size: 0.31 },
-  { fog: '#27384a', density: 0.020, sun: '#9bbdf8', key: 1.05, sky: '#9fb8db', fill: 0.64, ground: '#242d39', meadow: '#536878', forest: '#394757', plaza: '#778899', road: '#667c8c', weather: 'rain', particle: '#b5d5ec', size: 1.08 },
-  { fog: '#ab6452', density: 0.017, sun: '#ffab72', key: 2.80, sky: '#d5c3da', fill: 0.90, ground: '#482e30', meadow: '#a78359', forest: '#6e5545', plaza: '#e4af6d', road: '#d2a478', weather: 'embers', particle: '#ff9a55', size: 0.26 }
+  { fog: '#c7d8e8', sun: '#fff1d8', key: 2.55, sky: '#d4e6f9', fill: 1.15, ground: '#344842', meadow: '#9ba267', forest: '#676f48', plaza: '#e6cfa9', road: '#d4c6a4', weather: 'motes', particle: '#ffe5a7', size: 0.17 },
+  { fog: '#d4c3ad', sun: '#ffebd0', key: 2.50, sky: '#dce7f4', fill: 1.10, ground: '#4a4038', meadow: '#a69666', forest: '#7a6148', plaza: '#d9bc9f', road: '#ccb092', weather: 'leaves', particle: '#ed9b42', size: 0.34 },
+  { fog: '#cde0f0', sun: '#e8f3ff', key: 2.45, sky: '#e2f0ff', fill: 1.25, ground: '#465870', meadow: '#d1e0eb', forest: '#a8bacb', plaza: '#e0eaf0', road: '#b8c8d6', weather: 'snow', particle: '#f4fbff', size: 0.28 },
+  { fog: '#3a4e68', sun: '#cbe0ff', key: 1.85, sky: '#bdd4f4', fill: 0.96, ground: '#2a3748', meadow: '#5e7688', forest: '#425568', plaza: '#8699aa', road: '#72889a', weather: 'rain', particle: '#b5d5ec', size: 0.92 },
+  { fog: '#d9c2a8', sun: '#ffeed0', key: 2.65, sky: '#e2e9f6', fill: 1.12, ground: '#4b3b36', meadow: '#a89467', forest: '#6e654b', plaza: '#e8c88e', road: '#d7b588', weather: 'embers', particle: '#ff9a55', size: 0.22 }
 ] as const;
 
 function groundMaterial(color: string, relief: number, soil = true): THREE.MeshStandardMaterial {
@@ -262,8 +262,15 @@ export class War3DScene {
 
   toggleCameraMode(): 'ortho' | 'perspective' {
     this.cameraMode = this.cameraMode === 'ortho' ? 'perspective' : 'ortho';
+    this.applyChapterFog();
     this.updateCameraFrustum();
     return this.cameraMode;
+  }
+
+  private applyChapterFog(): void {
+    const look = CHAPTER_LOOKS[this.chapter - 1];
+    // Keep orthographic battle crystal clear (zero muddying haze); use far-horizon linear fog only in Perspective 3D.
+    this.scene.fog = this.cameraMode === 'perspective' ? new THREE.Fog(look.fog, 78, 175) : null;
   }
   private siegeVfx: SiegeVfxSystem;
   private hemi!: THREE.HemisphereLight;
@@ -392,14 +399,14 @@ export class War3DScene {
       antialias: true,
       powerPreference: 'high-performance'
     });
-    // Cap pixel ratio cleanly: saves ~45% fill-rate on high-DPI phones while staying razor sharp!
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MOBILE ? 1.35 : 2));
+    // Render at crisp Retina resolution (up to 2x DPR on both mobile and desktop) for sharp edges & textures.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type = MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.04;
     container.appendChild(this.renderer.domElement);
 
     this.labelRenderer = new CSS2DRenderer();
@@ -448,7 +455,7 @@ export class War3DScene {
     clearScenePropGroup(this.terrainGroup);
     const { theme, sceneArchetype } = this.engine.stage;
     const look = CHAPTER_LOOKS[this.chapter - 1];
-    this.scene.fog = new THREE.FogExp2(look.fog, look.density);
+    this.applyChapterFog();
     this.scene.background = new THREE.Color(look.fog);
     this.hemi.color.set(look.sky);
     this.hemi.groundColor.set(look.ground);
@@ -1015,7 +1022,7 @@ export class War3DScene {
 
   setGraphicsQuality(mode: GraphicsQuality): void {
     this.graphicsQuality = mode;
-    const pr = mode === 'eco' ? 1.0 : Math.min(window.devicePixelRatio || 1, MOBILE ? 1.35 : 2);
+    const pr = mode === 'eco' ? Math.min(window.devicePixelRatio || 1, 1.25) : Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(pr);
     this.shadowEvery = mode === 'eco' ? 4 : MOBILE ? 2 : 1;
     this.weatherPoints?.geometry.setDrawRange(0, mode === 'eco' ? 56 : Infinity);

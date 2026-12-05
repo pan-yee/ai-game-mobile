@@ -623,6 +623,10 @@ function renderLobby(): void {
     });
     campaignStripEl.appendChild(chip);
   }
+  const activeStageChip = campaignStripEl.querySelector<HTMLElement>('.stage-chip.selected');
+  if (activeStageChip && typeof activeStageChip.scrollIntoView === 'function') {
+    activeStageChip.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
+  }
 
   // Generals
   generalGridEl.innerHTML = '';
@@ -1980,6 +1984,7 @@ $<HTMLButtonElement>('btn-claim-grand-chest').addEventListener('click', () => {
   renderLobby();
 });
 $<HTMLButtonElement>('btn-open-campaigns').addEventListener('click', openCampaignsModal);
+$<HTMLButtonElement>('btn-sticky-stages').addEventListener('click', openCampaignsModal);
 $('btn-expand-lobby-modes').addEventListener('click', () => {
   lobbyFullExpanded = true;
   renderLobby();
