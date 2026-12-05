@@ -6,11 +6,12 @@ import {
   type AllusionBond,
   type WarringAllusion
 } from './game/allusions100.ts';
-import { isAssets3DReady, preload3DAssets } from './game/assets3d.ts';
+import { getPlayerRank, WARRING_RANKS_20 } from './game/ranks20';
+import { exportSaveCode, importSaveCode, renderVictoryPosterDataUrl, type VictoryPosterData } from './game/shareCard';
 import { AudioSystem } from './game/audio.ts';
 import { BATTLE_ROLE_LABELS, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage, getRecommendedPower } from './game/campaigns50.ts';
 import { SIEGE_TACTICS, SIEGE_TACTIC_MAP, type TacticDoctrine } from './game/siegeTactics.ts';
-import { ARMY_BURST_ALLOWANCE, GRAND_SIEGE_COST, RECRUIT_SQUADS, type ManualArmyStance, type RecruitSquad } from './game/war3dEngine.ts';
+import { ARMY_BURST_ALLOWANCE, ENDLESS_MUTATORS, GRAND_SIEGE_COST, RECRUIT_SQUADS, type ManualArmyStance, type RecruitSquad } from './game/war3dEngine.ts';
 import {
   computeAccountPower,
   computeIdleGranaryReward,
@@ -56,6 +57,8 @@ import { GENERAL_DEFAULT_WEAPONS, HERO_WEAPON_MAP, HERO_WEAPONS } from './game/w
 import { ALLIED_CLASSES, ENEMY_ARCHETYPES, PAD_KIND_LIST } from './game/war3dEngine';
 
 let meta: MetaProgress = loadMeta();
+let lobbyFullExpanded = false;
+let victoryPoster: VictoryPosterData | null = null;
 let selectedGeneral: GeneralId = 'baiqi';
 let selectedLevel = Math.min(TOTAL_CAMPAIGN_STAGES, Math.max(1, meta.unlockedLevel));
 let activeChapter = getCampaignStage(selectedLevel).chapter;
@@ -96,7 +99,6 @@ const feverPillEl = $<HTMLElement>('fever-pill');
 const campaignStripEl = $<HTMLElement>('campaign-strip');
 const generalGridEl = $<HTMLElement>('general-grid');
 const lobbyLoadoutStripEl = $<HTMLElement>('lobby-loadout-strip');
-const btnStartBattleEl = $<HTMLButtonElement>('btn-start-battle');
 
 const hudStagePill = $<HTMLElement>('hud-stage-pill');
 const hudKeepFill = $<HTMLElement>('hud-keep-fill');
@@ -105,6 +107,12 @@ const hudGoldEl = $<HTMLElement>('hud-gold');
 const fortressStateEl = $<HTMLElement>('hud-fortress-state');
 const siegeReadyBanner = $<HTMLElement>('siege-ready-banner');
 const siegeReadyMessage = $<HTMLElement>('siege-ready-message');
+const feastButton = $<HTMLButtonElement>('btn-feast-army');
+const forgeButton = $<HTMLButtonElement>('btn-forge-weapons');
+const cameraModeButton = $<HTMLButtonElement>('btn-camera-mode');
+const mutatorHud = $<HTMLElement>('hud-endless-mutator');
+const armoryButton = $<HTMLButtonElement>('btn-armory-pop');
+const armoryPopover = $<HTMLElement>('armory-popover');
 const expandDrawer = $<HTMLElement>('expand-drawer');
 const expandButton = $<HTMLButtonElement>('btn-expand');
 const prosperityButton = $<HTMLButtonElement>('btn-city-prosperity');
@@ -135,6 +143,11 @@ const modalAllusions = $<HTMLElement>('modal-allusions');
 const modalDraft = $<HTMLElement>('modal-draft');
 const modalTech = $<HTMLElement>('modal-tech');
 const modalResult = $<HTMLElement>('modal-result');
+const modalRanks = $<HTMLElement>('modal-ranks');
+const modalSaveTransfer = $<HTMLElement>('modal-save-transfer');
+const saveCodeField = $<HTMLTextAreaElement>('save-transfer-code');
+const posterPreview = $<HTMLImageElement>('poster-preview-img');
+const posterButton = $<HTMLButtonElement>('btn-share-poster');
 const modalCampaigns = $<HTMLElement>('modal-campaigns');
 const modalAchievements = $<HTMLElement>('modal-achievements');
 const modalRelics = $<HTMLElement>('modal-relics');
@@ -209,6 +222,11 @@ const engine = new War3DEngine(meta, {
           meta.tickets += dc.rewardTickets;
         }
       } else {
+        if (engine.levelId === 1) {
+          lobbyFullExpanded = true;
+          screenLobby.classList.remove('lobby-newbie-compact');
+          $('btn-expand-lobby-modes').classList.add('hidden');
+        }
         const prevStars = meta.levelStars[engine.levelId] ?? 0;
         meta.levelStars[engine.levelId] = Math.max(prevStars, stars);
         if (engine.levelId >= meta.unlockedLevel && engine.levelId < TOTAL_CAMPAIGN_STAGES) {
@@ -492,6 +510,12 @@ function renderLobby(): void {
   refreshWeaponChoices();
   ensureDailyReset(meta);
   const totalStars = CAMPAIGNS_50.reduce((total, stage) => total + (meta.levelStars[stage.id] ?? 0), 0);
+  const compact = meta.unlockedLevel <= 1 && totalStars === 0 && !lobbyFullExpanded;
+  screenLobby.classList.toggle('lobby-newbie-compact', compact);
+  $('btn-expand-lobby-modes').classList.toggle('hidden', !compact);
+  if (compact) activeChapter = getCampaignStage(1).chapter;
+  const { current: rank } = getPlayerRank(meta);
+  $('btn-open-ranks').textContent = `${rank.icon} ${rank.name}`;
   metaPowerEl.textContent = computeAccountPower(meta).toLocaleString();
   metaStarsEl.textContent = `${totalStars} / ${TOTAL_CAMPAIGN_STAGES * 3}`;
   metaJadeEl.textContent = String(meta.jade);
@@ -646,18 +670,6 @@ async function startBattle(
   activeDailyMutators = mutators;
   if (levelOverride !== undefined) selectedLevel = levelOverride;
   activeChapter = getCampaignStage(selectedLevel).chapter;
-  const startLabel = $('start-battle-label');
-  const origLabel = startLabel.textContent;
-
-  if (!isAssets3DReady()) {
-    btnStartBattleEl.disabled = true;
-    await preload3DAssets((p) => {
-      startLabel.textContent = `⏳ 正在装载 3D 战国城防模型 ${Math.round(p * 100)}%...`;
-    });
-    btnStartBattleEl.disabled = false;
-    startLabel.textContent = origLabel;
-  }
-
   startingBattle = false;
   audio.unlockAndStartBgm();
   audio.play('drum');
@@ -778,10 +790,16 @@ function leadArmyToSiege(): boolean {
   return launched;
 }
 
+function setArmoryPopover(open: boolean): void {
+  armoryPopover.classList.toggle('hidden', !open);
+  armoryButton.setAttribute('aria-expanded', String(open));
+}
+
 function setExpandDrawer(open: boolean): void {
   expandDrawer.classList.toggle('hidden', !open);
   expandButton.setAttribute('aria-expanded', String(open));
   if (open) {
+    setArmoryPopover(false);
     if (engine.selectedPadId) engine.selectedPadId = null;
     padDrawerEl.classList.add('hidden');
     syncBattleHud();
@@ -815,6 +833,12 @@ function syncFortressHud(): void {
     ? '🏛️ 王城繁荣已达上限'
     : `🏛️ 扩建王城 Lv.${cityLevel}→${cityLevel + 1} ${prosperityCost}🪙`;
   prosperityButton.disabled = !canAct || prosperityCost === undefined || gold < prosperityCost;
+  feastButton.disabled = !canAct || gold < 35;
+  feastButton.textContent = engine.armyFeastTimer > 0
+    ? `🔥 犒赏三军 35🪙 · ${Math.ceil(engine.armyFeastTimer)}s`
+    : '🔥 犒赏三军 35🪙';
+  forgeButton.disabled = !canAct || gold < engine.forgeCost;
+  forgeButton.textContent = `⚔️ 兵器锻造 Lv.${engine.forgeLevel} → ${engine.forgeLevel + 1} · ${engine.forgeCost}🪙`;
   for (const button of recruitButtons) {
     const squad = RECRUIT_SQUADS[button.dataset.recruitSquad as RecruitSquad];
     button.disabled = !canAct || gold < squad.cost ||
@@ -829,6 +853,7 @@ function renderPadDrawer(): void {
     return;
   }
   setExpandDrawer(false);
+  setArmoryPopover(false);
   padDrawerEl.classList.remove('hidden');
 
   const curTitle = pad.kind
@@ -878,6 +903,16 @@ function renderPadDrawer(): void {
     }
     padDrawerActions.appendChild(btn);
   }
+  if (pad.kind) {
+    const demolish = document.createElement('button');
+    demolish.id = 'btn-demolish-pad';
+    demolish.type = 'button';
+    demolish.className = 'pad-build-btn';
+    demolish.textContent = `♻️ 拆除返还 ${engine.getDemolitionRefund(pad)}🪙`;
+    demolish.disabled = engine.ended || engine.paused || engine.awaitingDraft;
+    demolish.addEventListener('click', () => demolishPad(pad.id));
+    padDrawerActions.appendChild(demolish);
+  }
 }
 
 function syncBattleHud(): void {
@@ -886,7 +921,9 @@ function syncBattleHud(): void {
   const hpPct = Math.max(0, Math.min(100, (engine.keepHp / Math.max(1, engine.keepMaxHp)) * 100));
   hudKeepFill.style.width = `${hpPct}%`;
   hudKeepText.textContent = `${Math.round(engine.keepHp)} / ${engine.keepMaxHp}`;
-  hudGoldEl.textContent = String(engine.gold);
+  hudGoldEl.textContent = engine.gold.toLocaleString('zh-CN', { maximumFractionDigits: 1, useGrouping: false });
+  mutatorHud.textContent = engine.endlessMutator ? `♾️ ${ENDLESS_MUTATORS[engine.endlessMutator]}` : '';
+  mutatorHud.classList.toggle('hidden', !engine.endlessMutator);
 
   const aliveCamps = engine.camps.filter((c) => !c.destroyed).length;
   hudCampsEl.textContent = `${aliveCamps}/${engine.camps.length}`;
@@ -903,7 +940,8 @@ function syncBattleHud(): void {
 
   // Counter-attack button state
   btnCounterAttack.classList.toggle('active', engine.counterAttackMode);
-  btnCounterAttack.textContent = engine.counterAttackMode ? '🛡️ 调兵回防' : '⚔️ 调兵总攻';
+  $('counter-attack-label').textContent = engine.counterAttackMode ? '🛡️ 调兵回防' : '⚔️ 调兵总攻';
+  $('counter-attack-compact').textContent = engine.counterAttackMode ? '回防' : '调兵';
 
   // Hero Musou Ultimate button state
   const ragePct = Math.round(engine.heroRage);
@@ -958,10 +996,12 @@ function syncBattleHud(): void {
   if (rec) {
     const canAfford = engine.gold >= rec.cost && !engine.ended;
     btnQuickBuildEl.disabled = !canAfford;
-    btnQuickBuildEl.textContent = `⚡ ${rec.shortLabel} ${rec.cost}🪙`;
+    $('quick-build-label').textContent = `⚡ ${rec.shortLabel} ${rec.cost}🪙`;
+    btnQuickBuildEl.title = `${rec.shortLabel} · ${rec.cost}🪙`;
   } else {
     btnQuickBuildEl.disabled = true;
-    btnQuickBuildEl.textContent = '✅ 全图满级';
+    $('quick-build-label').textContent = '✅ 全图满级';
+    btnQuickBuildEl.title = '全图满级';
   }
 
   // Redraw Tactical Minimap Radar
@@ -1667,6 +1707,27 @@ function openAchievementsModal(): void {
   }
 }
 
+function openRanksModal(): void {
+  const { current, next, merit, progressPct } = getPlayerRank(meta);
+  $('rank-crest').textContent = `${current.icon} ${current.name}`;
+  $('rank-merit').textContent = next
+    ? `军功 ${merit} / ${next.meritRequired} · 下一爵位 ${next.name}`
+    : `军功 ${merit} · 已达最高爵位`;
+  $<HTMLProgressElement>('rank-progress').value = progressPct;
+  $('rank-buffs').textContent = `永久加成 · 主公与塔伤害 +${Math.round(current.atkBonus * 100)}% · 刀币倍率 +${Math.round(current.goldBonus * 100)}% · 战力 +${current.powerBonus}`;
+  $('rank-grid').replaceChildren(...WARRING_RANKS_20.map(rank => {
+    const item = document.createElement('li');
+    if (rank.tier === current.tier) item.setAttribute('aria-current', 'step');
+    const name = document.createElement('strong');
+    name.textContent = `${rank.tier}. ${rank.icon} ${rank.name}`;
+    const requirement = document.createElement('small');
+    requirement.textContent = `${rank.meritRequired} 军功`;
+    item.append(name, requirement);
+    return item;
+  }));
+  modalRanks.classList.remove('hidden');
+}
+
 // ==================== MODAL: RESULT ====================
 function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: number, stars = 0): void {
   const banner = $<HTMLElement>('result-banner');
@@ -1696,6 +1757,23 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
     <div class="res-stat-box"><span>习得典故</span><strong>${stats.allusionsPicked} 项</strong></div>
     <div class="res-stat-box"><span>和氏璧奖赏</span><strong>+${rewardJade} 🪙</strong></div>
   `;
+  victoryPoster = victory ? {
+    stageName: `第${engine.stage.id}关 · ${engine.stage.name}`,
+    chapterName: engine.stage.chapterName,
+    faction: engine.playerFactionChar,
+    stars,
+    generalName: GENERAL_PROFILES[engine.generalId].name,
+    rankName: getPlayerRank(meta).current.name,
+    kills: stats.enemiesSlain,
+    citiesCaptured: engine.capturedCitiesCount,
+    towersBuilt: stats.towersBuilt,
+    accountPower: computeAccountPower(meta),
+    weaponName: HERO_WEAPON_MAP[engine.heroWeaponId].name
+  } : null;
+  posterPreview.removeAttribute('src');
+  posterPreview.classList.add('hidden');
+  posterButton.classList.toggle('hidden', !victoryPoster);
+  setArmoryPopover(false);
   modalResult.classList.remove('hidden');
 }
 
@@ -1705,6 +1783,9 @@ function closeAllModals(): void {
   modalDraft.classList.add('hidden');
   modalTech.classList.add('hidden');
   modalResult.classList.add('hidden');
+  modalRanks.classList.add('hidden');
+  modalSaveTransfer.classList.add('hidden');
+  setArmoryPopover(false);
   modalCampaigns.classList.add('hidden');
   modalAchievements.classList.add('hidden');
   modalRelics.classList.add('hidden');
@@ -1867,7 +1948,44 @@ $<HTMLButtonElement>('btn-claim-grand-chest').addEventListener('click', () => {
   renderLobby();
 });
 $<HTMLButtonElement>('btn-open-campaigns').addEventListener('click', openCampaignsModal);
+$('btn-expand-lobby-modes').addEventListener('click', () => {
+  lobbyFullExpanded = true;
+  renderLobby();
+});
+$('btn-open-ranks').addEventListener('click', openRanksModal);
+$('btn-open-save').addEventListener('click', () => {
+  saveCodeField.value = exportSaveCode(meta);
+  modalSaveTransfer.classList.remove('hidden');
+});
+$('btn-copy-save-code').addEventListener('click', async () => {
+  const code = exportSaveCode(meta);
+  saveCodeField.value = code;
+  try {
+    await navigator.clipboard.writeText(code);
+    showAppNotice('📋 已复制存档码', '可在另一台设备导入恢复。');
+  } catch {
+    saveCodeField.focus();
+    saveCodeField.select();
+    showAppNotice('📋 存档码已选中', '请使用系统复制功能。');
+  }
+});
+$('btn-import-save-code').addEventListener('click', () => {
+  const restored = importSaveCode(saveCodeField.value);
+  if (!restored) {
+    showAppNotice('存档码无效', '请重新复制完整的 ZG3D1 存档码。');
+    return;
+  }
+  meta = engine.meta = restored;
+  selectedLevel = meta.unlockedLevel;
+  activeChapter = getCampaignStage(selectedLevel).chapter;
+  lobbyFullExpanded = false;
+  renderLobby();
+  saveMeta(meta);
+  modalSaveTransfer.classList.add('hidden');
+  showAppNotice('📥 存档已恢复', `已解锁至第 ${selectedLevel} 关。`);
+});
 $<HTMLButtonElement>('btn-unlock-all-stages').addEventListener('click', () => {
+  lobbyFullExpanded = true;
   meta.unlockedLevel = TOTAL_CAMPAIGN_STAGES;
   saveMeta(meta);
   audio.play('victory');
@@ -1983,6 +2101,27 @@ btnCounterAttack.addEventListener('click', () => {
 });
 
 $<HTMLButtonElement>('btn-battle-allusions').addEventListener('click', openAllusionsModal);
+armoryButton.addEventListener('click', () => {
+  const open = armoryPopover.classList.contains('hidden');
+  if (open) {
+    setExpandDrawer(false);
+    engine.selectedPadId = null;
+    padDrawerEl.classList.add('hidden');
+  }
+  setArmoryPopover(open);
+});
+const armoryActions = {
+  'btn-armory-allusions': openAllusionsModal,
+  'btn-armory-stratagems': () => $('btn-battle-swap-strat').click(),
+  'btn-armory-weapon': () => battleWeaponBadge.click()
+};
+for (const [id, action] of Object.entries(armoryActions)) {
+  $(id).addEventListener('click', () => {
+    setArmoryPopover(false);
+    action();
+  });
+}
+window.matchMedia('(max-width: 760px)').addEventListener('change', () => setArmoryPopover(false));
 $<HTMLButtonElement>('btn-grand-siege').addEventListener('click', orderGrandSiege);
 btnCameraFocus.addEventListener('click', () => {
   engine.focusCameraHome();
@@ -1995,6 +2134,39 @@ $<HTMLButtonElement>('btn-dismiss-siege').addEventListener('click', () => {
   engine.siegePromptDismissed = true;
   syncBattleHud();
 });
+function demolishPad(padId: string): number {
+  const refund = engine.demolishPad(padId);
+  if (inBattle) {
+    lastPadDrawerKey = '';
+    if (engine.selectedPadId === padId) renderPadDrawer();
+    syncBattleHud();
+  }
+  return refund;
+}
+
+function feastArmy(): boolean {
+  const bought = engine.feastArmy();
+  if (inBattle) syncBattleHud();
+  return bought;
+}
+
+function forgeWeapons(): boolean {
+  const bought = engine.forgeWeapons();
+  if (inBattle) syncBattleHud();
+  return bought;
+}
+
+function toggleCameraMode(): ReturnType<War3DScene['toggleCameraMode']> {
+  const mode = ensureScene3D().toggleCameraMode();
+  cameraModeButton.textContent = mode === 'perspective' ? '📐 等距' : '📽️ 透视';
+  cameraModeButton.setAttribute('aria-pressed', String(mode === 'perspective'));
+  return mode;
+}
+
+feastButton.addEventListener('click', feastArmy);
+forgeButton.addEventListener('click', forgeWeapons);
+cameraModeButton.addEventListener('click', toggleCameraMode);
+
 function recruitSquad(kind: RecruitSquad): boolean {
   const recruited = engine.recruitSquad(kind);
   if (inBattle) syncBattleHud();
@@ -2036,6 +2208,21 @@ $<HTMLButtonElement>('btn-retry-battle').addEventListener('click', () =>
   startBattle(activeMode, selectedLevel, activeDailyMutators)
 );
 $<HTMLButtonElement>('btn-result-lobby').addEventListener('click', returnToLobby);
+posterButton.addEventListener('click', () => {
+  if (!victoryPoster) return;
+  const url = renderVictoryPosterDataUrl(victoryPoster);
+  if (!url) {
+    showAppNotice('战报图生成失败', '当前浏览器无法生成 PNG，请重试。');
+    return;
+  }
+  posterPreview.src = url;
+  posterPreview.classList.remove('hidden');
+  const download = document.createElement('a');
+  download.href = url;
+  download.download = `zhanguo-3d-victory-stage${engine.stage.id}.png`;
+  download.click();
+  showAppNotice('📸 大捷战报已生成', 'PNG 已发起下载，战报预览已打开。');
+});
 $<HTMLButtonElement>('btn-export-replay').addEventListener('click', () => {
   if (!lastReplayLog) return;
   const blob = new Blob([JSON.stringify(lastReplayLog, null, 2)], { type: 'application/json' });
@@ -2075,8 +2262,9 @@ function tick(now: number): void {
     if (cutinTimer <= 0) cutinBannerEl.classList.add('hidden');
   }
 
+  audio.updateBattleIntensity(inBattle && !engine.ended && (engine.activeBoss !== null || engine.grandSiegeMusicTimer > 0), dt);
   if (inBattle) {
-    engine.step(dt);
+    engine.stepFrame(dt);
     ensureScene3D().render();
     if (pendingBattleResult && engine.siegeCaptureHoldTimer === 0) {
       const showResult = pendingBattleResult;
@@ -2098,6 +2286,9 @@ declare global {
   interface Window {
     __OHMYGAME_PLAYTEST__?: {
       snapshot: () => ReturnType<War3DEngine['snapshot']>;
+      getRankInfo: (progress?: MetaProgress) => ReturnType<typeof getPlayerRank>;
+      exportSaveCode: (progress?: MetaProgress) => string;
+      importSaveCode: typeof importSaveCode;
       getCameraFocusState: () => ReturnType<War3DScene['getCameraView']> &
         Pick<War3DEngine, 'siegeFocusCampId' | 'siegeCaptureHoldTimer' | 'playerFactionChar'>;
       reset: (general?: GeneralId, levelId?: number) => Promise<void>;
@@ -2111,6 +2302,11 @@ declare global {
       getFortressReadiness: War3DEngine['getFortressReadiness'];
       getEconomyState: War3DEngine['getEconomyState'];
       recruitSquad: War3DEngine['recruitSquad'];
+      demolishPad: War3DEngine['demolishPad'];
+      feastArmy: War3DEngine['feastArmy'];
+      forgeWeapons: War3DEngine['forgeWeapons'];
+      toggleCameraMode: War3DScene['toggleCameraMode'];
+      getCaravansCount: () => number;
       upgradeCityProsperity: War3DEngine['upgradeCityProsperity'];
       leadArmyToSiege: War3DEngine['leadArmyToSiege'];
       castTactic: (id: string) => boolean;
@@ -2132,6 +2328,9 @@ declare global {
 
 window.__OHMYGAME_PLAYTEST__ = {
   snapshot: () => engine.snapshot(),
+  getRankInfo: (progress = meta) => getPlayerRank(progress),
+  exportSaveCode: (progress = meta) => exportSaveCode(progress),
+  importSaveCode,
   setAutoBattle: (enabled) => {
     engine.setAutoBattle(enabled);
     syncBattleHud();
@@ -2191,6 +2390,11 @@ window.__OHMYGAME_PLAYTEST__ = {
   getFortressReadiness: () => engine.getFortressReadiness(),
   getEconomyState: () => engine.getEconomyState(),
   recruitSquad,
+  demolishPad,
+  feastArmy,
+  forgeWeapons,
+  toggleCameraMode,
+  getCaravansCount: () => engine.taxCaravans.length,
   upgradeCityProsperity,
   leadArmyToSiege,
   castTactic: (id) => {
@@ -2226,17 +2430,9 @@ window.__OHMYGAME_PLAYTEST__ = {
   getPads: () => engine.pads
 };
 
-// Boot! Paint Lobby instantly, show 4-step guide for first-time players, then stream 3D pack!
+// Paint the lobby before procedural scene setup.
 renderLobby();
 requestAnimationFrame(tick);
 if (!meta.onboardingDone) {
   setTimeout(() => showGuideStep(1), 280);
 }
-const preloadBadgeEl = document.getElementById('preload-badge');
-setTimeout(() => {
-  preload3DAssets((p) => {
-    if (!preloadBadgeEl) return;
-    preloadBadgeEl.textContent =
-      p >= 1 ? '⚡ 3D 城防引擎就绪 · 秒开' : `⚡ 3D 极速装载 ${Math.round(p * 100)}%`;
-  }).catch(() => {});
-}, 80);

@@ -22,6 +22,7 @@ export interface MetaProgress {
     moziFortify: number;
   };
   // Commercial retention & lifetime stats
+  totalCampsDestroyed?: number;
   totalKills: number;
   totalStratagems: number;
   totalCoins: number;
@@ -183,6 +184,7 @@ export const DEFAULT_META: MetaProgress = {
     shangYangTax: 0,
     moziFortify: 0
   },
+  totalCampsDestroyed: 0,
   totalKills: 0,
   totalStratagems: 0,
   totalCoins: 0,
@@ -320,6 +322,8 @@ export function loadMeta(): MetaProgress {
         ...DEFAULT_META.techLevels,
         ...(parsed.techLevels || {})
       },
+      totalCampsDestroyed: Number.isSafeInteger(parsed.totalCampsDestroyed) && (parsed.totalCampsDestroyed ?? 0) >= 0
+        ? parsed.totalCampsDestroyed : 0,
       totalKills: typeof parsed.totalKills === 'number' ? parsed.totalKills : 0,
       totalStratagems: typeof parsed.totalStratagems === 'number' ? parsed.totalStratagems : 0,
       totalCoins: typeof parsed.totalCoins === 'number' ? parsed.totalCoins : 0,

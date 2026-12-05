@@ -1,0 +1,22 @@
+[
+  {"tier":1,"name":"公士","icon":"🎖️","meritRequired":0,"atkBonus":0,"goldBonus":0,"powerBonus":0},
+  {"tier":2,"name":"上造","icon":"🎖️","meritRequired":30,"atkBonus":0.01,"goldBonus":0.01,"powerBonus":40},
+  {"tier":3,"name":"簪袅","icon":"🎖️","meritRequired":65,"atkBonus":0.02,"goldBonus":0.02,"powerBonus":80},
+  {"tier":4,"name":"不更","icon":"🎖️","meritRequired":110,"atkBonus":0.03,"goldBonus":0.03,"powerBonus":120},
+  {"tier":5,"name":"大夫","icon":"⚔️","meritRequired":165,"atkBonus":0.04,"goldBonus":0.04,"powerBonus":160},
+  {"tier":6,"name":"官大夫","icon":"⚔️","meritRequired":235,"atkBonus":0.05,"goldBonus":0.05,"powerBonus":200},
+  {"tier":7,"name":"公大夫","icon":"⚔️","meritRequired":320,"atkBonus":0.06,"goldBonus":0.06,"powerBonus":240},
+  {"tier":8,"name":"公乘","icon":"⚔️","meritRequired":420,"atkBonus":0.07,"goldBonus":0.07,"powerBonus":280},
+  {"tier":9,"name":"五大夫","icon":"🐅","meritRequired":540,"atkBonus":0.08,"goldBonus":0.08,"powerBonus":320},
+  {"tier":10,"name":"左庶长","icon":"🐅","meritRequired":675,"atkBonus":0.09,"goldBonus":0.09,"powerBonus":360},
+  {"tier":11,"name":"右庶长","icon":"🐅","meritRequired":825,"atkBonus":0.1,"goldBonus":0.1,"powerBonus":400},
+  {"tier":12,"name":"左更","icon":"🐅","meritRequired":990,"atkBonus":0.11,"goldBonus":0.11,"powerBonus":440},
+  {"tier":13,"name":"中更","icon":"🏯","meritRequired":1170,"atkBonus":0.12,"goldBonus":0.12,"powerBonus":480},
+  {"tier":14,"name":"右更","icon":"🏯","meritRequired":1365,"atkBonus":0.13,"goldBonus":0.13,"powerBonus":520},
+  {"tier":15,"name":"少上造","icon":"🏯","meritRequired":1575,"atkBonus":0.14,"goldBonus":0.14,"powerBonus":560},
+  {"tier":16,"name":"大良造","icon":"🏯","meritRequired":1800,"atkBonus":0.15,"goldBonus":0.15,"powerBonus":600},
+  {"tier":17,"name":"驷车庶长","icon":"🐉","meritRequired":2040,"atkBonus":0.16,"goldBonus":0.16,"powerBonus":640},
+  {"tier":18,"name":"大庶长","icon":"🐉","meritRequired":2300,"atkBonus":0.17,"goldBonus":0.17,"powerBonus":680},
+  {"tier":19,"name":"关内侯","icon":"🐉","meritRequired":2580,"atkBonus":0.18,"goldBonus":0.18,"powerBonus":720},
+  {"tier":20,"name":"彻侯·武安君","icon":"👑","meritRequired":2900,"atkBonus":0.19,"goldBonus":0.19,"powerBonus":760}
+]

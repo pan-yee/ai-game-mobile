@@ -1117,6 +1117,8 @@ body,
 }
 
 .hud-left,
+.hud-controls,
+.hud-utilities,
 .hud-right {
   display: flex;
   align-items: center;
@@ -2382,6 +2384,8 @@ body,
 }
 
 .expand-actions button {
+  min-width: 0;
+  overflow-wrap: anywhere;
   min-height: 44px;
   padding: 5px;
   border: 1px solid var(--border-gold);
@@ -2390,6 +2394,51 @@ body,
   color: #fff0c3;
   cursor: pointer;
 }
+
+.hud-mutator {
+  max-width: min(55vw, 225px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: rgba(39, 26, 18, 0.93);
+  color: #ffdc88;
+  font-size: 11px;
+}
+
+.world-shout-bubble {
+  width: max-content;
+  max-width: min(58vw, 200px);
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid #bd9752;
+  border-radius: 9px;
+  background: rgba(30, 21, 16, 0.93);
+  color: #fff0c9;
+  font-size: clamp(11px, 3.3vw, 14px);
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  position: relative;
+}
+
+.world-shout-bubble::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 4px);
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  background: #241a13;
+  border-right: 1px solid #bd9752;
+  border-bottom: 1px solid #bd9752;
+  transform: rotate(45deg);
+}
+
+#btn-camera-mode { white-space: nowrap; }
+#btn-demolish-pad { min-height: 42px; }
 
 .expand-actions button:disabled {
   opacity: 0.55;
@@ -2403,6 +2452,8 @@ body,
   }
 
   .hud-left,
+  .hud-controls,
+  .hud-utilities,
   .hud-right,
   .hud-status-row,
   .hud-bonds-inline {
@@ -2481,14 +2532,14 @@ body,
 
 @media (max-width: 760px) {
   .hud-left,
-  .hud-right,
+  .hud-controls,
   .hud-status-row {
     overflow-x: auto;
     scrollbar-width: none;
   }
 
   .hud-left > *,
-  .hud-right > *,
+  .hud-controls > *,
   .hud-status-row > * {
     flex-shrink: 0;
   }
@@ -2542,6 +2593,10 @@ body,
   }
 }
 
+@media (max-width: 760px) and (min-height: 481px) and (max-height: 640px) {
+  #screen-battle:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden)) #minimap-wrap { visibility: hidden; }
+}
+
 @media (max-width: 760px) and (min-height: 481px) {
   body.manual-mode #joystick-zone { bottom: 198px; }
   body.manual-mode #pad-drawer { bottom: 194px; }
@@ -2563,6 +2618,27 @@ body,
   }
 
   .battle-hud-top > * { flex: none; }
+  .battle-hud-top .hud-controls,
+  .battle-hud-top .hud-utilities { display: contents; }
+
+  .battle-hud-top .hud-right {
+    position: sticky;
+    right: 0;
+    flex-shrink: 0;
+    order: 2;
+    z-index: 2;
+    margin-left: auto;
+    background: rgba(18, 22, 16, 0.92);
+    padding-left: 6px;
+  }
+  #btn-camera-mode {
+    order: -2;
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    flex: none;
+    background: #31271a;
+  }
 
   .hud-sub-strip:has(.camera-focus-pill:not(.hidden)),
   .hud-status-row:has(.camera-focus-pill:not(.hidden)) {
@@ -2595,7 +2671,7 @@ body,
     z-index: auto;
   }
 
-  .battle-dock > :not(.expand-drawer) {
+  .battle-dock > :not(.expand-drawer, #armory-popover) {
     position: relative;
     z-index: 12;
   }
@@ -2661,15 +2737,31 @@ body,
   #expand-drawer,
   #pad-drawer {
     position: fixed;
-    top: 52%;
+    top: auto;
     left: 50%;
-    transform: translate(-50%, -50%);
+    transform: translateX(-50%);
     width: min(460px, 84vw);
-    max-height: 72vh;
+    max-height: calc(100dvh - 182px);
     overflow-y: auto;
     z-index: 45;
-    bottom: auto;
+    bottom: 101px;
     right: auto;
+  }
+
+  body.manual-mode #expand-drawer,
+  body.manual-mode #pad-drawer {
+    bottom: 132px;
+    max-height: calc(100dvh - 213px);
+  }
+
+  #screen-battle:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden)) :is(#minimap-wrap, .boss-hp-bar, #manual-command-bar, .world-shout-bubble) {
+    visibility: hidden;
+  }
+
+  #app:not(:has(#guide-bar:not(.hidden))):has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden)) #battle-toast {
+    top: 40px;
+    max-height: 39px;
+    overflow: hidden;
   }
 
   #battle-toast {
@@ -2693,5 +2785,152 @@ body,
     left: 8px;
     width: min(330px, calc(100% - 90px));
     transform: none;
+  }
+}
+
+/* Military ranks and save transfer */
+.rank-plaque {
+  border: 1px solid #b78a47;
+  border-radius: 10px;
+  background: linear-gradient(140deg, #503319, #231a12 68%, #412a16);
+  box-shadow: inset 0 1px 0 #f4c87b50, 0 2px 9px #d29c3030;
+  color: #ffe4a8;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#btn-open-save { cursor: pointer; }
+
+#btn-expand-lobby-modes {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: clamp(11px, 3.4vw, 14px);
+}
+
+.lobby-newbie-compact .daily-modes-row,
+.lobby-newbie-compact .retention-row,
+.lobby-newbie-compact #campaign-chapters button:not(:first-child),
+#app:has(.lobby-newbie-compact) #campaign-modal-chapters button:not(:first-child) {
+  display: none;
+}
+
+.rank-summary {
+  display: grid;
+  gap: 5px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.rank-summary strong { color: var(--gold-bright); font-size: 24px; }
+.rank-summary progress { width: 100%; accent-color: #d5a958; }
+.rank-summary p { margin: 0; }
+
+.rank-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(125px, 100%), 1fr));
+  gap: 6px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.rank-grid li {
+  display: grid;
+  gap: 4px;
+  padding: 7px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.rank-grid li[aria-current] {
+  border-color: #d5a958;
+  background: #d5a95822;
+  color: var(--gold-bright);
+}
+
+.rank-grid small { color: var(--text-dim); }
+.save-transfer-card, .result-card { overflow-y: auto; }
+.save-transfer-card textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border-gold);
+  border-radius: 8px;
+  background: #171510;
+  color: inherit;
+  font: 13px monospace;
+  resize: vertical;
+}
+
+#poster-preview-img {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+/* CSS2DRenderer owns the label's transform for its projected position. */
+.world-pad-tag.dim-idle { opacity: 0.62; scale: 0.86; }
+
+#btn-armory-pop, #armory-popover, .dock-compact { display: none; }
+
+@media (max-width: 760px) {
+  .dock-top-row :is(#btn-battle-allusions, #btn-battle-swap-strat, #btn-battle-weapon, .dock-long) {
+    display: none;
+  }
+
+  .dock-top-row .dock-compact { display: inline; }
+  #btn-armory-pop { display: inline-flex; align-items: center; }
+
+  .dock-top-row {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 3px;
+  }
+
+  .dock-top-row button {
+    padding-inline: clamp(4px, 1vw, 7px);
+    font-size: clamp(10px, 3vw, 13px);
+  }
+
+  #armory-popover {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    z-index: 13;
+    display: grid;
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid var(--border-gold);
+    border-radius: 10px;
+    background: var(--panel-solid);
+    box-shadow: var(--shadow-lg);
+  }
+
+  #armory-popover button { min-height: 31px; text-align: left; }
+
+  .battle-hud-top .hud-controls {
+    width: 100%;
+    max-width: 100%;
+    gap: 3px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .battle-hud-top .hud-utilities,
+  .battle-hud-top .hud-right {
+    gap: 3px;
+    flex-wrap: nowrap;
+  }
+
+  .battle-hud-top .hud-controls .hud-icon-btn {
+    padding: 3px 5px;
+    font-size: 10px;
+    min-width: 24px;
   }
 }

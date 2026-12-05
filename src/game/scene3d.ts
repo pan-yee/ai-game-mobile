@@ -2,20 +2,20 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { computeElevationAdvantage } from '@wardspire/core';
-import { Character3D } from './assets3d.ts';
 import {
   CELL_WORLD,
-  GENERAL_PROFILES,
   GRID_SIZE,
   gridToWorld,
   PAD_CONFIGS,
   type BuildPad,
+  type GeneralId,
+  type ShoutEvent,
   type EnemyUnit,
   type War3DEngine
 } from './war3dEngine.ts';
 import type { GraphicsQuality } from './storage.ts';
 import {
-  buildFireOx, buildHeroWeapon, buildHillBastion, buildWarringUnit, factionGlyph,
+  buildFireOx, buildHeroWeapon, buildMountedWarringGeneral, buildTaxCaravan3D, buildHillBastion, buildWarringUnit, factionGlyph,
   buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep,
   buildWarringSceneTerrain, clearScenePropGroup, updateAnimatedSceneProps,
   type AnimatedSceneProp, type UnitRig
@@ -35,7 +35,7 @@ const CAM_OFFSET = new THREE.Vector3(16, 19, 16);
 const CAM_DISTANCE = Math.hypot(CAM_OFFSET.x, CAM_OFFSET.z);
 const HOME_CAM_YAW = Math.atan2(CAM_OFFSET.x, CAM_OFFSET.z);
 const MOBILE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-const RIG_CLIPS = ['Rig_Medium_General', 'Rig_Medium_MovementBasic'];
+const PERSPECTIVE_OFFSET = new THREE.Vector3(13, 13.5, 14.5);
 
 const easeOutBack = (t: number) => {
   const c1 = 1.70158;
@@ -63,6 +63,31 @@ function freezeStatic(obj: THREE.Object3D): void {
   obj.matrixAutoUpdate = false;
 }
 
+export function getWorldPadLabel(pad: BuildPad, engine: Pick<War3DEngine, 'gold' | 'hero' | 'getPadCost'>) {
+  if (!pad.kind) {
+    const cheapestKind = pad.allowedKinds.reduce((best, kind) =>
+      PAD_CONFIGS[kind].costs[0] < PAD_CONFIGS[best].costs[0] ? kind : best,
+      pad.allowedKinds[0]
+    );
+    if (!cheapestKind) return { text: pad.name, className: 'world-pad-tag' };
+    const minPadCost = engine.getPadCost(pad, cheapestKind);
+    const affordable = minPadCost !== null && engine.gold >= minPadCost;
+    const distToHero = Math.hypot(pad.x - engine.hero.x, pad.z - engine.hero.z);
+    const elevTag = pad.elevation >= 3 ? '⛰️高地 ' : '';
+    return {
+      text: `${elevTag}${PAD_CONFIGS[cheapestKind].icon} ${minPadCost ?? ''}🪙`,
+      className: `world-pad-tag${affordable ? ' afford' : distToHero > 5.5 ? ' dim-idle' : ''}`
+    };
+  }
+
+  const nextCost = engine.getPadCost(pad);
+  const name = `${'★'.repeat(Math.min(3, pad.level))} ${PAD_CONFIGS[pad.kind].shortName}`;
+  return {
+    text: nextCost !== null ? `${name} · 升${nextCost}🪙` : name,
+    className: `world-pad-tag built${nextCost !== null && engine.gold >= nextCost ? ' afford' : ''}`
+  };
+}
+
 interface PadVisual {
   group: THREE.Group;
   frame: THREE.Mesh;
@@ -81,6 +106,8 @@ interface CampVisual {
   group: THREE.Group;
   intactGroup: THREE.Group;
   gate: THREE.Object3D;
+  gateDamaged: THREE.Object3D;
+  gateSmokeCooldown: number;
   flags: THREE.Object3D[];
   occupation: THREE.Group;
   occupationFlags: THREE.Object3D[];
@@ -103,11 +130,15 @@ interface EnemyVisual {
   stride: number;
 }
 
-interface AllyVisual {
+interface MovingUnitVisual {
   rig: UnitRig;
   lastX: number;
   lastZ: number;
   stride: number;
+}
+
+interface AllyVisual extends MovingUnitVisual {
+  feastGlow: THREE.Sprite;
 }
 
 interface DustPuff {
@@ -204,6 +235,18 @@ export class War3DScene {
   private labelRenderer: CSS2DRenderer;
   private scene: THREE.Scene;
   private camera: THREE.OrthographicCamera;
+  private perspectiveCamera = new THREE.PerspectiveCamera(42, 1, 0.5, 220);
+  cameraMode: 'ortho' | 'perspective' = 'ortho';
+
+  get activeCamera(): THREE.OrthographicCamera | THREE.PerspectiveCamera {
+    return this.cameraMode === 'ortho' ? this.camera : this.perspectiveCamera;
+  }
+
+  toggleCameraMode(): 'ortho' | 'perspective' {
+    this.cameraMode = this.cameraMode === 'ortho' ? 'perspective' : 'ortho';
+    this.updateCameraFrustum();
+    return this.cameraMode;
+  }
   private siegeVfx: SiegeVfxSystem;
   private hemi!: THREE.HemisphereLight;
   private sun!: THREE.DirectionalLight;
@@ -219,7 +262,8 @@ export class War3DScene {
   private pointer = new THREE.Vector2();
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-  private zoom = 1.0;
+  private userZoom = 1;
+  private targetUserZoom = 1;
   private siegeZoomMult = 1.0;
   private camYaw = HOME_CAM_YAW;
   private camLookTarget = new THREE.Vector3(0, 0, 1.5);
@@ -229,13 +273,15 @@ export class War3DScene {
   private keepGroup = new THREE.Group();
   private animatedSceneProps: AnimatedSceneProp[] = [];
   private keepFlags: THREE.Object3D[] = [];
-  private heroChar!: Character3D;
-  private heroRing!: THREE.Mesh;
+  private mountedHero?: ReturnType<typeof buildMountedWarringGeneral>;
+  private renderedGeneral?: GeneralId;
+  private slashArcMesh!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private caravanVisuals = new Map<number, ReturnType<typeof buildTaxCaravan3D>>();
+  private shoutBubbles: { label: CSS2DObject; event: ShoutEvent; bornAt: number }[] = [];
   private heroShieldMesh!: THREE.Mesh;
   private heroStackMesh!: THREE.InstancedMesh;
   private heroLastX = 0;
   private heroLastZ = 5;
-  private heroSwingPrev = 0;
   private lastCoinsCollected = 0;
   private dustCooldown = 0;
 
@@ -249,7 +295,7 @@ export class War3DScene {
   private enemyVisuals = new Map<number, EnemyVisual>();
   private allyVisuals = new Map<number, AllyVisual>();
   private projMeshes = new Map<number, THREE.Object3D>();
-  private oxMeshes = new Map<number, AllyVisual>();
+  private oxMeshes = new Map<number, MovingUnitVisual>();
   private vfxMeshes = new Map<number, THREE.Mesh>();
   private chestMeshes = new Map<number, THREE.Group>();
 
@@ -317,7 +363,6 @@ export class War3DScene {
 
     this.scene.add(this.terrainGroup);
     this.setupLights();
-    this.buildHero();
     this.buildCoinPool();
     this.buildRangeRing();
     this.buildAutoRouteVisuals();
@@ -563,23 +608,38 @@ export class War3DScene {
 
   // ==================== 4. RIGGED HERO + ICONIC COINKEEP BACK GOLD STACK ====================
   private buildHero(): void {
-    const profile = GENERAL_PROFILES[this.engine.generalId];
-    this.heroChar = new Character3D('Rogue', 0.85, false, RIG_CLIPS);
+    if (this.mountedHero) {
+      this.mountedHero.root.removeFromParent();
+      clearScenePropGroup(this.mountedHero.root);
+    }
+    const hero = buildMountedWarringGeneral(this.engine.generalId);
+    this.mountedHero = hero;
+    this.renderedGeneral = this.engine.generalId;
+    this.weaponModel = undefined;
+    this.renderedWeapon = undefined;
     this.syncHeroWeapon();
-    this.heroChar.play('Idle_A');
 
-    this.heroRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.68, 0.88, 24),
+    this.slashArcMesh = new THREE.Mesh(new THREE.RingGeometry(1.15, 3.15, 40, 4, 0, Math.PI * 0.88),
       new THREE.MeshBasicMaterial({
-        color: profile.color,
-        transparent: true,
-        opacity: 0.78,
-        side: THREE.DoubleSide
-      })
-    );
-    this.heroRing.rotation.x = -Math.PI / 2;
-    this.heroRing.position.y = 0.05;
-    this.heroChar.root.add(this.heroRing);
+        vertexColors: true, toneMapped: false, transparent: true, depthWrite: false,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+      }));
+    const vertices = this.slashArcMesh.geometry.attributes.position;
+    const colors: number[] = [];
+    for (let i = 0; i < vertices.count; i++) {
+      const angle = Math.atan2(vertices.getY(i), vertices.getX(i));
+      const sweep = angle / (Math.PI * 0.88);
+      const fade = Math.sin(Math.PI * sweep);
+      const radius = Math.hypot(vertices.getX(i), vertices.getY(i));
+      const taper = 1 - (3.15 - radius) / 2;
+      const arcRadius = 3.15 - (3.15 - radius) * Math.max(0.10, fade);
+      vertices.setXYZ(i, Math.cos(angle) * arcRadius, Math.sin(angle) * arcRadius, sweep * 0.58);
+      colors.push(fade * taper, fade * taper ** 2 * 0.79, fade * taper ** 3 * 0.36);
+    }
+    this.slashArcMesh.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    this.slashArcMesh.rotation.order = 'YXZ';
+    this.slashArcMesh.visible = false;
+    hero.root.add(this.slashArcMesh);
 
     this.heroShieldMesh = new THREE.Mesh(
       new THREE.SphereGeometry(1.35, 16, 12),
@@ -592,9 +652,9 @@ export class War3DScene {
         wireframe: true
       })
     );
-    this.heroShieldMesh.position.y = 1.1;
+    this.heroShieldMesh.position.y = 1.75;
     this.heroShieldMesh.visible = false;
-    this.heroChar.root.add(this.heroShieldMesh);
+    hero.root.add(this.heroShieldMesh);
 
     // Iconic CoinKeep gold coin stack carried on the Hero's back!
     const stackGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.075, 10);
@@ -608,9 +668,9 @@ export class War3DScene {
     this.heroStackMesh = new THREE.InstancedMesh(stackGeo, stackMat, 45);
     this.heroStackMesh.castShadow = true;
     this.heroStackMesh.count = 0;
-    this.heroChar.root.add(this.heroStackMesh);
+    hero.root.add(this.heroStackMesh);
 
-    this.scene.add(this.heroChar.root);
+    this.scene.add(hero.root);
   }
 
   private syncHeroWeapon() {
@@ -622,7 +682,7 @@ export class War3DScene {
     }
     this.weaponModel = buildHeroWeapon(id);
     this.weaponModel.scale.setScalar(0.8);
-    (this.heroChar.bone('handslotr') ?? this.heroChar.root).add(this.weaponModel);
+    this.mountedHero!.weaponSlot.add(this.weaponModel);
     this.renderedWeapon = id;
   }
 
@@ -861,10 +921,17 @@ export class War3DScene {
   // ==================== 6. BUILD PADS & ENEMY CAMPS ====================
   rebuildWorldHooks(): void {
     this.siegeVfx.reset();
+    if (this.renderedGeneral !== this.engine.generalId) this.buildHero();
+    for (const rig of this.caravanVisuals.values()) {
+      rig.root.removeFromParent();
+      clearScenePropGroup(rig.root);
+    }
+    this.caravanVisuals.clear();
+    for (const bubble of this.shoutBubbles) bubble.label.removeFromParent();
+    this.shoutBubbles.length = 0;
     this.camLookTarget.set(0, 0, 1.5);
     this.camYaw = HOME_CAM_YAW;
-    this.siegeZoomMult = this.camera.zoom = 1;
-    this.camera.updateProjectionMatrix();
+    this.siegeZoomMult = 1;
     this.scene.remove(this.keepGroup);
     clearScenePropGroup(this.keepGroup);
     this.keepFlags.length = 0;
@@ -890,8 +957,6 @@ export class War3DScene {
     }
     this.campVisuals.clear();
 
-    const profile = GENERAL_PROFILES[this.engine.generalId];
-    (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(profile.color);
     this.lastCoinsCollected = this.engine.stats.coinsCollected;
     this.renderer.shadowMap.needsUpdate = true;
 
@@ -1022,6 +1087,8 @@ export class War3DScene {
       this.scene.add(group);
       this.campVisuals.set(camp.id, {
         group, intactGroup, gate: intactGroup.getObjectByName('fortress-gate')!, flags,
+        gateDamaged: intactGroup.getObjectByName('gate-damaged')!,
+        gateSmokeCooldown: 0,
         occupation, occupationFlags, hoistTimer: -1,
         defendersGroup: intactGroup.getObjectByName('enemy-defenders') ?? null,
         nameEl: hpTextEl, barTrack, labelObj, hpBarEl, lastHpPct: 100
@@ -1060,7 +1127,7 @@ export class War3DScene {
     this.manualRallyMarker.visible = !this.engine.autoBattle && rally !== null;
     if (rally && this.manualRallyMarker.visible) {
       this.manualRallyMarker.position.set(rally.x, 0, rally.z);
-      this.manualRallyMarker.rotation.y = this.camera.rotation.y;
+      this.manualRallyMarker.rotation.y = this.activeCamera.rotation.y;
       this.manualRallyMarker.children[0].scale.setScalar(1 + Math.sin(t * 5) * 0.12);
     }
     const target = this.engine.camps.find(c => c.id === this.engine.manualTargetCampId && !c.destroyed);
@@ -1087,12 +1154,50 @@ export class War3DScene {
 
   private bindInput(): void {
     const dom = this.renderer.domElement;
-    dom.addEventListener('pointerdown', (e) => {
+    dom.style.touchAction = 'none';
+    const contacts = new Map<number, THREE.Vector2>();
+    let pinchDistance = 0;
+    let pinching = false;
+    let tapStart: THREE.Vector2 | undefined;
+    const spread = () => {
+      const [a, b] = contacts.values();
+      return a && b ? a.distanceTo(b) : 0;
+    };
+    dom.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      const point = new THREE.Vector2(e.clientX, e.clientY);
+      contacts.set(e.pointerId, point);
+      if (contacts.size === 1) tapStart = point.clone();
+      if (contacts.size >= 2) {
+        pinching = true;
+        pinchDistance = spread();
+      }
+      dom.setPointerCapture(e.pointerId);
+    });
+    dom.addEventListener('pointermove', e => {
+      const contact = contacts.get(e.pointerId);
+      if (!contact) return;
+      contact.set(e.clientX, e.clientY);
+      const distance = spread();
+      if (distance > 0 && pinchDistance > 0) this.setUserZoom(this.targetUserZoom * distance / pinchDistance);
+      pinchDistance = distance;
+    });
+    const release = (e: PointerEvent) => {
+      if (!contacts.delete(e.pointerId)) return false;
+      const isTap = !pinching && !!tapStart && tapStart.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) < 12;
+      pinchDistance = spread();
+      if (contacts.size === 0) pinching = false;
+      return isTap;
+    };
+    dom.addEventListener('pointercancel', release);
+    dom.addEventListener('lostpointercapture', release);
+    dom.addEventListener('pointerup', e => {
+      if (!release(e)) return;
       const rect = dom.getBoundingClientRect();
       this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
-      this.raycaster.setFromCamera(this.pointer, this.camera);
+      this.raycaster.setFromCamera(this.pointer, this.activeCamera);
       const hitPt = new THREE.Vector3();
       if (!this.raycaster.ray.intersectPlane(this.groundPlane, hitPt)) return;
 
@@ -1118,8 +1223,8 @@ export class War3DScene {
       'wheel',
       (e) => {
         e.preventDefault();
-        this.zoom = Math.max(0.68, Math.min(1.48, this.zoom + e.deltaY * 0.0008));
-        this.updateCameraFrustum();
+        const wheelPixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? dom.clientHeight : 1);
+        this.setUserZoom(this.targetUserZoom * Math.exp(-wheelPixels * 0.0012));
       },
       { passive: false }
     );
@@ -1131,18 +1236,23 @@ export class War3DScene {
     return this.showElevationGrid;
   }
 
+  private setUserZoom(zoom: number): void {
+    this.targetUserZoom = THREE.MathUtils.clamp(zoom, 0.72, 1.65);
+  }
+
   private updateCameraFrustum(): void {
     const w = Math.max(300, this.container.clientWidth);
     const h = Math.max(300, this.container.clientHeight);
     const aspect = w / h;
     const baseHalfH = aspect < 0.8 ? 20.5 : 15.2;
-    const halfH = baseHalfH * this.zoom;
+    const halfH = baseHalfH;
     const halfW = halfH * aspect;
     this.camera.left = -halfW;
     this.camera.right = halfW;
     this.camera.top = halfH;
     this.camera.bottom = -halfH;
-    this.camera.updateProjectionMatrix();
+    this.perspectiveCamera.aspect = aspect;
+    this.activeCamera.updateProjectionMatrix();
   }
 
   resize(): void {
@@ -1154,14 +1264,16 @@ export class War3DScene {
   }
 
   getCameraView(): { camX: number; camZ: number; zoom: number } {
-    return { camX: this.camLookTarget.x, camZ: this.camLookTarget.z, zoom: this.camera.zoom };
+    return { camX: this.camLookTarget.x, camZ: this.camLookTarget.z, zoom: this.activeCamera.zoom };
   }
 
   // ==================== 7. 60FPS RENDER LOOP ====================
   render(): void {
     const now = performance.now();
-    const animDt = Math.min(0.05, Math.max(0.001, (now - this.lastRenderTime) / 1000));
+    const realDt = Math.min(0.05, Math.max(0.001, (now - this.lastRenderTime) / 1000));
     this.lastRenderTime = now;
+    if (this.engine.hitstopTimer > 0) return;
+    const animDt = realDt * (this.engine.slowMoTimer > 0 ? 0.42 : 1);
     const t = this.engine.time;
     this.frameNo++;
     animateWaterTexture(now * 0.001);
@@ -1187,23 +1299,47 @@ export class War3DScene {
     this.heroLastX = hx;
     this.heroLastZ = hz;
 
-    this.heroChar.root.position.set(hx, this.engine.hero.y, hz);
-    this.heroChar.root.rotation.y = this.engine.hero.yaw;
-    if (moved > 0.03) {
-      this.heroChar.play('Running_A', 1.25);
-      this.dustCooldown -= animDt;
-      if (this.dustCooldown <= 0) {
-        this.dustCooldown = 0.14;
-        this.spawnDust(hx, hz);
-      }
-    } else {
-      this.heroChar.play('Idle_A', 1.0);
+    const hero = this.mountedHero!;
+    const moving = moved > 0.03 || Math.hypot(this.engine.inputMoveX, this.engine.inputMoveZ) > 0.12;
+    hero.root.position.set(hx, this.engine.hero.y + (moving ? Math.sin(t * 23) * 0.045 : 0), hz);
+    hero.root.rotation.y = this.engine.hero.yaw;
+    const ease = 1 - Math.exp(-realDt * 16);
+    hero.horseLegs.forEach((leg, i) => {
+      const stride = moving ? Math.sin(t * 19 + [0, 2.1, 0.72, 2.85][i]) * 0.66 : 0;
+      leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, stride, ease);
+    });
+    const cape = hero.cape as THREE.Mesh<THREE.PlaneGeometry>;
+    const cloth = cape.geometry.attributes.position;
+    for (let i = 0; i < cloth.count; i++) {
+      const length = -cloth.getZ(i) / 1.18;
+      cloth.setY(i, -length * (moving ? 0.61 : 0.89) + Math.sin(t * 11 - length * 7 + cloth.getX(i) * 5) * length * 0.12);
     }
-    if (this.engine.hero.swingFlash > 0.7 && this.heroSwingPrev <= 0.7) {
-      this.heroChar.once('Throw', 1.8);
+    cloth.needsUpdate = true;
+    cape.geometry.computeVertexNormals();
+    hero.flag.rotation.y = Math.sin(t * 8.5) * 0.16;
+    hero.flag.rotation.z = Math.sin(t * 6.3) * 0.05;
+    const flagCloth = hero.flag.getObjectByName('flag-textile') as THREE.Mesh<THREE.PlaneGeometry>;
+    const flagPoints = flagCloth.geometry.attributes.position;
+    for (let i = 0; i < flagPoints.count; i++) {
+      const drop = 0.5 - flagPoints.getY(i) / 0.49;
+      flagPoints.setZ(i, Math.sin(t * 10 - drop * 6 + flagPoints.getX(i) * 6) * drop * 0.07);
     }
-    this.heroSwingPrev = this.engine.hero.swingFlash;
-    this.heroChar.update(animDt);
+    flagPoints.needsUpdate = true;
+    flagCloth.geometry.computeVertexNormals();
+    if (moving && (this.dustCooldown -= animDt) <= 0) {
+      this.dustCooldown = 0.14;
+      this.spawnDust(hx, hz);
+    }
+    const swing = this.engine.hero.swingFlash;
+    const sweep = 1 - swing;
+    hero.swingPivot.rotation.set(-0.7 * Math.sin(Math.PI * sweep) * (swing > 0 ? 1 : 0),
+      swing > 0 ? -1.4 + 2.8 * sweep : 0, 0.12);
+    this.slashArcMesh.visible = swing > 0.15;
+    this.slashArcMesh.position.set(0, 1.75, 0.25);
+    this.slashArcMesh.rotation.set(-1.4, -2.05 + 3.1 * sweep, 0);
+    this.slashArcMesh.material.opacity = Math.sin(Math.PI * sweep) * 0.95;
+    hero.auraRing.visible = this.engine.generalId === 'limu' && (swing > 0.5 || this.engine.hero.shieldTimer > 0);
+    this.syncCaravans(t);
 
     this.heroShieldMesh.visible = this.engine.hero.shieldTimer > 0;
     this.heroShieldMesh.rotation.y = t * 2.2;
@@ -1215,7 +1351,7 @@ export class War3DScene {
     this.lastCoinsCollected = collected;
     for (const tick of this.engine.consumeTaxTicks()) {
       if (tick.amount <= 0) continue;
-      const label = tick.kind === 'capture' ? '占城战利品' : tick.kind === 'tribute' ? '城贡' : '赋税';
+      const label = tick.kind === 'capture' ? '占城战利品' : tick.kind === 'tribute' ? '城贡' : tick.kind === 'caravan' ? '城贡运抵' : '赋税';
       this.spawnPopup(tick.x, tick.kind === 'tax' ? 4.6 : 5.1, tick.z, `+${tick.amount}🪙 ${label}`, 'gold');
     }
 
@@ -1224,7 +1360,7 @@ export class War3DScene {
     this.heroStackMesh.count = stackCount;
     for (let i = 0; i < stackCount; i++) {
       const sway = Math.sin(t * 7 + i * 0.18) * (i * 0.004);
-      this.tmpPos.set(sway, 0.72 + i * 0.082, -0.42);
+      this.tmpPos.set(sway * 0.5 + 0.25, 1.73 + i * 0.036, -0.89);
       this.tmpQuat.identity();
       this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale.setScalar(1));
       this.heroStackMesh.setMatrixAt(i, this.tmpMat);
@@ -1234,8 +1370,9 @@ export class War3DScene {
     // 3. Smooth Orthographic Isometric Camera + Sun follow
     const focusId = this.engine.siegeFocusCampId;
     const focusCamp = focusId ? this.engine.camps.find(camp => camp.id === focusId) : undefined;
-    let targetX = hx * 0.48;
-    let targetZ = hz * 0.48;
+    const heroFollow = this.cameraMode === 'perspective' ? 0.97 : THREE.MathUtils.lerp(0.48, 0.90, THREE.MathUtils.clamp((this.userZoom - 1) / 0.65, 0, 1));
+    let targetX = hx * heroFollow;
+    let targetZ = hz * heroFollow;
     let targetYaw = HOME_CAM_YAW;
     if (focusCamp) {
       const len = Math.hypot(focusCamp.x, focusCamp.z) || 1;
@@ -1254,22 +1391,28 @@ export class War3DScene {
     const targetZoom = focusCamp ? 1.28 : 1;
     const zoomDelta = targetZoom - this.siegeZoomMult;
     this.siegeZoomMult = Math.abs(zoomDelta) < 0.001 ? targetZoom : this.siegeZoomMult + zoomDelta * cameraLerp;
-    if (this.camera.zoom !== this.siegeZoomMult) {
-      this.camera.zoom = this.siegeZoomMult;
-      this.camera.updateProjectionMatrix();
+    this.userZoom = THREE.MathUtils.lerp(this.userZoom, this.targetUserZoom, 1 - Math.exp(-realDt * 12));
+    const activeCamera = this.activeCamera;
+    const zoom = this.siegeZoomMult * this.userZoom;
+    if (activeCamera.zoom !== zoom) {
+      activeCamera.zoom = zoom;
+      activeCamera.updateProjectionMatrix();
     }
 
     for (const event of this.engine.consumeSiegeVfxEvents()) this.siegeVfx.dispatch(event);
-    this.siegeVfx.update(animDt, this.camera);
+    this.siegeVfx.update(animDt, activeCamera);
     const shakeX = this.engine.shake > 0.02 ? (Math.random() - 0.5) * this.engine.shake * 0.8 : 0;
     const shakeZ = this.engine.shake > 0.02 ? (Math.random() - 0.5) * this.engine.shake * 0.8 : 0;
 
-    this.camera.position.set(
-      this.camLookTarget.x + Math.sin(this.camYaw) * CAM_DISTANCE + shakeX + this.siegeVfx.shakeX,
-      CAM_OFFSET.y,
-      this.camLookTarget.z + Math.cos(this.camYaw) * CAM_DISTANCE + shakeZ + this.siegeVfx.shakeZ
+    const offset = this.cameraMode === 'perspective' ? PERSPECTIVE_OFFSET : CAM_OFFSET;
+    const distance = this.cameraMode === 'perspective' ? Math.hypot(offset.x, offset.z) : CAM_DISTANCE;
+    const yaw = this.camYaw + Math.atan2(offset.x, offset.z) - HOME_CAM_YAW;
+    activeCamera.position.set(
+      this.camLookTarget.x + Math.sin(yaw) * distance + shakeX + this.siegeVfx.shakeX,
+      offset.y,
+      this.camLookTarget.z + Math.cos(yaw) * distance + shakeZ + this.siegeVfx.shakeZ
     );
-    this.camera.lookAt(this.camLookTarget.x, 0, this.camLookTarget.z);
+    activeCamera.lookAt(this.camLookTarget.x, this.cameraMode === 'perspective' ? (focusCamp ? 0.85 : 1.25) : 0, this.camLookTarget.z);
 
     this.sun.position.set(this.camLookTarget.x + 23, 20, this.camLookTarget.z + 17);
     this.sun.target.position.set(this.camLookTarget.x, 0, this.camLookTarget.z);
@@ -1338,29 +1481,10 @@ export class War3DScene {
       }
       updateAnimatedSceneProps(vis.animatedProps, t);
 
-      const nextCost = this.engine.getPadCost(pad, pad.kind ?? pad.allowedKinds[0]);
-      if (!pad.kind) {
-        const defCfg = PAD_CONFIGS[pad.allowedKinds[0]];
-        const elevTag = pad.elevation >= 3 ? '⛰️高地 ' : '';
-        vis.labelObj.position.y = vis.hillH + 0.4;
-        setDomText(vis.labelEl, `${elevTag}${defCfg.icon} ${nextCost ?? ''}🪙`);
-        setDomClass(
-          vis.labelEl,
-          `world-pad-tag${nextCost !== null && this.engine.gold >= nextCost ? ' afford' : ''}`
-        );
-      } else {
-        const cfg = PAD_CONFIGS[pad.kind];
-        const stars = '★'.repeat(pad.level);
-        vis.labelObj.position.y = vis.hillH + 2.6 + pad.level * 0.55;
-        setDomText(
-          vis.labelEl,
-          nextCost !== null ? `${stars} ${cfg.shortName} · 升${nextCost}🪙` : `${stars} ${cfg.shortName}`
-        );
-        setDomClass(
-          vis.labelEl,
-          `world-pad-tag built${nextCost !== null && this.engine.gold >= nextCost ? ' afford' : ''}`
-        );
-      }
+      const label = getWorldPadLabel(pad, this.engine);
+      vis.labelObj.position.y = vis.hillH + (pad.kind ? 2.6 + pad.level * 0.55 : 0.4);
+      setDomText(vis.labelEl, label.text);
+      setDomClass(vis.labelEl, label.className);
     }
 
     // Tactical Wardspire High-Ground Range Ring!
@@ -1382,7 +1506,15 @@ export class War3DScene {
       const vis = this.campVisuals.get(camp.id);
       if (!vis) continue;
       vis.intactGroup.visible = !camp.destroyed || camp.captured;
-      vis.gate.visible = !camp.gateBreached || camp.captured;
+      const smoldering = !camp.destroyed && camp.hp <= camp.maxHp * 0.5;
+      vis.gate.visible = !camp.gateBreached || camp.captured || smoldering;
+      vis.gateDamaged.visible = smoldering;
+      vis.gate.position.y = smoldering && camp.gateBreached ? -1.57 : 0;
+      if (smoldering && (vis.gateSmokeCooldown -= animDt) <= 0) {
+        vis.gateSmokeCooldown = 0.73;
+        const yaw = vis.intactGroup.rotation.y;
+        this.siegeVfx.spawnGateEmbers({ x: camp.x + Math.sin(yaw) * 2.65, z: camp.z + Math.cos(yaw) * 2.65 });
+      }
       vis.labelObj.visible = camp.captured || !camp.destroyed;
       vis.intactGroup.scale.y = camp.captured ? 1 : 1 + camp.hitFlash * 0.018;
       if (vis.occupation.visible !== camp.captured) {
@@ -1427,8 +1559,82 @@ export class War3DScene {
     this.updateJuice(animDt);
     this.updateWeather(animDt, t);
 
-    this.renderer.render(this.scene, this.camera);
-    this.labelRenderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, activeCamera);
+    this.syncShouts(now, activeCamera);
+    this.labelRenderer.render(this.scene, activeCamera);
+  }
+
+  private syncCaravans(t: number): void {
+    const present = new Set<number>();
+    for (const caravan of this.engine.taxCaravans) {
+      present.add(caravan.id);
+      let rig = this.caravanVisuals.get(caravan.id);
+      if (!rig) {
+        rig = buildTaxCaravan3D();
+        this.caravanVisuals.set(caravan.id, rig);
+        this.scene.add(rig.root);
+      }
+      rig.root.position.set(caravan.x, 0.14, caravan.z);
+      rig.root.rotation.y = caravan.yaw;
+      for (const wheel of rig.wheels) wheel.rotation.z = caravan.progress * -95;
+      rig.horseLegs.forEach((leg, i) => { leg.rotation.x = Math.sin(t * 15 + i * 1.8) * 0.43; });
+    }
+    for (const [id, rig] of this.caravanVisuals) {
+      if (present.has(id)) continue;
+      rig.root.removeFromParent();
+      clearScenePropGroup(rig.root);
+      this.caravanVisuals.delete(id);
+    }
+  }
+
+  private syncShouts(now: number, camera: THREE.Camera): void {
+    for (const event of this.engine.consumeShoutEvents()) {
+      while (this.shoutBubbles.length >= 2) this.shoutBubbles.shift()?.label.removeFromParent();
+      const element = document.createElement('div');
+      element.className = 'world-shout-bubble';
+      element.textContent = event.text;
+      const label = new CSS2DObject(element);
+      label.center.set(0.5, 1);
+      this.scene.add(label);
+      this.shoutBubbles.push({ label, event, bornAt: now });
+    }
+    if (!this.shoutBubbles.length) return;
+    const { top, width, height: viewHeight } = this.container.getBoundingClientRect();
+    const hud = this.container.parentElement?.querySelector('.battle-hud-top')?.getBoundingClientRect();
+    const padTop = Math.max(4, (hud?.bottom ?? top) - top + 7);
+    let newerBounds: { x: number; y: number; width: number; height: number } | undefined;
+    for (let i = this.shoutBubbles.length - 1; i >= 0; i--) {
+      const { label, event, bornAt } = this.shoutBubbles[i];
+      const enemy = event.bossId === undefined ? undefined : this.engine.enemies.find(e => e.id === event.bossId);
+      if (now - bornAt >= 2400 || (event.bossId !== undefined && !enemy)) {
+        label.removeFromParent();
+        this.shoutBubbles.splice(i, 1);
+        continue;
+      }
+      const other = this.shoutBubbles[i - 1]?.event;
+      const stacked = other && other.bossId === event.bossId;
+      const anchor = enemy ?? this.engine.hero;
+      const height = enemy ? 4.0 : this.engine.hero.y + 4.05;
+      label.position.set(anchor.x, height + (stacked ? 1.15 : 0), anchor.z);
+      const projected = this.tmpPos.copy(label.position).project(camera);
+      label.visible = Math.abs(projected.x) < 1.15 && Math.abs(projected.y) < 1.15;
+      if (!label.visible) continue;
+      const rawX = (projected.x + 1) * 0.5 * width;
+      const rawY = (1 - projected.y) * 0.5 * viewHeight;
+      const bubbleWidth = label.element.offsetWidth || Math.min(width * 0.58, 200);
+      const bubbleHeight = label.element.offsetHeight || 29;
+      const safeX = THREE.MathUtils.clamp(rawX, bubbleWidth / 2 + 4, width - bubbleWidth / 2 - 4);
+      let safeY = THREE.MathUtils.clamp(rawY, padTop + bubbleHeight, viewHeight - 4);
+      if (newerBounds && Math.abs(safeX - newerBounds.x) < (bubbleWidth + newerBounds.width) / 2 + 4 &&
+        safeY > newerBounds.y - newerBounds.height - 5 && safeY - bubbleHeight < newerBounds.y + 5) {
+        const above = newerBounds.y - newerBounds.height - 6;
+        safeY = above - bubbleHeight >= padTop ? above : newerBounds.y + bubbleHeight + 6;
+      }
+      label.element.style.marginLeft = `${safeX - rawX}px`;
+      label.element.style.marginTop = `${safeY - rawY}px`;
+      newerBounds = { x: safeX, y: safeY, width: bubbleWidth, height: bubbleHeight };
+      label.element.style.opacity = String(Math.min(1, (2400 - (now - bornAt)) / 480));
+    }
   }
 
   private updateJuice(dt: number): void {
@@ -1465,7 +1671,7 @@ export class War3DScene {
     }
   }
 
-  private animateUnit(vis: AllyVisual, x: number, z: number, yaw: number) {
+  private animateUnit(vis: MovingUnitVisual, x: number, z: number, yaw: number) {
     const distance = Math.hypot(x - vis.lastX, z - vis.lastZ);
     vis.lastX = x;
     vis.lastZ = z;
@@ -1515,7 +1721,7 @@ export class War3DScene {
       }
       this.animateUnit(vis, e.x, e.z, e.yaw);
       vis.meter.visible = e.hitFlash > 0.03 || e.charmTimer > 0;
-      vis.meter.rotation.y = this.camera.rotation.y - e.yaw;
+      vis.meter.rotation.y = this.activeCamera.rotation.y - e.yaw;
       vis.hpBar.scale.x = Math.max(0.04, e.hp / e.maxHp);
       (vis.hpBar.material as THREE.MeshBasicMaterial).color.setHex(e.charmTimer > 0 ? 0xc586ff : e.archetype === 'boss' ? 0xffb733 : 0xf47858);
       if (vis.aura) vis.aura.visible = e.hitFlash > 0 || (e.bossSkillCd ?? 9) > 8;
@@ -1537,10 +1743,15 @@ export class War3DScene {
       if (!vis) {
         const rig = buildWarringUnit(a.unitClass, a.isElite ? 0xa17c42 : 0x456871, '秦');
         this.scene.add(rig.root);
-        vis = { rig, lastX: a.x, lastZ: a.z, stride: a.id };
+        const feastGlow = glowHalo(1.15);
+        feastGlow.position.y = 0.38;
+        rig.root.add(feastGlow);
+        vis = { rig, feastGlow, lastX: a.x, lastZ: a.z, stride: a.id };
         this.allyVisuals.set(a.id, vis);
       }
       this.animateUnit(vis, a.x, a.z, a.yaw);
+      vis.feastGlow.visible = this.engine.armyFeastTimer > 0;
+      vis.feastGlow.scale.setScalar(1.18 + Math.sin(this.engine.time * 8 + a.id) * 0.17);
     }
     for (const [id, vis] of this.allyVisuals) {
       if (alive.has(id)) continue;

@@ -21,6 +21,7 @@ import {
 import { getCampaignStage, type CampaignStage } from './campaigns10.ts';
 import { computeRelicTotals, type DailyMutator } from './retention.ts';
 import type { MetaProgress } from './storage.ts';
+import { getPlayerRank } from './ranks20';
 import { STRATAGEM_MAP, type Stratagem36 } from './stratagems36.ts';
 
 import { GENERAL_DEFAULT_WEAPONS, HERO_WEAPON_MAP, isHeroWeaponId, type HeroWeaponId } from './weapons';
@@ -28,6 +29,7 @@ import unitData from '../../data/warring-units.json';
 import { distanceToSiegeRoad, siegeRoadPoint } from './siegeRoutes.ts';
 import { SIEGE_TACTIC_MAP, type SiegePoint, type SiegeVfxEvent } from './siegeTactics.ts';
 import siegeData from '../../data/siege-towers.json';
+import phaseOne from '../../data/battle-phase-one.json';
 import expansionData from '../../data/city-expansion.json';
 
 export const GRID_SIZE = 24;
@@ -71,7 +73,7 @@ interface TaxTick {
   x: number;
   z: number;
   amount: number;
-  kind: 'tax' | 'tribute' | 'capture';
+  kind: 'tax' | 'tribute' | 'capture' | 'caravan';
 }
 export const ALLIED_CLASSES = unitData.allied;
 export const ENEMY_ARCHETYPES = unitData.enemy;
@@ -114,7 +116,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     heroSpeedMult: 1.05,
     towerRateMult: 1.05,
     goldMult: 1.15,
-    skillDesc: '主公斩杀伤害+25%，击杀敌军爆币+15%',
+    skillDesc: '杀神血怒 · 每斩一敌攻击+2.5%（至多+60%），命中吸血4%并充能王城护盾',
     ultimateName: '长平杀阵',
     ultimateIcon: '🩸',
     ultimateDesc: '爆发血色剑阵重创周身大范围敌军，直接处决 25% 血以下敌兵并护体 4 秒'
@@ -129,7 +131,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     heroSpeedMult: 1.1,
     towerRateMult: 1.22,
     goldMult: 1.12,
-    skillDesc: '三十六计冷却-18%，全高台防御塔攻速+22%',
+    skillDesc: '奇谋天雷 · 每施展两次计策或攻守战法，免费唤下三道连锁天雷',
     ultimateName: '天雷阵图',
     ultimateIcon: '⚡',
     ultimateDesc: '降下 8 道天雷劈杀敌军与敌营，并立刻缩减全部三十六计 50% 冷却'
@@ -144,7 +146,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     heroSpeedMult: 1.24,
     towerRateMult: 1.18,
     goldMult: 1.05,
-    skillDesc: '骑射移速+24%，高台箭楼攻速+18%，王城更耐打',
+    skillDesc: '雁门铁骑光环 · 骑兵战车攻击+35%、移速+25%，近身步兵移速+18%',
     ultimateName: '雁门铁骑',
     ultimateIcon: '🐎',
     ultimateDesc: '召来 6 名黄金精英铁骑护驾冲锋，修复王城 160 耐久并获 6 秒金身疾行'
@@ -215,6 +217,24 @@ export const PAD_KIND_LIST: PadBuildingKind[] = [
   'flamethrower'
 ];
 
+export type EndlessMutator = keyof typeof phaseOne.endlessMutators;
+export const ENDLESS_MUTATORS = phaseOne.endlessMutators;
+
+export interface TaxCaravan {
+  id: number;
+  fromCampId: string;
+  x: number;
+  z: number;
+  yaw: number;
+  goldValue: number;
+  progress: number;
+}
+
+export interface ShoutEvent {
+  text: string;
+  bossId?: number;
+}
+
 export interface BuildPad {
   id: string;
   name: string;
@@ -250,6 +270,7 @@ export interface EnemyCamp {
   captured: boolean;
   garrisonTimer: number;
   tributeBank: number;
+  caravanTimer?: number;
   hitFlash: number;
   preferredUnit: EnemyArchetype;
   nextVolley: number;
@@ -515,6 +536,78 @@ export class War3DEngine {
   vfx: VfxBurst[] = [];
   treasureChests: TreasureChest3D[] = [];
   feverTimer = 0;
+  baiqiBloodlustStacks = 0;
+  keepShieldEnergy = 0;
+  sunbinCastCount = 0;
+  forgeLevel = 0;
+  armyFeastTimer = 0;
+  hitstopTimer = 0;
+  slowMoTimer = 0;
+  grandSiegeMusicTimer = 0;
+  endlessMutator: EndlessMutator | null = null;
+  taxCaravans: TaxCaravan[] = [];
+  shoutEvents: ShoutEvent[] = [];
+
+  get forgeCost(): number { return 40 + this.forgeLevel * 20; }
+  get forgeAttackMultiplier(): number { return 1 + this.forgeLevel * 0.12; }
+  get forgeRecruitHealthMultiplier(): number { return 1 + this.forgeLevel * 0.10; }
+
+  private queueShout(event: ShoutEvent): void {
+    this.shoutEvents.push(event);
+    if (this.shoutEvents.length > 2) this.shoutEvents.shift();
+  }
+
+  private shout(phase: 0 | 1 | 2): void {
+    this.queueShout({ text: `「${phaseOne.battleCries[this.generalId][phase]}」` });
+  }
+
+  consumeShoutEvents(): ShoutEvent[] {
+    return this.shoutEvents.splice(0);
+  }
+
+  allySpeedMultiplier(a: AllyUnit): number {
+    const feast = this.armyFeastTimer > 0 ? 1.2 : 1;
+    if (this.generalId !== 'limu') return feast;
+    if (a.unitClass === 'cavalry' || a.unitClass === 'chariot') return feast * 1.25;
+    const foot = a.unitClass !== 'siege_ram' && a.unitClass !== 'siege_tower';
+    return feast * (foot && Math.hypot(a.x - this.hero.x, a.z - this.hero.z) <= 9.5 ? 1.18 : 1);
+  }
+
+  allyAttackMultiplier(a: AllyUnit): number {
+    const mounted = a.unitClass === 'cavalry' || a.unitClass === 'chariot';
+    return this.forgeAttackMultiplier * (this.generalId === 'limu' && mounted ? 1.35 : 1);
+  }
+
+  private damageKeep(amount: number): void {
+    const absorbed = Math.min(this.keepShieldEnergy, amount);
+    this.keepShieldEnergy -= absorbed;
+    this.keepHp = Math.max(0, this.keepHp - (amount - absorbed));
+  }
+
+  private bloodlustHeal(damage: number): void {
+    if (this.generalId !== 'baiqi') return;
+    this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + damage * 0.04);
+    this.keepShieldEnergy = Math.min(this.keepMaxHp, this.keepShieldEnergy + damage * 0.04);
+  }
+
+  private triggerSunbinChain(): void {
+    if (this.generalId !== 'sunbin' || ++this.sunbinCastCount % 2 !== 0) return;
+    const targets = [
+      ...this.enemies.filter(e => e.hp > 0 && e.charmTimer <= 0).map(enemy => ({ enemy, camp: undefined, x: enemy.x, z: enemy.z })),
+      ...this.camps.filter(c => !c.destroyed).map(camp => ({ enemy: undefined, camp, x: camp.x, z: camp.z }))
+    ];
+    const distance = (p: SiegePoint) => Math.hypot(p.x - this.hero.x, p.z - this.hero.z);
+    targets.sort((a, b) => distance(a) - distance(b));
+    const damage = 115 * this.getMods().heroAtk;
+    for (let i = 0; i < 3 && targets.length > 0; i++) {
+      const target = targets[i % targets.length];
+      this.launchProjectile('lightning', target.x - 0.8 + i * 0.8, 9 + i, target.z, target.x, target.z, 0x9deaff);
+      if (target.enemy) this.queueEnemyDamage(target.enemy, damage);
+      if (target.camp) this.damageCamp(target.camp, damage);
+    }
+    this.callbacks.onSfx?.('crit');
+    this.callbacks.onToast?.('奇谋天雷', '天雷连锁！');
+  }
 
   // Active state
   wave = 0;
@@ -611,16 +704,17 @@ export class War3DEngine {
   }
 
   getMods() {
+    const rank = getPlayerRank(this.meta).current;
     const g = GENERAL_PROFILES[this.generalId];
     const tech = this.meta.techLevels;
     const relic = computeRelicTotals(this.meta.relicLevels);
-    let heroAtk = g.heroAtkMult * (1 + tech.heroMight * 0.12 + relic.heroAtk);
+    let heroAtk = g.heroAtkMult * (1 + tech.heroMight * 0.12 + relic.heroAtk) + rank.atkBonus;
     let heroSpeed = g.heroSpeedMult;
-    let towerDmg = 1 + tech.crossbowMastery * 0.12 + relic.towerDmg;
+    let towerDmg = 1 + tech.crossbowMastery * 0.12 + relic.towerDmg + rank.atkBonus;
     let towerRate = g.towerRateMult * (1 + tech.moziFortify * 0.08 + relic.towerRate);
     let towerRange = 1;
     let buildDiscount = 0;
-    let goldGain = g.goldMult * (1 + tech.shangYangTax * 0.12 + relic.goldGain);
+    let goldGain = g.goldMult * (1 + tech.shangYangTax * 0.12 + relic.goldGain) + rank.goldBonus;
     let allyPower = 1 + tech.heroMight * 0.12 + relic.heroAtk * 0.6;
     let stratagemCd = (this.generalId === 'sunbin' ? 0.18 : 0) + relic.stratagemCd;
     let critChance = 0.08 + relic.critChance;
@@ -683,9 +777,9 @@ export class War3DEngine {
     }
 
     return {
-      heroAtk,
+      heroAtk: heroAtk * this.forgeAttackMultiplier * (this.generalId === 'baiqi' ? 1 + this.baiqiBloodlustStacks * 0.025 : 1),
       heroSpeed,
-      towerDmg,
+      towerDmg: towerDmg * this.forgeAttackMultiplier,
       towerRate: towerRate * (this.siegeSmokeTimer > 0 ? 1.35 : 1),
       towerRange,
       buildDiscount: Math.min(0.5, buildDiscount),
@@ -720,6 +814,11 @@ export class War3DEngine {
     this.vfx = [];
     this.treasureChests = [];
     this.feverTimer = 0;
+    this.baiqiBloodlustStacks = this.keepShieldEnergy = this.sunbinCastCount = 0;
+    this.armyFeastTimer = this.forgeLevel = this.hitstopTimer = this.slowMoTimer = this.grandSiegeMusicTimer = 0;
+    this.endlessMutator = null;
+    this.taxCaravans.length = this.shoutEvents.length = 0;
+    this.shout(0);
     this.pendingCommands = [];
     this.activeAllusions = [];
     this.bondCounts = { military: 0, defense: 0, economy: 0, scheme: 0, hegemon: 0 };
@@ -993,6 +1092,45 @@ export class War3DEngine {
     return true;
   }
 
+  getDemolitionRefund(pad: BuildPad): number {
+    if (!pad.kind) return 0;
+    return Math.floor(PAD_CONFIGS[pad.kind].costs.slice(0, pad.level).reduce((sum, cost) => sum + cost, 0) * 0.75);
+  }
+
+  demolishPad(padId: string): number {
+    const pad = this.pads.find(p => p.id === padId);
+    if (!pad?.kind || this.ended || this.paused || this.awaitingDraft) return 0;
+    const refund = this.getDemolitionRefund(pad);
+    if (pad.wardspireTowerId) this.towerManager.remove(pad.wardspireTowerId);
+    for (const troop of this.allies) {
+      if (troop.padId === pad.id) troop.padId = 'summon';
+    }
+    pad.kind = pad.wardspireTowerId = null;
+    pad.level = pad.standProgress = pad.fireFlash = pad.shotCooldown = pad.aimYaw = pad.trainIndex = 0;
+    this.gold += refund;
+    this.callbacks.onSfx?.('sell');
+    this.callbacks.onToast?.('拆除', `${pad.name} · 返还 ${refund}🪙`);
+    return refund;
+  }
+
+  feastArmy(): boolean {
+    if (this.ended || this.paused || this.awaitingDraft || this.gold < 35) return false;
+    this.gold -= 35;
+    this.armyFeastTimer = 12;
+    this.callbacks.onSfx?.('cheer');
+    this.callbacks.onToast?.('犒赏三军', '全军振奋 12 秒！');
+    return true;
+  }
+
+  forgeWeapons(): boolean {
+    if (this.ended || this.paused || this.awaitingDraft || this.gold < this.forgeCost) return false;
+    this.gold -= this.forgeCost;
+    this.forgeLevel++;
+    this.callbacks.onSfx?.('forge');
+    this.callbacks.onToast?.('兵器锻造', `Lv.${this.forgeLevel} · 全军攻击提升`);
+    return true;
+  }
+
   private spawnBarracksSquad(pad: BuildPad): void {
     const roster = this.allies.filter(a => a.padId === pad.id && a.hp > 0);
     const present = new Set(roster.map(a => a.unitClass));
@@ -1004,7 +1142,7 @@ export class War3DEngine {
       const unitClass = choices.find(kind => !present.has(kind)) ?? choices[pad.trainIndex++ % choices.length];
       present.add(unitClass);
       const role = ALLIED_CLASSES[unitClass];
-      const hp = Math.round((75 + pad.level * 30) * mods.allyPower * role.hp);
+      const hp = Math.round((75 + pad.level * 30) * mods.allyPower * role.hp * this.forgeRecruitHealthMultiplier);
       this.allies.push({
         unitClass,
         range: role.range,
@@ -1413,11 +1551,13 @@ export class War3DEngine {
   private launchGrandSiegeAt(camp: EnemyCamp): boolean {
     if (!this.canLaunchGrandSiege()) return false;
     this.grandSiegeCd = 28;
+    this.grandSiegeMusicTimer = 12;
     this.gold -= GRAND_SIEGE_COST;
     this.dispatchSiege(GRAND_SIEGE_ROSTER, camp);
     this.emitSiege({ kind: 'horn', from: { x: 0, z: 0 } });
     this.emitSiege({ kind: 'arrow', from: { x: 0, z: 0, y: 2.5 }, to: this.siegeRoad(camp)[4], count: 12 });
     this.callbacks.onSfx?.('horn');
+    this.callbacks.onSfx?.('arrow_volley');
     return true;
   }
 
@@ -1521,7 +1661,8 @@ export class War3DEngine {
         for (const e of enemies) if (Math.hypot(e.x, e.z) < 9) this.pushEnemyBack(e, 1100);
         break;
     }
-    this.callbacks.onSfx?.('horn');
+    this.callbacks.onSfx?.(id === 'def_arrow_rain' ? 'arrow_volley' : 'horn');
+    this.triggerSunbinChain();
     return true;
   }
 
@@ -1570,7 +1711,8 @@ export class War3DEngine {
       const target = this.allies.find(a => a.hp > 0 && a.siegeCamp && Math.hypot(a.x - camp.x, a.z - camp.z) < 11);
       if (!target) continue;
       camp.nextVolley = this.time + (camp.gateBreached ? 3.4 : 1.85);
-      target.hp -= 23 * this.stage.enemyAtkScale * this.siegeEnemyDamageScale();
+      this.callbacks.onSfx?.('arrow_volley');
+      target.hp -= (this.endlessMutator === 'flame_arrows' ? 1.3 : 1) * 23 * this.stage.enemyAtkScale * this.siegeEnemyDamageScale();
       target.hitFlash = 1;
       const front = this.fortressGate(camp);
       const dx = (front.x - camp.x) / 2.35;
@@ -1630,11 +1772,16 @@ export class War3DEngine {
       if (a.attackCd > 0) return;
       const ram = a.unitClass === 'siege_ram';
       const tower = a.unitClass === 'siege_tower';
-      if (ram) this.emitSiege({ kind: 'breach', from: this.fortressGate(camp), count: 10 });
+      if (ram) {
+        this.hitstopTimer = 0.04;
+        this.callbacks.onSfx?.('ram_hit');
+        this.emitSiege({ kind: 'breach', from: this.fortressGate(camp), count: 10 });
+      }
+      if (tower) this.callbacks.onSfx?.('arrow_volley');
       if (tower || a.unitClass === 'archer') {
         this.emitSiege({ kind: 'arrow', from: { x: a.x, z: a.z, y: tower ? 4 : 1.4 }, to: { x: camp.x, z: camp.z, y: 2.5 }, count: tower ? 4 : 1 });
       }
-      this.damageCamp(camp, a.atk * (ram ? 4 : tower ? 2 : 1) * (this.siegePowerTimer > 0 ? 1.4 : 1));
+      this.damageCamp(camp, a.atk * this.allyAttackMultiplier(a) * (ram ? 4 : tower ? 2 : 1) * (this.siegePowerTimer > 0 ? 1.4 : 1));
       a.attackCd = ram ? 1.8 : 1.05;
       if (tower && !a.deployedTroops && !camp.destroyed) {
         a.deployedTroops = true;
@@ -1655,7 +1802,7 @@ export class War3DEngine {
         a.attackCd = 0.8;
       }
     }
-    const speed = index < 3 ? Math.min(a.speed, 4.6) : a.speed;
+    const speed = (index < 3 ? Math.min(a.speed, 4.6) : a.speed) * this.allySpeedMultiplier(a);
     if (a.unitClass === 'cavalry') a.chargeDistance = (a.chargeDistance ?? 0) + speed * dt;
     const travel = Math.min(speed * dt, distance);
     a.x += dx / distance * travel;
@@ -1684,6 +1831,7 @@ export class War3DEngine {
     this.meta.dailyProgress.stratagems += 1;
 
     this.executeStratagemEffect(s, mods.burnBonus);
+    this.triggerSunbinChain();
 
     // 纵横诡道 6-bond synergy bonus: trigger bonus Fire Storm!
     if (this.bondCounts.scheme >= 6 && s.effectKind !== 'fire_storm') {
@@ -1697,6 +1845,7 @@ export class War3DEngine {
   castHeroUltimate(): boolean {
     if (this.ended || this.awaitingDraft || this.heroRage < 100) return false;
     this.heroRage = 0;
+    this.shout(1);
     this.meta.totalUltimates = (this.meta.totalUltimates || 0) + 1;
     this.meta.dailyProgress.ultimates += 1;
     const g = GENERAL_PROFILES[this.generalId];
@@ -1711,13 +1860,13 @@ export class War3DEngine {
         if (e.hp <= 0) continue;
         if (Math.hypot(e.x - this.hero.x, e.z - this.hero.z) <= 10.5) {
           const exec = e.hp <= e.maxHp * 0.25 ? e.hp + 50 : baseDmg;
-          this.queueEnemyDamage(e, exec);
+          this.queueEnemyDamage(e, exec, true);
           this.callbacks.onDamageFloat?.(e.x, e.z, exec, true);
         }
       }
       for (const c of this.camps) {
         if (!c.destroyed && Math.hypot(c.x - this.hero.x, c.z - this.hero.z) <= 10.5) {
-          this.damageCamp(c, Math.round(120 * mods.heroAtk));
+          this.damageCamp(c, Math.round(120 * mods.heroAtk), true);
         }
       }
     } else if (this.generalId === 'sunbin') {
@@ -1940,8 +2089,8 @@ export class War3DEngine {
         x: clamp(cx + Math.cos(ang) * 2.2, -21, 21),
         z: clamp(cz + Math.sin(ang) * 2.2, -21, 21),
         yaw: 0,
-        hp: Math.round(130 * mods.allyPower * role.hp),
-        maxHp: Math.round(130 * mods.allyPower * role.hp),
+        hp: Math.round(130 * mods.allyPower * role.hp * this.forgeRecruitHealthMultiplier),
+        maxHp: Math.round(130 * mods.allyPower * role.hp * this.forgeRecruitHealthMultiplier),
         atk: Math.round(24 * mods.allyPower * role.attack),
         speed: role.speed,
         attackCd: 0.15,
@@ -1997,15 +2146,25 @@ export class War3DEngine {
         vx: Math.cos(ang) * spd,
         vy: 4.5 + this.rand() * 3.0,
         vz: Math.sin(ang) * spd,
-        value: valuePerCoin,
+        value: valuePerCoin * (this.endlessMutator === 'golden_rain' ? 1.4 : 1),
         age: 0,
         magnetized: false
       });
     }
   }
 
-  private queueEnemyDamage(e: EnemyUnit, rawDmg: number): void {
-    const dmg = Math.max(1, Math.round(rawDmg * (e.sunderTimer > 0 ? 1.3 : 1)));
+  private adjustedEnemyDamage(e: EnemyUnit, rawDmg: number): number {
+    const armor = this.endlessMutator === 'iron_wall' ? 1.25 : 1;
+    return Math.max(1, Math.round(rawDmg * (e.sunderTimer > 0 ? 1.3 : 1) / armor));
+  }
+
+  private queueEnemyDamage(e: EnemyUnit, rawDmg: number, heroHit = false): void {
+    const dmg = this.adjustedEnemyDamage(e, rawDmg);
+    if (heroHit && this.generalId === 'baiqi') {
+      const queued = this.pendingCommands.reduce((sum, command) =>
+        command.type === 'damage-enemy' && command.enemyId === e.entityId ? sum + command.amount : sum, 0);
+      this.bloodlustHeal(Math.max(0, Math.min(e.hp - queued, dmg)));
+    }
     this.pendingCommands.push({
       type: 'damage-enemy',
       enemyId: e.entityId,
@@ -2014,17 +2173,25 @@ export class War3DEngine {
     e.hitFlash = 1;
   }
 
-  private damageCamp(camp: EnemyCamp, dmg: number): void {
+  private damageCamp(camp: EnemyCamp, dmg: number, heroHit = false): void {
     if (camp.destroyed) return;
+    if (heroHit) this.bloodlustHeal(Math.min(dmg, camp.hp));
     camp.hp = Math.max(0, camp.hp - dmg);
     camp.hitFlash = 1;
     if (!camp.gateBreached && camp.hp <= camp.maxHp * 0.48) {
       camp.gateBreached = true;
+      this.slowMoTimer = 0.35;
+      const gate = this.fortressGate(camp);
+      this.spawnVfx(gate.x, 0.35, gate.z, 0xffaf58, 4.8, 0.65, 'ring');
       this.emitSiege({ kind: 'breach', from: this.fortressGate(camp), count: 22 });
     }
     if (camp.hp <= 0) {
       camp.destroyed = true;
       camp.captured = true;
+      camp.caravanTimer = 0;
+      this.shout(2);
+      this.slowMoTimer = 0.35;
+      this.spawnVfx(camp.x, 0.35, camp.z, 0xffd378, 8, 0.8, 'ring');
       if (this.manualTargetCampId === camp.id) this.manualTargetCampId = null;
       if (this.siegeFocusCampId === camp.id) this.siegeCaptureHoldTimer = 3.2;
       camp.garrisonTimer = 9;
@@ -2032,10 +2199,11 @@ export class War3DEngine {
       this.queueTaxTick({ x: camp.x, z: camp.z, amount: 35, kind: 'capture' });
       this.emitSiege({ kind: 'collapse', from: camp });
       this.stats.campsDestroyed += 1;
+      this.meta.totalCampsDestroyed = (this.meta.totalCampsDestroyed ?? 0) + 1;
       this.shake = Math.max(this.shake, 1.0);
       this.spawnVfx(camp.x, 1.8, camp.z, 0xff6d2e, 5.5, 0.8, 'explosion');
       this.dropCoins(camp.x, camp.z, 18, 3);
-      this.callbacks.onSfx?.('capture');
+      this.callbacks.onSfx?.('cheer');
       this.callbacks.onToast?.('占城战利品', `已攻克「${camp.name}」，城楼改悬「${this.playerFactionChar}」字大旗！缴获 35 刀币！`);
 
       if (this.camps.every((c) => c.destroyed)) {
@@ -2051,7 +2219,35 @@ export class War3DEngine {
     }
   }
 
+  private updateTaxCaravans(dt: number): void {
+    for (const camp of this.camps) {
+      if (!camp.captured) continue;
+      camp.caravanTimer = (camp.caravanTimer ?? 0) + dt;
+      if (camp.caravanTimer + 1e-9 < 8) continue;
+      camp.caravanTimer -= 8;
+      this.taxCaravans.push({
+        id: this.nextId++, fromCampId: camp.id, x: camp.x, z: camp.z, yaw: 0,
+        goldValue: 14 + this.stage.id * 0.5, progress: 0
+      });
+    }
+    for (let i = this.taxCaravans.length - 1; i >= 0; i--) {
+      const caravan = this.taxCaravans[i];
+      const camp = this.camps.find(c => c.id === caravan.fromCampId)!;
+      caravan.progress = Math.min(1, caravan.progress + dt / 6);
+      const point = siegeRoadPoint(this.siegeRoad(camp), 1 - caravan.progress);
+      caravan.yaw = Math.atan2(point.x - caravan.x, point.z - caravan.z);
+      caravan.x = point.x;
+      caravan.z = point.z;
+      if (Math.hypot(point.x, point.z) >= 3) continue;
+      this.gold += caravan.goldValue;
+      this.queueTaxTick({ x: 0, z: 0, amount: caravan.goldValue, kind: 'caravan' });
+      this.callbacks.onSfx?.('caravan');
+      this.taxCaravans.splice(i, 1);
+    }
+  }
+
   private updateEconomy(dt: number): void {
+    this.updateTaxCaravans(dt);
     const goldMultiplier = this.getMods().goldGain;
     const homeTax = this.homeTaxRate() * goldMultiplier * dt;
     const tribute = this.tributeRate() * goldMultiplier * dt;
@@ -2101,6 +2297,15 @@ export class War3DEngine {
     }
   }
 
+  stepFrame(rawDt: number): void {
+    const realDt = Math.max(0, Math.min(rawDt, 0.05));
+    if (!this.ended && (this.paused || this.awaitingDraft)) return;
+    const slowTime = Math.min(realDt, this.slowMoTimer);
+    this.hitstopTimer = Math.max(0, this.hitstopTimer - realDt);
+    this.slowMoTimer = Math.max(0, this.slowMoTimer - realDt);
+    this.step(realDt - slowTime * 0.58);
+  }
+
   step(rawDt: number): void {
     if (this.ended) {
       this.updateSiegeCameraHold(Math.max(0, Math.min(rawDt, 0.05)));
@@ -2141,6 +2346,8 @@ export class War3DEngine {
     this.doubleLootTimer = Math.max(0, this.doubleLootTimer - dt);
     this.globalFearTimer = Math.max(0, this.globalFearTimer - dt);
     this.feverTimer = Math.max(0, this.feverTimer - dt);
+    this.armyFeastTimer = this.armyFeastTimer > dt + 1e-9 ? this.armyFeastTimer - dt : 0;
+    this.grandSiegeMusicTimer = Math.max(0, this.grandSiegeMusicTimer - dt);
     this.updateEconomy(dt);
     this.updateTreasureChests(dt);
     if (!this.siegeReadyNotified && !this.siegePromptDismissed && this.getFortressReadiness().isRockSolid) {
@@ -2341,6 +2548,7 @@ export class War3DEngine {
       if (nearestEnemy) {
         const isCrit = this.rand() < mods.critChance + weapon.critBonus;
         const dmg = Math.round(28 * mods.heroAtk * weapon.atkMult * (isCrit ? 1.85 : 1));
+        if (isCrit) this.hitstopTimer = 0.04;
         this.strikeWithWeapon(nearestEnemy, dmg);
         this.callbacks.onDamageFloat?.(nearestEnemy.x, nearestEnemy.z, dmg, isCrit);
         this.hero.attackCd = Math.max(0.2, 0.42 / (mods.heroSpeed * weapon.rateMult));
@@ -2351,7 +2559,7 @@ export class War3DEngine {
         if (this.bondCounts.military >= 6) {
           for (const other of this.enemies) {
             if (other.id !== nearestEnemy.id && other.hp > 0 && other.charmTimer <= 0 && Math.hypot(other.x - nearestEnemy.x, other.z - nearestEnemy.z) < 3.4) {
-              this.queueEnemyDamage(other, Math.round(dmg * 0.55));
+              this.queueEnemyDamage(other, Math.round(dmg * 0.55), true);
             }
           }
         }
@@ -2364,7 +2572,7 @@ export class War3DEngine {
         );
         if (camp) {
           const dmg = Math.round(32 * mods.heroAtk * weapon.atkMult);
-          this.damageCamp(camp, dmg);
+          this.damageCamp(camp, dmg, true);
           this.hero.attackCd = Math.max(0.2, 0.42 / (mods.heroSpeed * weapon.rateMult));
           this.hero.yaw = Math.atan2(camp.x - this.hero.x, camp.z - this.hero.z);
           this.hero.swingFlash = 1;
@@ -2399,7 +2607,7 @@ export class War3DEngine {
       shotCount++;
       const siege = hit.archetype === 'chariot' || hit.archetype === 'ram';
       if (id === 'battle_axe' && siege) hit.stunTimer = Math.max(hit.stunTimer, 1.15);
-      this.queueEnemyDamage(hit, damage * (i ? 0.65 : 1) * (id === 'battle_axe' && siege ? 1.8 : 1));
+      this.queueEnemyDamage(hit, damage * (i ? 0.65 : 1) * (id === 'battle_axe' && siege ? 1.8 : 1), true);
       if (id === 'iron_mace') hit.sunderTimer = 4;
       if (id === 'mohist_flame' || id === 'ganjiang_twin') hit.burnTimer = Math.max(hit.burnTimer, 3);
       if (id === 'ganjiang_twin') hit.slowTimer = Math.max(hit.slowTimer, 2.3);
@@ -2433,7 +2641,7 @@ export class War3DEngine {
     } else {
       this.spawnVfx(x, 0.9, z, 0xffe484, a.unitClass === 'chariot' || charging ? 2.6 : 1.2, 0.22, 'slash');
     }
-    return a.atk * (charging ? 1.65 : 1);
+    return a.atk * this.allyAttackMultiplier(a) * (charging ? 1.65 : 1);
   }
 
   private updateSiegeTowers(dt: number): void {
@@ -2486,7 +2694,7 @@ export class War3DEngine {
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
       e.auraBuff = e.charmTimer <= 0 && standards.some(b => b !== e && Math.hypot(b.x - e.x, b.z - e.z) < 5.2);
-      const baseSpeed = ENEMY_ARCHETYPES[e.archetype].speed;
+      const baseSpeed = ENEMY_ARCHETYPES[e.archetype].speed * (this.endlessMutator === 'swift_steeds' ? 1.22 : 1);
       e.siegeSlowTimer = Math.max(0, (e.siegeSlowTimer ?? 0) - dt);
       let speed = Math.round(baseSpeed * (e.auraBuff ? 1.25 : 1) * (e.slowTimer > 0 ? 0.55 : 1) * (e.siegeSlowTimer > 0 ? 0.35 : 1));
       if (e.stunTimer > 0) speed = 0;
@@ -2499,12 +2707,12 @@ export class War3DEngine {
         if (ranged && (ally || keepInRange)) speed = 0;
         e.attackCd -= dt;
         if (e.attackCd <= 0 && (ally || keepInRange)) {
-          const damage = e.atk * this.siegeEnemyDamageScale() * (e.auraBuff ? 1.25 : 1);
+          const damage = e.atk * (ranged && this.endlessMutator === 'flame_arrows' ? 1.3 : 1) * this.siegeEnemyDamageScale() * (e.auraBuff ? 1.25 : 1);
           if (ally) {
             ally.hp -= damage;
             ally.hitFlash = 1;
           } else if (this.hero.shieldTimer <= 0) {
-            this.keepHp = Math.max(0, this.keepHp - damage * (1 - this.getKeepGuardArmor()) * (this.siegeBarrierTimer > 0 ? 0.35 : 1));
+            this.damageKeep(damage * (1 - this.getKeepGuardArmor()) * (this.siegeBarrierTimer > 0 ? 0.35 : 1));
             this.keepHitFlash = 1;
           }
           if (ranged) {
@@ -2834,7 +3042,7 @@ export class War3DEngine {
 
     for (const cmd of commands) {
       const unit = cmd.type === 'damage-enemy' ? this.enemyByEntityId.get(cmd.enemyId) : undefined;
-      this.pendingCommands.push(unit?.sunderTimer && cmd.type === 'damage-enemy' ? { ...cmd, amount: Math.round(cmd.amount * 1.3) } : cmd);
+      this.pendingCommands.push(unit ? { ...cmd, amount: this.adjustedEnemyDamage(unit, cmd.amount) } : cmd);
     }
 
     for (const atk of attacks) {
@@ -2888,6 +3096,7 @@ export class War3DEngine {
         const u = this.enemyByEntityId.get(ev.enemyId);
         if (u) {
           this.stats.enemiesSlain += 1;
+          if (this.generalId === 'baiqi') this.baiqiBloodlustStacks = Math.min(24, this.baiqiBloodlustStacks + 1);
           this.meta.totalKills = (this.meta.totalKills || 0) + 1;
           this.meta.dailyProgress.kills += 1;
           this.heroRage = Math.min(100, this.heroRage + (u.archetype === 'boss' ? 25 : 7));
@@ -2922,8 +3131,12 @@ export class War3DEngine {
         const u = this.enemyByEntityId.get(ev.enemyId);
         if (u && u.hp > 0 && u.charmTimer <= 0) {
           if (this.hero.shieldTimer <= 0) {
-            if (u.archetype === 'ram') this.emitSiege({ kind: 'breach', from: { x: u.x, z: u.z } });
-            this.keepHp = Math.max(0, this.keepHp - u.atk * this.siegeEnemyDamageScale() * (this.siegeBarrierTimer > 0 ? 0.35 : 1) * (u.archetype === 'ram' ? 5.5 : 2.2) * (u.auraBuff ? 1.25 : 1) * (1 - this.getKeepGuardArmor()));
+            if (u.archetype === 'ram') {
+              this.hitstopTimer = 0.04;
+              this.callbacks.onSfx?.('ram_hit');
+              this.emitSiege({ kind: 'breach', from: { x: u.x, z: u.z } });
+            }
+            this.damageKeep(u.atk * this.siegeEnemyDamageScale() * (this.siegeBarrierTimer > 0 ? 0.35 : 1) * (u.archetype === 'ram' ? 5.5 : 2.2) * (u.auraBuff ? 1.25 : 1) * (1 - this.getKeepGuardArmor()));
             this.keepHitFlash = 1;
             this.shake = Math.max(this.shake, 0.6);
             this.callbacks.onSfx?.('alarm');
@@ -3023,7 +3236,7 @@ export class War3DEngine {
         continue;
       }
       a.hitFlash = Math.max(0, a.hitFlash - dt * 4);
-      a.attackCd = Math.max(0, a.attackCd - dt);
+      a.attackCd = Math.max(0, a.attackCd - dt * (this.armyFeastTimer > 0 ? 1.25 : 1));
       if (a.lifeTimer > 0) {
         a.lifeTimer -= dt;
         if (a.lifeTimer <= 0) {
@@ -3070,7 +3283,7 @@ export class War3DEngine {
               const radius = a.unitClass === 'chariot' ? 1.9 : 2.4;
               for (const e of this.enemies) {
                 if (e.hp <= 0 || e.charmTimer > 0 || Math.hypot(e.x - targetX, e.z - targetZ) > radius) continue;
-                if (e !== nearestEnemy) this.queueEnemyDamage(e, a.atk * 0.55);
+                if (e !== nearestEnemy) this.queueEnemyDamage(e, a.atk * this.allyAttackMultiplier(a) * 0.55);
                 if (a.unitClass === 'mohist_pyro') e.burnTimer = Math.max(e.burnTimer, 2);
               }
             }
@@ -3123,10 +3336,11 @@ export class War3DEngine {
       const dx = targetX - a.x;
       const dz = targetZ - a.z;
       const d = Math.hypot(dx, dz) || 1;
+      const speed = a.speed * this.allySpeedMultiplier(a);
       if (a.unitClass === 'cavalry') {
-        a.chargeDistance = nearestEnemy || this.counterAttackMode ? (a.chargeDistance ?? 0) + a.speed * dt : 0;
+        a.chargeDistance = nearestEnemy || this.counterAttackMode ? (a.chargeDistance ?? 0) + speed * dt : 0;
       }
-      const travel = manual ? Math.min(a.speed * dt, d) : a.speed * dt;
+      const travel = manual ? Math.min(speed * dt, d) : speed * dt;
       a.x = clamp(a.x + (dx / d) * travel, -22, 22);
       a.z = clamp(a.z + (dz / d) * travel, -22, 22);
       a.yaw = Math.atan2(dx, dz);
@@ -3222,6 +3436,11 @@ export class War3DEngine {
 
   private startNextWave(): void {
     this.wave += 1;
+    const rollMutation = this.mode === 'endless' && this.wave % 5 === 0;
+    if (rollMutation) {
+      const available = (Object.keys(ENDLESS_MUTATORS) as EndlessMutator[]).filter(id => id !== this.endlessMutator);
+      this.endlessMutator = available[Math.floor(this.rand() * available.length)];
+    }
     this.stats.wave = this.wave;
     this.waveActive = true;
     this.spawnElapsed = 0;
@@ -3232,7 +3451,8 @@ export class War3DEngine {
     const assault = this.stage.battleRole !== 'defend';
     const openingSiege = assault && this.stage.id === 2;
     const grandBattle = assault && this.stage.battleRole === 'grand_battle';
-    const totalCount = this.stage.waveBaseCount + this.wave * 4 + (grandBattle ? 12 : assault ? 8 : 0);
+    const frenzy = this.endlessMutator === 'siege_frenzy';
+    const totalCount = Math.round((this.stage.waveBaseCount + this.wave * 4 + (grandBattle ? 12 : assault ? 8 : 0)) * (frenzy ? 1.25 : 1));
 
     for (let i = 0; i < totalCount; i++) {
       const camp = sourceCamps[i % sourceCamps.length];
@@ -3250,6 +3470,7 @@ export class War3DEngine {
       if (assault && columnIndex >= 0 && columnIndex % 8 < SIEGE_COLUMN.length) {
         archetype = SIEGE_COLUMN[columnIndex % 8];
       }
+      if (frenzy && (i + 1) % 5 === 0) archetype = 'ram';
       const delay = assault && columnIndex >= 0
         ? (openingSiege ? 3.8 : 0.4) + columnIndex * 0.24
         : 0.4 + i * Math.max(0.28, 0.9 - this.wave * 0.05);
@@ -3265,7 +3486,7 @@ export class War3DEngine {
         this.emitSiege({ kind: 'trebuchet', from: { x: camp.x, z: camp.z, y: 2 }, to: { x: 0, z: 0 } });
         this.siegeImpacts.push({ remaining: 1.35, apply: () => {
           if (this.hero.shieldTimer <= 0) {
-            this.keepHp = Math.max(0, this.keepHp - 18 * this.stage.enemyAtkScale * this.siegeEnemyDamageScale() * (this.siegeBarrierTimer > 0 ? 0.35 : 1));
+            this.damageKeep(18 * this.stage.enemyAtkScale * this.siegeEnemyDamageScale() * (this.siegeBarrierTimer > 0 ? 0.35 : 1));
             this.keepHitFlash = 1;
           }
         } });
@@ -3295,17 +3516,19 @@ export class War3DEngine {
         ? `🔥 第 ${this.wave} 波：【${this.stage.bossName}】率领 ${totalCount} 队精锐压境！`
         : `⚠️ 第 ${this.wave} 波联军来袭（${totalCount} 队）！快骑马督战或施展三十六计！`
     );
+    if (rollMutation && this.endlessMutator) this.callbacks.onToast?.('无尽变异', ENDLESS_MUTATORS[this.endlessMutator]);
   }
 
   private spawnWaveEnemy(campId: string, archetype: EnemyArchetype): void {
     const camp = this.camps.find(c => c.id === campId && !c.destroyed) ?? this.camps.find(c => !c.destroyed);
     if (!camp) return;
     const mutHpMult = this.activeMutators.reduce((a, m) => a * (m.enemyHpMult || 1), 1);
-    const scale = (1 + (this.wave - 1) * 0.22) * this.stage.enemyHpScale * mutHpMult;
+    const scale = (1 + (this.wave - 1) * 0.22) * this.stage.enemyHpScale * mutHpMult * (this.endlessMutator === 'golden_rain' ? 1.18 : 1);
     const atkScale = (1 + (this.wave - 1) * 0.12) * this.stage.enemyAtkScale;
 
     const st = ENEMY_ARCHETYPES[archetype];
     const hp = Math.round(st.hp * scale);
+    const speed = Math.round(st.speed * (this.endlessMutator === 'swift_steeds' ? 1.22 : 1));
     const id = this.nextId++;
     const entityId = `ws_e_${id}`;
 
@@ -3314,7 +3537,7 @@ export class War3DEngine {
       enemyId: entityId,
       pathId: camp.roadId,
       hitPoints: hp,
-      movementPerTick: st.speed
+      movementPerTick: speed
     });
 
     const unit: EnemyUnit = {
@@ -3336,7 +3559,7 @@ export class War3DEngine {
       burnTimer: 0,
       stunTimer: 0,
       sunderTimer: 0,
-      movementSpeed: st.speed,
+      movementSpeed: speed,
       auraBuff: false,
       slowTimer: 0,
       charmTimer: 0,
@@ -3346,6 +3569,7 @@ export class War3DEngine {
     this.enemies.push(unit);
     this.enemyByEntityId.set(entityId, unit);
     if (archetype === 'boss') {
+      this.queueShout({ text: `「${this.stage.bossName}：来者何人，敢挡大军！」`, bossId: id });
       this.callbacks.onSfx?.('boss');
       this.callbacks.onBossSpawn?.(this.stage.bossName, hp);
     }
@@ -3392,6 +3616,13 @@ export class War3DEngine {
       general: this.generalId,
       tick: this.simulation.tick,
       wave: this.wave,
+      endlessMutator: this.endlessMutator,
+      forgeLevel: this.forgeLevel,
+      armyFeastTimer: this.armyFeastTimer,
+      baiqiBloodlustStacks: this.baiqiBloodlustStacks,
+      sunbinCastCount: this.sunbinCastCount,
+      keepShieldEnergy: this.keepShieldEnergy,
+      caravansCount: this.taxCaravans.length,
       gold: this.gold,
       keepHp: Math.round(this.keepHp),
       keepMaxHp: this.keepMaxHp,

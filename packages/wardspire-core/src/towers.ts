@@ -203,6 +203,15 @@ export class WardspireTowerManager {
     return ok(this.#toSnapshot(tower));
   }
 
+  public remove(towerId: string): boolean {
+    const id = createEntityId(towerId);
+    if (!id.ok) return false;
+    const tower = this.#towers.get(id.value);
+    if (!tower) return false;
+    this.#occupiedCells.delete(cellKey(tower.cell));
+    return this.#towers.delete(tower.id);
+  }
+
   public upgrade(towerIdRaw: string): Result<GridTowerSnapshot, TowerError> {
     const idRes = createEntityId(towerIdRaw);
     if (!idRes.ok) {

@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { ALLUSIONS_100, BOND_INFO } from '../src/game/allusions100.ts';
 import { CAMPAIGNS_10, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage } from '../src/game/campaigns10.ts';
+import { computeMeritScore, getPlayerRank, WARRING_RANKS_20 } from '../src/game/ranks20.ts';
+import { getWorldPadLabel } from '../src/game/scene3d.ts';
+import { exportSaveCode, importSaveCode, renderVictoryPosterDataUrl } from '../src/game/shareCard.ts';
 import { getRecommendedPower } from '../src/game/campaigns50.ts';
 import { LEGACY_STAGES } from '../src/game/campaignTemplates.ts';
 import { SIEGE_TACTICS } from '../src/game/siegeTactics.ts';
@@ -20,9 +23,446 @@ import {
   DEFAULT_META
 } from '../src/game/storage.ts';
 import { STRATAGEMS_36 } from '../src/game/stratagems36.ts';
-import { ALLIED_CLASSES, ARMY_BURST_ALLOWANCE, ENEMY_ARCHETYPES, GRAND_SIEGE_COST, PAD_CONFIGS, PAD_KIND_LIST, War3DEngine,
-  type EnemyArchetype } from '../src/game/war3dEngine.ts';
+import { ALLIED_CLASSES, ARMY_BURST_ALLOWANCE, ENEMY_ARCHETYPES, ENDLESS_MUTATORS, GRAND_SIEGE_COST, PAD_CONFIGS, PAD_KIND_LIST, War3DEngine,
+  type EnemyArchetype, type GeneralId, type BattleMode } from '../src/game/war3dEngine.ts';
 import { GENERAL_DEFAULT_WEAPONS, HERO_WEAPONS } from '../src/game/weapons.ts';
+
+describe('20-tester roadmap phase one', () => {
+  function setup(general: GeneralId = 'baiqi', mode: BattleMode = 'campaign') {
+    const sfx = vi.fn();
+    const toast = vi.fn();
+    const engine = new War3DEngine(structuredClone(DEFAULT_META), { onSfx: sfx, onToast: toast });
+    engine.startNewRun(general, undefined, 6, mode);
+    engine.setSeed(173);
+    engine.setAutoBattle(false);
+    engine.gold = 1000;
+    return { engine, sfx, toast };
+  }
+
+  function spawn(engine: War3DEngine, archetype: EnemyArchetype, count = 1) {
+    engine.spawnQueue = Array.from({ length: count }, () => ({ delay: 0, campId: engine.camps[0].id, archetype }));
+    engine.wave = Math.max(1, engine.wave);
+    engine.waveActive = true;
+    engine.hero.attackCd = 10;
+    engine.step(0.05);
+    engine.step(0.05);
+    return engine.enemies.slice(-count);
+  }
+
+  it('awards Bai Qi one stack per kill, caps it at +60%, heals on weapon hits, and consumes the Keep shield', () => {
+    const { engine } = setup();
+    const attack = engine.getMods().heroAtk;
+    const [enemy] = spawn(engine, 'heavy');
+    engine.hero.hp = engine.hero.maxHp - 30;
+    const hp = engine.hero.hp;
+    engine['strikeWithWeapon'](enemy, 60);
+    expect(engine.hero.hp - hp).toBeCloseTo(2.4);
+    expect(engine.keepShieldEnergy).toBeCloseTo(2.4);
+    const keepHp = engine.keepHp;
+    engine['damageKeep'](6);
+    expect(engine.keepShieldEnergy).toBe(0);
+    expect(engine.keepHp).toBeCloseTo(keepHp - 3.6);
+    engine['queueEnemyDamage'](enemy, 99999);
+    engine.step(0.05);
+    expect(engine.baiqiBloodlustStacks).toBe(1);
+    expect(engine.getMods().heroAtk / attack).toBeCloseTo(1.025);
+    engine.awaitingDraft = false;
+    for (const victim of spawn(engine, 'infantry', 26)) engine['queueEnemyDamage'](victim, 99999);
+    engine.step(0.05);
+    expect(engine.baiqiBloodlustStacks).toBe(24);
+    expect(engine.getMods().heroAtk / attack).toBeCloseTo(1.6);
+    engine.startNewRun('sunbin');
+    expect(engine.baiqiBloodlustStacks).toBe(0);
+    expect(engine.keepShieldEnergy).toBe(0);
+  });
+
+  it('counts successful Sun Bin cards across both decks and strikes enemies and camps for no bonus cost', () => {
+    const { engine, toast } = setup('sunbin');
+    const [enemy] = spawn(engine, 'heavy');
+    const camp = engine.camps[0];
+    engine.hero.x = camp.x;
+    engine.hero.z = camp.z;
+    const stratagem = STRATAGEMS_36.find(s => s.effectKind === 'shield') ?? STRATAGEMS_36[0];
+    const defense = SIEGE_TACTICS.find(tactic => tactic.id === 'def_mohist_wall')!;
+    const gold = engine.gold;
+    expect(engine.castStratagem(stratagem.id)).toBe(true);
+    expect(engine.castStratagem(stratagem.id)).toBe(false);
+    expect(engine.sunbinCastCount).toBe(1);
+    expect(engine.projectiles.filter(p => p.color === 0x9deaff)).toHaveLength(0);
+    const campHp = camp.hp;
+    expect(engine.castTactic(defense.id)).toBe(true);
+    expect(engine.gold).toBe(gold - stratagem.cost - defense.cost);
+    expect(engine.sunbinCastCount).toBe(2);
+    expect(engine.projectiles.filter(p => p.kind === 'lightning' && p.color === 0x9deaff)).toHaveLength(3);
+    expect(camp.hp).toBeLessThan(campHp);
+    expect(engine['pendingCommands'].some(command => command.type === 'damage-enemy' && command.enemyId === enemy.entityId)).toBe(true);
+    expect(toast).toHaveBeenCalledWith('奇谋天雷', '天雷连锁！');
+  });
+
+  it('boosts Li Mu cavalry and chariots globally, and foot speed inside 9.5 only', () => {
+    const { engine } = setup('limu');
+    expect(engine.recruitSquad('cavalry_chariot')).toBe(true);
+    expect(engine.recruitSquad('vanguard')).toBe(true);
+    for (const mounted of engine.allies.filter(a => a.unitClass === 'cavalry' || a.unitClass === 'chariot')) {
+      mounted.x = engine.hero.x + 17;
+      mounted.chargeDistance = 0;
+      expect(engine.allySpeedMultiplier(mounted)).toBe(1.25);
+      expect(engine['attackWithAlly'](mounted, 0, 0)).toBeCloseTo(mounted.atk * 1.35);
+    }
+    const foot = engine.allies.find(a => a.unitClass === 'halberdier')!;
+    foot.z = engine.hero.z;
+    foot.x = engine.hero.x + 9.5;
+    expect(engine.allySpeedMultiplier(foot)).toBe(1.18);
+    expect(engine.allyAttackMultiplier(foot)).toBe(1);
+    foot.x += 0.01;
+    expect(engine.allySpeedMultiplier(foot)).toBe(1);
+  });
+
+  it.each(PAD_KIND_LIST)('demolishes all levels of %s, refunds 75%, and frees its cell', kind => {
+    const { engine, sfx } = setup();
+    const pad = engine.pads.find(p => !p.kind && p.allowedKinds.includes(kind))!;
+    for (let i = 0; i < 3; i++) expect(engine.buildOrUpgradePad(pad.id, kind)).toBe(true);
+    const original = engine.gold;
+    const refund = Math.floor(PAD_CONFIGS[kind].costs.reduce((sum, cost) => sum + cost, 0) * 0.75);
+    expect(engine.demolishPad(pad.id)).toBe(refund);
+    expect(engine.gold - original).toBe(refund);
+    expect(pad).toMatchObject({ kind: null, level: 0, wardspireTowerId: null });
+    expect(engine.towerManager.getAtCell({ x: pad.gx, y: pad.gy })).toBeUndefined();
+    expect(engine.demolishPad(pad.id)).toBe(0);
+    expect(engine.buildOrUpgradePad(pad.id, kind)).toBe(true);
+    if (['crossbow', 'catapult', 'beacon'].includes(kind)) expect(pad.wardspireTowerId).toBeTruthy();
+    expect(sfx).toHaveBeenCalledWith('sell');
+  });
+
+  it('applies 12 seconds of feast speed and attack cadence and rejects unaffordable purchases', () => {
+    const { engine } = setup();
+    expect(engine.recruitSquad('vanguard')).toBe(true);
+    const unit = engine.allies[0];
+    engine.gold = 34;
+    expect(engine.feastArmy()).toBe(false);
+    engine.gold = 35;
+    expect(engine.feastArmy()).toBe(true);
+    expect(engine.gold).toBe(0);
+    expect(engine.armyFeastTimer).toBe(12);
+    expect(engine.allySpeedMultiplier(unit)).toBe(1.2);
+    unit.attackCd = 1;
+    engine['updateAllies'](0.4);
+    expect(unit.attackCd).toBeCloseTo(0.5);
+    engine.prepTimer = 40;
+    for (let i = 0; i < 240; i++) engine.step(0.05);
+    expect(engine.armyFeastTimer).toBeCloseTo(0);
+    expect(engine.allySpeedMultiplier(unit)).toBe(1);
+  });
+
+  it('raises forge prices indefinitely and buffs existing attack and only newly recruited HP', () => {
+    const { engine, sfx } = setup();
+    expect(engine.recruitSquad('vanguard')).toBe(true);
+    const existing = engine.allies[0];
+    const hp = existing.maxHp;
+    const mods = engine.getMods();
+    engine.gold = 100;
+    expect(engine.forgeWeapons()).toBe(true);
+    expect(engine.forgeCost).toBe(60);
+    expect(engine.forgeWeapons()).toBe(true);
+    expect(engine.forgeWeapons()).toBe(false);
+    expect(engine.forgeCost).toBe(80);
+    expect(engine.forgeLevel).toBe(2);
+    expect(engine.getMods().heroAtk / mods.heroAtk).toBeCloseTo(1.24);
+    expect(engine.getMods().towerDmg / mods.towerDmg).toBeCloseTo(1.24);
+    expect(engine['attackWithAlly'](existing, 0, 0)).toBeCloseTo(existing.atk * 1.24);
+    expect(existing.maxHp).toBe(hp);
+    engine.gold = 5000;
+    expect(engine.recruitSquad('vanguard')).toBe(true);
+    const trained = engine.allies.slice(5).find(a => a.unitClass === existing.unitClass)!;
+    expect(Math.abs(trained.maxHp - hp * 1.2)).toBeLessThan(1.2);
+    for (let i = 0; i < 10; i++) expect(engine.forgeWeapons()).toBe(true);
+    expect(engine.forgeCost).toBe(280);
+    expect(sfx).toHaveBeenCalledWith('forge');
+  });
+
+  it('dispatches one road caravan from each occupied city every eight seconds and deposits once at the Keep', () => {
+    const { engine, sfx } = setup();
+    const occupied = engine.camps.slice(0, 2);
+    for (const camp of occupied) engine['damageCamp'](camp, camp.hp);
+    engine.consumeTaxTicks();
+    for (let i = 0; i < 159; i++) engine['updateTaxCaravans'](0.05);
+    expect(engine.taxCaravans).toHaveLength(0);
+    engine['updateTaxCaravans'](0.05);
+    expect(engine.taxCaravans.map(caravan => caravan.fromCampId)).toEqual(occupied.map(camp => camp.id));
+    const caravan = engine.taxCaravans[0];
+    const start = { x: caravan.x, z: caravan.z };
+    const gold = engine.gold;
+    for (let i = 0; i < 40; i++) engine['updateTaxCaravans'](0.05);
+    expect(Math.hypot(caravan.x - start.x, caravan.z - start.z)).toBeGreaterThan(3);
+    expect(engine.gold).toBe(gold);
+    for (let i = 0; i < 80; i++) engine['updateTaxCaravans'](0.05);
+    expect(engine.taxCaravans).toHaveLength(0);
+    expect(Math.hypot(caravan.x, caravan.z)).toBeLessThan(3);
+    expect(engine.gold).toBe(gold + occupied.length * caravan.goldValue);
+    expect(engine.consumeTaxTicks()).toEqual(occupied.map(() => ({ x: 0, z: 0, amount: caravan.goldValue, kind: 'caravan' })));
+    expect(sfx.mock.calls.filter(([id]) => id === 'caravan')).toHaveLength(2);
+    for (let i = 0; i < 40; i++) engine['updateTaxCaravans'](0.05);
+    expect(engine.taxCaravans).toHaveLength(2);
+  });
+
+  it.each(['baiqi', 'sunbin', 'limu'] as const)('queues %s start, ultimate and capture shouts plus a boss-attached reply', general => {
+    const { engine } = setup(general);
+    const [start] = engine.consumeShoutEvents();
+    expect(start.text).toMatch(/^「.+！」$/);
+    engine.heroRage = 100;
+    expect(engine.castHeroUltimate()).toBe(true);
+    const camp = engine.camps[0];
+    engine['damageCamp'](camp, camp.hp);
+    const [ultimate, capture] = engine.consumeShoutEvents();
+    expect(new Set([start.text, ultimate.text, capture.text]).size).toBe(3);
+    const [boss] = spawn(engine, 'boss');
+    expect(engine.consumeShoutEvents()).toEqual([{ bossId: boss.id, text: `「${engine.stage.bossName}：来者何人，敢挡大军！」` }]);
+  });
+
+  it('triggers ram hitstop and fortress slow motion on the frame clock', () => {
+    const { engine, sfx } = setup();
+    const [enemy] = spawn(engine, 'heavy');
+    vi.spyOn(engine, 'rand').mockReturnValue(0);
+    engine.hero.x = enemy.x;
+    engine.hero.z = enemy.z;
+    engine.hero.attackCd = 0;
+    engine.step(0.05);
+    expect(engine.hitstopTimer).toBe(0.04);
+    engine.stepFrame(0.04);
+    expect(engine.hitstopTimer).toBe(0);
+    const camp = engine.camps[0];
+    expect(engine.launchGrandSiege()).toBe(true);
+    expect(engine.grandSiegeMusicTimer).toBeGreaterThan(0);
+    const ram = engine.allies.find(a => a.unitClass === 'siege_ram')!;
+    ram.siegeCamp = camp.id;
+    const road = engine['siegeRoad'](camp);
+    ram.siegeWaypoint = road.length - 1;
+    ram.siegeMarchDelay = 0;
+    ram.attackCd = 0;
+    ram.x = road.at(-1)!.x;
+    ram.z = road.at(-1)!.z;
+    camp.hp = camp.maxHp * 0.49;
+    engine['moveSiegeAlly'](ram, 0.05);
+    expect(sfx).toHaveBeenCalledWith('ram_hit');
+    expect(engine.hitstopTimer).toBe(0.04);
+    expect(camp.gateBreached).toBe(true);
+    expect(engine.slowMoTimer).toBe(0.35);
+    const elapsed = engine.time;
+    for (let i = 0; i < 7; i++) engine.stepFrame(0.05);
+    expect(engine.time - elapsed).toBeCloseTo(0.15);
+    expect(engine.slowMoTimer).toBeCloseTo(0);
+    expect(engine.vfx.some(effect => effect.kind === 'ring')).toBe(true);
+  });
+
+  it.each(Object.keys(ENDLESS_MUTATORS) as (keyof typeof ENDLESS_MUTATORS)[])('activates and applies the %s wave-5 mutator, then rerolls at wave 10', mutator => {
+    const { engine, toast } = setup('baiqi', 'endless');
+    const plain = setup().engine;
+    const keys = Object.keys(ENDLESS_MUTATORS);
+    vi.spyOn(engine, 'rand').mockReturnValue((keys.indexOf(mutator) + 0.5) / keys.length);
+    for (let i = 1; i <= 4; i++) engine['startNextWave']();
+    expect(engine.endlessMutator).toBeNull();
+    engine['startNextWave']();
+    plain.wave = 4;
+    plain['startNextWave']();
+    expect(plain.endlessMutator).toBeNull();
+    expect(engine.snapshot().endlessMutator).toBe(mutator);
+    expect(toast).toHaveBeenCalledWith('无尽变异', ENDLESS_MUTATORS[mutator]);
+    if (mutator === 'siege_frenzy') {
+      expect(engine.spawnQueue).toHaveLength(Math.round(plain.spawnQueue.length * 1.25));
+      expect(engine.spawnQueue.filter(e => e.archetype === 'ram').length).toBeGreaterThan(plain.spawnQueue.filter(e => e.archetype === 'ram').length);
+    }
+    const [archer] = spawn(engine, 'archer');
+    const [baseArcher] = spawn(plain, 'archer');
+    if (mutator === 'iron_wall') expect(engine['adjustedEnemyDamage'](archer, 100)).toBe(80);
+    if (mutator === 'swift_steeds') expect(archer.movementSpeed).toBe(Math.round(baseArcher.movementSpeed * 1.22));
+    if (mutator === 'golden_rain') {
+      expect(Math.abs(archer.maxHp - baseArcher.maxHp * 1.18)).toBeLessThan(1.2);
+      engine.dropCoins(0, 0, 1, 10);
+      expect(engine.coins.at(-1)!.value).toBe(14);
+    }
+    if (mutator === 'flame_arrows') {
+      const damage = (battle: War3DEngine, bow: typeof archer) => {
+        bow.x = bow.z = bow.attackCd = 0;
+        const hp = battle.keepHp;
+        battle['updateEnemyTactics'](0.05);
+        return hp - battle.keepHp;
+      };
+      expect(damage(engine, archer)).toBeCloseTo(damage(plain, baseArcher) * 1.3);
+    }
+    while (engine.wave < 10) engine['startNextWave']();
+    expect(engine.endlessMutator).not.toBe(mutator);
+  });
+});
+
+describe('20-tester roadmap phase two', () => {
+  it('defines all twenty ordered military ranks with unique titles and increasing thresholds', () => {
+    expect(WARRING_RANKS_20.map(rank => rank.name)).toEqual(
+      '公士 上造 簪袅 不更 大夫 官大夫 公大夫 公乘 五大夫 左庶长 右庶长 左更 中更 右更 少上造 大良造 驷车庶长 大庶长 关内侯 彻侯·武安君'.split(' ')
+    );
+    WARRING_RANKS_20.forEach((rank, index) => {
+      expect(rank.tier).toBe(index + 1);
+      if (index > 0) expect(rank.meritRequired).toBeGreaterThan(WARRING_RANKS_20[index - 1].meritRequired);
+    });
+  });
+
+  it('counts all five merit sources, advances at thresholds, and caps at tier 20', () => {
+    const meta = structuredClone(DEFAULT_META);
+    expect(getPlayerRank(meta)).toMatchObject({ current: { tier: 1 }, next: { tier: 2 }, merit: 6, progressPct: 20 });
+    meta.levelStars[1] = 1;
+    meta.totalCampsDestroyed = 1;
+    expect(computeMeritScore(meta)).toBe(27);
+    expect(getPlayerRank(meta).current.tier).toBe(1);
+    meta.bestEndlessWave = 1;
+    expect(getPlayerRank(meta).current.tier).toBe(2);
+    meta.wins = 1;
+    meta.discoveredAllusions.push(2);
+    expect(computeMeritScore(meta)).toBe(47);
+    meta.levelStars[1] = 2;
+    meta.discoveredAllusions.push(3);
+    expect(computeMeritScore(meta)).toBe(64);
+    meta.totalCampsDestroyed++;
+    expect(getPlayerRank(meta).current.tier).toBe(3);
+    meta.bestEndlessWave = 500;
+    expect(getPlayerRank(meta)).toMatchObject({ current: { tier: 20 }, next: null, progressPct: 100 });
+  });
+
+  it('awards capture merit once and applies the rank bonus to battle modifiers and account power', () => {
+    const meta = structuredClone(DEFAULT_META);
+    meta.totalCampsDestroyed = 3;
+    const engine = new War3DEngine(meta);
+    engine.startNewRun('baiqi', meta, 1);
+    const base = engine.getMods();
+    const basePower = computeAccountPower(meta);
+    const camp = engine.camps[0];
+    engine['damageCamp'](camp, camp.hp);
+    engine['damageCamp'](camp, camp.hp);
+    expect(meta.totalCampsDestroyed).toBe(4);
+    const { current } = getPlayerRank(meta);
+    expect(current.tier).toBe(2);
+    expect(engine.getMods().heroAtk).toBeCloseTo(base.heroAtk + current.atkBonus);
+    expect(engine.getMods().towerDmg).toBeCloseTo(base.towerDmg + current.atkBonus);
+    expect(engine.getMods().goldGain).toBeCloseTo(base.goldGain + current.goldBonus);
+    expect(computeAccountPower(meta)).toBe(basePower + current.powerBonus);
+  });
+
+  it('round-trips UTF-8 saves and merges fields missing from older saves', () => {
+    const meta = structuredClone(DEFAULT_META);
+    Object.assign(meta, {
+      claimedAchievements: ['攻城🐅'],
+      totalCampsDestroyed: 26,
+      bestEndlessWave: 14,
+      unlockedLevel: 12,
+      levelStars: { 1: 3, 11: 2 },
+      relicLevels: { relic_hufu: 3 },
+      weaponCustomized: true
+    });
+    meta.dailyProgress.claimedQuestIds = ['每日悬赏'];
+    meta.techLevels.crossbowMastery = 3;
+    const code = exportSaveCode(meta);
+    expect(code).toMatch(/^ZG3D1:[a-f0-9]{8}:/);
+    expect(importSaveCode(` \n${code}\n`)).toEqual(meta);
+    const legacy = { jade: 318, techLevels: { heroMight: 2 } } as typeof meta;
+    expect(importSaveCode(exportSaveCode(legacy))).toEqual({
+      ...DEFAULT_META,
+      jade: 318,
+      techLevels: { ...DEFAULT_META.techLevels, heroMight: 2 }
+    });
+  });
+
+  it('rejects malformed, corrupted and structurally invalid save codes', () => {
+    const code = exportSaveCode(DEFAULT_META);
+    const corruption = code.replace(/^ZG3D1:./, prefix => prefix.endsWith('0') ? 'ZG3D1:1' : 'ZG3D1:0');
+    expect(importSaveCode(corruption)).toBeNull();
+    for (const input of ['bad-data', 'ZG3D1:00000000:!!!', code.replace('ZG3D1:', 'ZG3D2:')]) {
+      expect(importSaveCode(input)).toBeNull();
+    }
+    for (const invalid of [
+      null, [], {}, { jade: '150' }, { unlockedLevel: 51 }, { dailyProgress: null },
+      { levelStars: { 1: 4 } }, { relicLevels: JSON.parse('{"__proto__":1}') },
+      { equippedStratagems: ['constructor', 'prototype', '__proto__'] }
+    ]) {
+      expect(importSaveCode(exportSaveCode(invalid as typeof DEFAULT_META))).toBeNull();
+    }
+  });
+
+  it('renders the 960×540 victory poster with the run details and falls back without a canvas', () => {
+    const data = {
+      stageName: '长平决战', chapterName: '灭国', faction: '秦', stars: 3, generalName: '白起',
+      rankName: '少上造', kills: 120, citiesCaptured: 4, towersBuilt: 9, accountPower: 2020, weaponName: '越王剑'
+    };
+    expect(renderVictoryPosterDataUrl(data)).toBe('');
+    const gradient = { addColorStop: vi.fn() };
+    const ctx = {
+      createLinearGradient: () => gradient, fillRect: vi.fn(), strokeRect: vi.fn(), save: vi.fn(),
+      translate: vi.fn(), scale: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+      stroke: vi.fn(), restore: vi.fn(), rotate: vi.fn(), fillText: vi.fn()
+    };
+    const canvas = {
+      width: 0, height: 0, getContext: vi.fn((): typeof ctx | null => ctx),
+      toDataURL: vi.fn(() => 'data:image/png;base64,PNG')
+    };
+    vi.stubGlobal('document', { createElement: () => canvas });
+    try {
+      expect(renderVictoryPosterDataUrl(data)).toBe('data:image/png;base64,PNG');
+      expect(canvas).toMatchObject({ width: 960, height: 540 });
+      expect(canvas.toDataURL).toHaveBeenCalledWith('image/png');
+      const labels = ctx.fillText.mock.calls.map(([label]) => label);
+      expect(labels).toEqual(expect.arrayContaining([
+        '《战国烽火录 3D》· 大捷战报', '秦', '灭国 · 长平决战', '★★★', '白起 · 少上造',
+        '斩敌数', '120', '攻占城池', '4', '筑城数', '9', '综合战力', '2020', '神兵 · 越王剑',
+        'ai-game-zhanguo-3d.pages.dev · 手机/PC秒开'
+      ]));
+      canvas.getContext.mockReturnValueOnce(null);
+      expect(renderVictoryPosterDataUrl(data)).toBe('');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('dims unaffordable distant pads, brightens at the exact boundaries and shortens maxed labels', () => {
+    const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    engine.startNewRun('baiqi');
+    const pad = engine.pads[0];
+    pad.kind = null;
+    pad.level = 0;
+    pad.allowedKinds = ['catapult', 'crossbow'];
+    const minCost = Math.min(...pad.allowedKinds.map(kind => engine.getPadCost(pad, kind)!));
+    engine.gold = minCost - 1;
+    engine.hero.x = pad.x + 6;
+    engine.hero.z = pad.z;
+    expect(getWorldPadLabel(pad, engine)).toMatchObject({ className: 'world-pad-tag dim-idle' });
+    engine.hero.x = pad.x + 5.5;
+    expect(getWorldPadLabel(pad, engine).className).toBe('world-pad-tag');
+    engine.hero.x = pad.x + 6;
+    engine.gold = minCost;
+    expect(getWorldPadLabel(pad, engine).className).toBe('world-pad-tag afford');
+    pad.kind = 'crossbow';
+    pad.level = 3;
+    expect(getWorldPadLabel(pad, engine)).toEqual({
+      text: `★★★ ${PAD_CONFIGS.crossbow.shortName}`, className: 'world-pad-tag built'
+    });
+  });
+
+  it('ships the rank and transfer modals, portrait armory, pinned landscape HUD and newbie expansion controls', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+    const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+    for (const id of [
+      'btn-open-ranks', 'modal-ranks', 'btn-open-save', 'modal-save-transfer', 'btn-share-poster',
+      'poster-preview-img', 'btn-armory-pop', 'armory-popover', 'btn-armory-allusions',
+      'btn-armory-stratagems', 'btn-armory-weapon', 'btn-expand-lobby-modes'
+    ]) {
+      expect(html.match(new RegExp(`id="${id}"`, 'g'))).toHaveLength(1);
+      expect(main).toContain(`'${id}'`);
+    }
+    expect(css).toMatch(/\.battle-hud-top \.hud-right\s*\{\s*position: sticky;\s*right: 0;/);
+    expect(css).toContain('.lobby-newbie-compact .daily-modes-row');
+    expect(css).toContain('.lobby-newbie-compact .retention-row');
+    expect(css).toContain('.lobby-newbie-compact #campaign-chapters button:not(:first-child)');
+    expect(main).toMatch(/meta\.unlockedLevel <= 1 && totalStars === 0 && !lobbyFullExpanded/);
+    expect(main.match(/lobbyFullExpanded = true;/g)).toHaveLength(3);
+  });
+});
 
 it('uses in-game notices instead of native alerts', () => {
   const source = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');

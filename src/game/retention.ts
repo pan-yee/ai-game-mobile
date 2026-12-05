@@ -1,4 +1,5 @@
 import type { MetaProgress } from './storage.ts';
+import { getPlayerRank } from './ranks20';
 
 export type RelicRarity = '良器' | '珍宝' | '绝世' | '传国';
 
@@ -218,7 +219,8 @@ export function computeAccountPower(meta: MetaProgress): number {
     meta.techLevels.moziFortify;
   const relicStars = Object.values(meta.relicLevels || {}).reduce((a, b) => a + b, 0);
   const stageStars = Object.values(meta.levelStars || {}).reduce((a, b) => a + b, 0);
-  return 1000 + techSum * 140 + relicStars * 185 + stageStars * 45 + meta.discoveredAllusions.length * 20;
+  return 1000 + techSum * 140 + relicStars * 185 + stageStars * 45 + meta.discoveredAllusions.length * 20
+    + getPlayerRank(meta).current.powerBonus;
 }
 
 export interface PullResult {

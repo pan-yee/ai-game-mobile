@@ -158,6 +158,14 @@ export class SiegeVfxSystem {
     for (let i = 0; i < 4; i++) this.add('wave', 'road', road[0], end, 2.8, 1.5, (i - 1.5) * 1.1, i * 0.075, road);
   }
 
+  spawnGateEmbers(at: SiegePoint): void {
+    this.add('smoke', 'drift', { ...at, y: 0.95 }, { x: at.x + 0.66, z: at.z - 0.35, y: 3.85 }, 1.8, 2.15);
+    for (let i = 0; i < 3; i++) {
+      const x = at.x + (i - 1) * 0.34;
+      this.add('fire', 'drift', { x, y: 0.56 + i * 0.17, z: at.z }, { x: x + 0.49, y: 2 + i * 0.31, z: at.z + 0.16 }, 0.65 + i * 0.17, 0.34 + i * 0.07);
+    }
+  }
+
   spawnOxTrail(at: SiegePoint): void {
     this.add('fire', 'drift', at, { ...at, y: (at.y ?? 0) + 0.8 }, 0.65, 2);
     this.add('smoke', 'drift', at, { ...at, y: (at.y ?? 0) + 1.3 }, 0.9, 1.45);

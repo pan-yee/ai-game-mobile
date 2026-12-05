@@ -19,7 +19,7 @@
         <div class="lobby-shell">
           <header class="lobby-header">
             <div class="lobby-badges">
-              <span id="preload-badge" class="badge-pill gold">⚡ 3D 单包极速预热中...</span>
+              <span id="preload-badge" class="badge-pill gold">⚡ 3D 城防 · 即点即开</span>
               <span class="badge-pill crimson">三十六计</span>
               <span class="badge-pill jade">百大典故</span>
               <span class="badge-pill slate">Wardspire 20Hz</span>
@@ -29,6 +29,8 @@
               策马巡城 · 高台塔防 · 全军反推敌营 · 融合《三十六计》与《春秋战国百大典故》
             </p>
             <div class="meta-bar">
+              <button id="btn-open-ranks" class="meta-chip rank-plaque" type="button" aria-controls="modal-ranks">🎖️ 公士</button>
+              <button id="btn-open-save" class="meta-chip" type="button" aria-controls="modal-save-transfer">💾 存档</button>
               <div class="meta-chip power">⚔️ 战力 <strong id="meta-power">1060</strong></div>
               <div class="meta-chip">🪙 和氏璧 <strong id="meta-jade">150</strong></div>
               <div class="meta-chip">🐅 虎符 <strong id="meta-tickets">5</strong></div>
@@ -47,6 +49,7 @@
           </header>
 
           <!-- Daily Retention Modes: Daily Mutator Challenge + Endless Tower -->
+          <button id="btn-expand-lobby-modes" class="rank-plaque hidden" type="button">🌟 展开更多玩法（每日奇局 · 无尽爬塔 · 全 50 关）</button>
           <section class="daily-modes-row">
             <div class="mode-card daily-card">
               <div class="mc-left">
@@ -163,26 +166,32 @@
             </div>
           </div>
 
-          <div class="hud-right">
-            <button id="btn-auto-battle" class="hud-icon-btn active" type="button" aria-pressed="true" title="当前为默认自动作战，点击一键切为手动亲自指挥">
-              🤖 自动作战
-            </button>
-            <button id="btn-toggle-grid" class="hud-icon-btn" type="button" title="显示 Wardspire 24×24 高程网格">
-              ⛰️ 高程
-            </button>
-            <button id="btn-quality" class="hud-icon-btn" type="button" title="切换高清/省电画质">
-              ✨高清
-            </button>
-            <button id="btn-speed" class="hud-icon-btn" type="button" title="切换倍速">1x</button>
-            <button id="btn-pause" class="hud-icon-btn" type="button" title="暂停">⏸</button>
-            <button id="btn-mute" class="hud-icon-btn" type="button" title="开关声音">🔊</button>
-            <button id="btn-back-lobby" class="hud-icon-btn" type="button" title="返回主营">☰</button>
+          <div class="hud-controls">
+            <div class="hud-utilities">
+              <button id="btn-auto-battle" class="hud-icon-btn active" type="button" aria-pressed="true" title="当前为默认自动作战，点击一键切为手动亲自指挥">
+                🤖 自动作战
+              </button>
+              <button id="btn-toggle-grid" class="hud-icon-btn" type="button" title="显示 Wardspire 24×24 高程网格">
+                ⛰️ 高程
+              </button>
+              <button id="btn-quality" class="hud-icon-btn" type="button" title="切换高清/省电画质">
+                ✨高清
+              </button>
+              <button id="btn-camera-mode" class="hud-icon-btn" type="button" aria-pressed="false" title="切换透视与等距视角">📽️ 透视</button>
+            </div>
+            <div class="hud-right">
+              <button id="btn-speed" class="hud-icon-btn" type="button" title="切换倍速">1x</button>
+              <button id="btn-pause" class="hud-icon-btn" type="button" title="暂停">⏸</button>
+              <button id="btn-mute" class="hud-icon-btn" type="button" title="开关声音">🔊</button>
+              <button id="btn-back-lobby" class="hud-icon-btn" type="button" title="返回主营">☰</button>
+            </div>
           </div>
           <div class="hud-sub-strip">
             <div class="hud-status-row">
               <button id="btn-camera-focus" class="camera-focus-pill hidden" type="button" aria-label="🎥 攻城城楼视角 · 点此回看本城">🎥 <span class="camera-focus-detail">攻城城楼视角 · 点此</span>回看本城</button>
               <div id="hud-fortress-state" class="fortress-state"></div>
               <div id="hud-auto-intent" class="auto-intent-pill">🤖 智能规划：搜集刀币与抢筑高台</div>
+              <div id="hud-endless-mutator" class="hud-mutator hidden"></div>
               <div id="hud-bonds" class="hud-bonds-inline"></div>
             </div>
           </div>
@@ -267,6 +276,8 @@
               <button type="button" data-recruit-squad="cavalry_chariot">🐎 征召铁骑战车 42🪙</button>
               <button type="button" data-recruit-squad="siege_corps">🚜 打造攻城重器 55🪙</button>
               <button id="btn-city-prosperity" type="button">🏛️ 扩建王城</button>
+              <button id="btn-feast-army" type="button">🔥 犒赏三军 35🪙</button>
+              <button id="btn-forge-weapons" type="button">⚔️ 兵器锻造 Lv.0 → 1</button>
             </div>
           </section>
           <div id="manual-command-bar" class="hidden" role="group" aria-label="手动指挥">
@@ -275,14 +286,19 @@
             <button type="button" data-manual-stance="assault" aria-pressed="false">⚔️ 全军破城</button>
             <button type="button" id="btn-return-auto">🤖 切回自动</button>
           </div>
+          <div id="armory-popover" class="hidden" role="group" aria-label="军备">
+            <button class="btn-mini-pill" id="btn-armory-allusions" type="button">📚 百典图鉴</button>
+            <button class="btn-mini-pill" id="btn-armory-stratagems" type="button">📜 更换计策</button>
+            <button class="btn-mini-pill" id="btn-armory-weapon" type="button">⚔️ 切换神兵</button>
+          </div>
           <div class="dock-top-row">
-            <button id="btn-expand" class="btn-mini-pill" type="button" aria-controls="expand-drawer" aria-expanded="false">🏛️ 扩军发展</button>
+            <button id="btn-expand" class="btn-mini-pill" type="button" aria-controls="expand-drawer" aria-expanded="false"><span class="dock-long">🏛️ 扩军发展</span><span class="dock-compact">扩军</span></button>
             <button id="btn-quick-build" class="btn-quick-build" type="button" title="傻瓜式一键在最优位置建塔或升级">
-              ⚡ 一键建/升
+              <span id="quick-build-label" class="dock-long">⚡ 一键建/升</span><span class="dock-compact">一键建/升</span>
             </button>
             <button id="btn-grand-siege" class="btn-grand-siege" type="button">📯 召攻城大军 · 36</button>
             <button id="btn-counter-attack" class="btn-counter" type="button">
-              ⚔️ 调兵总攻
+              <span id="counter-attack-label" class="dock-long">⚔️ 调兵总攻</span><span id="counter-attack-compact" class="dock-compact">调兵</span>
             </button>
             <button id="btn-battle-allusions" class="btn-mini-pill" type="button">
               📚 典故(<span id="hud-allusion-count">0</span>)
@@ -291,6 +307,7 @@
               📜 换计
             </button>
             <button id="btn-battle-weapon" type="button" class="guide-link battle-weapon-badge" aria-label="切换主公神兵">神兵</button>
+            <button id="btn-armory-pop" class="btn-mini-pill" type="button" aria-controls="armory-popover" aria-expanded="false">🎒 军备</button>
           </div>
           <nav class="tactic-tabs" aria-label="计策类别">
             <button class="tactic-tab" type="button" data-tactic-tab="siege">⚔️ 攻城计</button>
@@ -390,6 +407,37 @@
       </div>
 
       <!-- ==================== MODAL: BATTLE RESULT ==================== -->
+      <div id="modal-ranks" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ranks-title">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <h2 id="ranks-title">🎖️ 爵位牌匾</h2>
+            <button class="modal-close" data-close-modal="modal-ranks" type="button" aria-label="关闭">✕</button>
+          </div>
+          <div class="rank-summary">
+            <strong id="rank-crest"></strong>
+            <label for="rank-progress" id="rank-merit"></label>
+            <progress id="rank-progress" max="100" value="0"></progress>
+            <p id="rank-buffs"></p>
+          </div>
+          <ol id="rank-grid" class="rank-grid" aria-label="二十等军功爵"></ol>
+        </div>
+      </div>
+
+      <div id="modal-save-transfer" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-transfer-title">
+        <div class="modal-card save-transfer-card">
+          <div class="modal-header">
+            <h2 id="save-transfer-title">💾 跨设备存档</h2>
+            <button class="modal-close" data-close-modal="modal-save-transfer" type="button" aria-label="关闭">✕</button>
+          </div>
+          <label for="save-transfer-code">粘贴要恢复的存档码。导入会替换当前存档。</label>
+          <textarea id="save-transfer-code" rows="5" spellcheck="false" autocapitalize="off" maxlength="65536"></textarea>
+          <div class="result-actions">
+            <button id="btn-copy-save-code" class="btn-secondary" type="button">📋 复制存档码</button>
+            <button id="btn-import-save-code" class="btn-secondary" type="button">📥 导入恢复存档</button>
+          </div>
+        </div>
+      </div>
+
       <div id="modal-result" class="modal-overlay hidden">
         <div class="modal-card result-card">
           <div class="result-banner" id="result-banner">大捷 · 荡平六国敌营</div>
@@ -400,9 +448,11 @@
             <button id="btn-export-replay" class="btn-secondary" type="button">
               📥 导出 Wardspire 战报
             </button>
+            <button id="btn-share-poster" class="btn-secondary hidden" type="button">📸 生成战报图</button>
             <button id="btn-retry-battle" class="btn-primary-hero" type="button">⚔️ 再战本关</button>
             <button id="btn-result-lobby" class="btn-secondary" type="button">返回主营</button>
           </div>
+          <img id="poster-preview-img" class="hidden" alt="大捷战报预览" width="960" height="540">
         </div>
       </div>
 

@@ -33,6 +33,12 @@ export class AudioSystem {
     }
   }
 
+  updateBattleIntensity(intense: boolean, dt: number): void {
+    if (!this.bgmEl) return;
+    const target = intense ? 0.53 : 0.34;
+    this.bgmEl.volume += (target - this.bgmEl.volume) * (1 - Math.exp(-dt * 3));
+  }
+
   toggleMute(): boolean {
     this.muted = !this.muted;
     if (this.bgmEl) {
@@ -57,6 +63,40 @@ export class AudioSystem {
     this.lastSfxTime[sfx] = now;
 
     switch (sfx) {
+      case 'ram_hit':
+        this.tone(ctx, 95, 32, 0.28, 'sine', 0.30);
+        this.tone(ctx, 170, 47, 0.18, 'triangle', 0.15, 0.022);
+        this.noiseBurst(ctx, 0.13, 780, 0.18);
+        this.noiseBurst(ctx, 0.061, 3360, 0.13, 0.036);
+        break;
+      case 'arrow_volley':
+        for (let i = 0; i < 4; i++) {
+          this.noiseBurst(ctx, 0.12, 1700 + i * 510, 0.04, i * 0.041, 'bandpass');
+          this.tone(ctx, 580 + i * 72, 235, 0.12, 'sine', 0.025, i * 0.041);
+        }
+        break;
+      case 'cheer':
+        [196, 246.94, 293.66, 392].forEach((pitch, i) => {
+          this.tone(ctx, pitch, pitch * 0.997, 0.54, 'triangle', 0.12, i * 0.08);
+          this.tone(ctx, pitch * 2, pitch * 1.995, 0.29, 'sawtooth', 0.023, i * 0.08);
+        });
+        break;
+      case 'caravan':
+        [523.25, 659.25, 1046.5].forEach((pitch, i) => {
+          this.tone(ctx, pitch, pitch, 0.48, 'sine', 0.12, i * 0.082);
+          this.tone(ctx, pitch * 2.76, pitch * 2.75, 0.17, 'sine', 0.04, i * 0.082);
+        });
+        break;
+      case 'sell':
+        this.tone(ctx, 830, 735, 0.12, 'triangle', 0.12);
+        this.tone(ctx, 1175, 1046, 0.22, 'sine', 0.15, 0.069);
+        break;
+      case 'forge':
+        this.noiseBurst(ctx, 0.06, 5100, 0.15);
+        [421, 997, 1741, 2897].forEach((pitch, i) => {
+          this.tone(ctx, pitch, pitch * 0.99, 0.46 - i * 0.055, 'sine', 0.11 / (1 + i * 0.45));
+        });
+        break;
       case 'coin': {
         // Addictive CoinKeep escalating musical chime on rapid gold pickups!
         if (now - this.lastCoinTs < 0.45) {
@@ -173,7 +213,8 @@ export class AudioSystem {
     osc.stop(t0 + duration + 0.02);
   }
 
-  private noiseBurst(ctx: AudioContext, duration: number, filterFreq: number, volume: number): void {
+  private noiseBurst(ctx: AudioContext, duration: number, filterFreq: number, volume: number, delay = 0, type: BiquadFilterType = 'lowpass'): void {
+    const start = ctx.currentTime + delay;
     const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
     const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -183,14 +224,14 @@ export class AudioSystem {
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
+    filter.type = type;
     filter.frequency.value = filterFreq;
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(volume, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
     src.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
-    src.start();
+    src.start(start);
   }
 }

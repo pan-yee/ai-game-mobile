@@ -289,7 +289,7 @@ function pavilion(g: THREE.Group, a: SceneArchetype, y: number, w: number, d: nu
   if (a === 'snow_pass') part(g, roofGeo, 0xe1edf3, 0, y + h + 0.028, 0, w * 1.03, w * 0.23, d * 0.79);
 }
 
-function flag(g: THREE.Group, flags: THREE.Object3D[], color: number, x: number, y: number, z: number, size = 1, char = '秦') {
+function flag(g: THREE.Group, flags: THREE.Object3D[], color: number, x: number, y: number, z: number, size = 1, char = '秦', waveCloth = false) {
   beam(g, wood, [x, y, z], [x, y + size, z], size * 0.04, true);
   const cloth = new THREE.Group();
   cloth.position.set(x, y + size * 0.91, z);
@@ -305,9 +305,19 @@ function flag(g: THREE.Group, flags: THREE.Object3D[], color: number, x: number,
     texturedMaterials.set(key, textile);
     shared.add(textile);
   }
-  box(cloth, textile, 0.26, -0.26, 0, 0.48, 0.49, 0.027);
+  if (waveCloth) {
+    const wavingMaterial = textile.clone();
+    wavingMaterial.side = THREE.DoubleSide;
+    const textileMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.49, 7, 9), wavingMaterial);
+    textileMesh.name = 'flag-textile';
+    textileMesh.position.set(0.26, -0.26, 0);
+    textileMesh.castShadow = true;
+    cloth.add(textileMesh);
+  } else {
+    box(cloth, textile, 0.26, -0.26, 0, 0.48, 0.49, 0.027);
+  }
   for (let i = 0; i < 3; i++) box(cloth, color, 0.12 + i * 0.14, -0.54, 0, 0.075, 0.12, 0.02);
-  batch(cloth);
+  if (!waveCloth) batch(cloth);
   flags.push(cloth);
   g.add(cloth);
 }
@@ -693,26 +703,201 @@ export interface UnitRig {
   legs: THREE.Group[];
 }
 
-function horse(g: THREE.Group, legs: THREE.Group[], x: number, z: number, coat: number) {
-  part(g, rockGeo, coat, x, 0.86, z, 0.66, 0.67, 1.29);
+const horseFormGeo = new THREE.IcosahedronGeometry(0.5, 1);
+
+function horse(g: THREE.Group, legs: THREE.Group[], x: number, z: number, coat: number, detailed = false) {
+  const form = detailed ? horseFormGeo : rockGeo;
+  part(g, form, coat, x, 0.86, z, 0.66, 0.67, 1.29);
   beam(g, coat, [x, 0.89, z + 0.25], [x, 1.39, z + 0.47], 0.37);
-  part(g, rockGeo, coat, x, 1.41, z + 0.57, 0.31, 0.35, 0.58, 0.33);
-  part(g, rockGeo, wood, x, 1.31, z + 0.77, 0.22, 0.22, 0.21);
+  part(g, form, coat, x, 1.41, z + 0.57, 0.31, 0.35, 0.58, 0.33);
+  part(g, form, wood, x, 1.31, z + 0.77, 0.22, 0.22, 0.21);
   part(g, rockGeo, gild, x, 1.47, z + 0.62, 0.30, 0.27, 0.34);
   part(g, rockGeo, bronze, x, 0.94, z + 0.33, 0.66, 0.60, 0.44);
   beam(g, wood, [x, 0.91, z - 0.45], [x, 0.53, z - 0.81], 0.12);
   for (const side of [-1, 1]) {
+    if (detailed) {
+      part(g, form, 0x221d18, x + side * 0.139, 1.45, z + 0.64, 0.056, 0.044, 0.062);
+      beam(g, wood, [x + side * 0.14, 1.51, z + 0.52], [x + side * 0.12, 1.33, z + 0.77], 0.034, true);
+      part(g, form, 0x30221e, x + side * 0.092, 1.32, z + 0.845, 0.051, 0.039, 0.037);
+    }
     part(g, spikeGeo, coat, x + side * 0.09, 1.61, z + 0.43, 0.11, 0.29, 0.11);
     for (const end of [-1, 1]) {
       const leg = new THREE.Group();
       leg.position.set(x + side * 0.20, 0.70, z + end * 0.34);
-      beam(leg, coat, [0, 0, 0], [0, -0.42, end * 0.11], 0.16);
-      beam(leg, wood, [0, -0.42, end * 0.11], [0, -0.69, end * 0.04], 0.11);
+      beam(leg, coat, [0, 0, 0], [0, -0.42, end * 0.11], 0.16, detailed);
+      beam(leg, wood, [0, -0.42, end * 0.11], [0, -0.69, end * 0.04], 0.11, detailed);
+      if (detailed) {
+        part(leg, form, coat, 0, -0.39, end * 0.105, 0.19, 0.23, 0.22);
+        part(leg, taperGeo, 0x382a27, 0, -0.66, end * 0.045 + 0.026, 0.22, 0.15, 0.23, 0, Math.PI / 4);
+      }
       batch(leg);
       legs.push(leg);
       g.add(leg);
     }
   }
+}
+
+const GENERAL_MOUNTS = {
+  baiqi: { coat: 0x522725, armor: 0x252229, barding: 0x9a652c, cape: 0x9f242d, banner: 0x16141a, glyph: '秦' },
+  sunbin: { coat: 0xffedcf, armor: 0x126f70, barding: 0x275e9a, cape: 0xe5a832, banner: 0x9d222b, glyph: '齊' },
+  limu: { coat: 0xf4f7f8, armor: 0x64788d, barding: 0x3075ad, cape: 0x175eaa, banner: 0x126661, glyph: '趙' }
+} satisfies Record<GeneralId, { coat: number; armor: number; barding: number; cape: number; banner: number; glyph: string }>;
+
+export function buildMountedWarringGeneral(generalId: GeneralId): {
+  root: THREE.Group;
+  weaponSlot: THREE.Group;
+  horseLegs: THREE.Object3D[];
+  cape: THREE.Object3D;
+  flag: THREE.Object3D;
+  auraRing: THREE.Mesh;
+  swingPivot: THREE.Group;
+} {
+  const palette = GENERAL_MOUNTS[generalId];
+  const root = new THREE.Group();
+  root.name = `mounted-${generalId}`;
+  const mount = new THREE.Group();
+  const horseLegs: THREE.Group[] = [];
+  horse(mount, horseLegs, 0, 0, palette.coat, true);
+  batch(mount);
+  mount.scale.set(1.38, 1.42, 1.65);
+  root.add(mount);
+
+  const body = new THREE.Group();
+  root.add(body);
+  const scholar = generalId === 'sunbin';
+  const qin = generalId === 'baiqi';
+  const trim = generalId === 'limu' ? 0xc4d3df : 0xd1a34a;
+  box(body, wood, 0, 1.73, -0.12, 0.79, 0.19, 0.9);
+  for (const side of [-1, 1]) {
+    const x = side * 0.43;
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 5; col++) {
+        part(body, rockGeo, row === 2 && col % 2 === 0 ? trim : palette.barding,
+          x - side * row * 0.018, 1.48 - row * 0.145, -0.72 + col * 0.26, 0.22, 0.27, 0.37, 0, side * 0.18);
+      }
+    }
+    beam(body, palette.armor, [side * 0.24, 1.88, -0.18], [side * 0.44, 1.44, 0.24], 0.23);
+    beam(body, wood, [side * 0.44, 1.44, 0.24], [side * 0.42, 1.16, 0.02], 0.17);
+    beam(body, wood, [side * 0.29, 2.24, 0.03], [side * 0.19, 1.89, 1.16], 0.033, true);
+    part(body, rockGeo, palette.barding, side * 0.24, 1.62, 0.72, 0.27, 0.43, 0.49);
+    part(body, rockGeo, trim, side * 0.14, 2.02, 1.06, 0.09, 0.16, 0.38);
+  }
+  part(body, taperGeo, palette.armor, 0, 2.15, -0.11, scholar ? 0.65 : 0.82, 0.71, 0.50);
+  const rows = scholar ? 2 : 4;
+  for (let row = 0; row < rows; row++) {
+    for (let col = -2; col <= 2; col++) {
+      part(body, rockGeo, row % 2 ? palette.armor : trim, col * 0.138, 1.91 + row * 0.116,
+        0.156 - Math.abs(col) * 0.017, 0.20, 0.15, 0.11);
+    }
+  }
+  part(body, rockGeo, 0xcd9973, 0, 2.61, -0.04, 0.39, 0.47, 0.37);
+  part(body, rockGeo, 0x30201e, 0, 2.49, 0.103, 0.23, scholar ? 0.26 : 0.15, 0.11);
+  part(body, postGeo, scholar ? 0x1f9b86 : trim, 0, 2.82, -0.078, 0.46, 0.22, 0.42);
+  for (const side of [-1, 1]) {
+    part(body, rockGeo, trim, side * 0.4, 2.34, -0.1, 0.35, 0.31, 0.44);
+    if (qin) {
+      beam(body, trim, [side * 0.16, 2.83, -0.07], [side * 0.34, 2.97, -0.12], 0.13);
+      part(body, spikeGeo, trim, side * 0.39, 3.05, -0.12, 0.17, 0.37, 0.15, 0, 0, -side * 0.38);
+    } else if (scholar) {
+      part(body, rockGeo, 0x59c8a0, side * 0.25, 2.91, -0.08, 0.52, 0.13, 0.23, 0, 0, side * 0.36);
+    }
+  }
+  if (generalId === 'limu') {
+    for (let i = 0; i < 5; i++) {
+      part(body, rockGeo, i % 2 ? 0xa81933 : 0xd6313f, 0, 2.94 + i * 0.085,
+        -0.10 - i * 0.057, 0.22 - i * 0.023, 0.28, 0.25, -0.52);
+    }
+  }
+  beam(body, palette.armor, [-0.38, 2.34, -0.1], [-0.34, 2.03, 0.32], 0.19);
+  batch(body);
+
+  const swingPivot = new THREE.Group();
+  swingPivot.position.set(0.36, 2.33, -0.11);
+  root.add(swingPivot);
+  beam(swingPivot, palette.armor, [0, 0, 0], [0.24, -0.28, 0.21], 0.21);
+  beam(swingPivot, trim, [0.24, -0.28, 0.21], [0.32, -0.22, 0.5], 0.15);
+  batch(swingPivot);
+  const weaponSlot = new THREE.Group();
+  weaponSlot.position.set(0.32, -0.22, 0.5);
+  swingPivot.add(weaponSlot);
+
+  const capeGeometry = new THREE.PlaneGeometry(1, 1, 8, 9);
+  const points = capeGeometry.attributes.position;
+  const colors: number[] = [];
+  for (let i = 0; i < points.count; i++) {
+    const width = points.getX(i);
+    const length = 0.5 - points.getY(i);
+    points.setXYZ(i, width * (0.58 + length * 0.71), -length * 0.82, -length * 1.18);
+    const edge = Math.abs(width) >= 0.49 || length > 0.91;
+    const color = new THREE.Color(edge ? trim : scholar && length > 0.63 ? 0x284c8f : palette.cape);
+    color.multiplyScalar(0.86 + Math.cos(width * 24) * 0.12);
+    colors.push(color.r, color.g, color.b);
+  }
+  capeGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  capeGeometry.computeVertexNormals();
+  const cape = new THREE.Mesh(capeGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: THREE.DoubleSide }));
+  cape.position.set(0, 2.36, -0.37);
+  cape.castShadow = true;
+  root.add(cape);
+
+  const flags: THREE.Object3D[] = [];
+  const standard = new THREE.Group();
+  standard.rotation.y = -0.38;
+  root.add(standard);
+  flag(standard, flags, palette.banner, -0.61, 1.64, -0.68, 2.08, palette.glyph, true);
+
+  const auraRing = new THREE.Mesh(new THREE.RingGeometry(9.43, 9.5, 96),
+    new THREE.MeshBasicMaterial({ color: 0x61d7ff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+  auraRing.rotation.x = -Math.PI / 2;
+  auraRing.position.y = 0.06;
+  auraRing.visible = false;
+  root.add(auraRing);
+  return { root, weaponSlot, horseLegs, cape, flag: flags[0], auraRing, swingPivot };
+}
+
+export function buildTaxCaravan3D(): { root: THREE.Group; wheels: THREE.Group[]; horseLegs: THREE.Group[] } {
+  const root = new THREE.Group();
+  root.name = 'tax-caravan';
+  const horseLegs: THREE.Group[] = [];
+  horse(root, horseLegs, 0, 0.96, 0x8c5438, true);
+  batch(root);
+  const bed = new THREE.Group();
+  root.add(bed);
+  for (let i = 0; i < 5; i++) box(bed, i % 2 ? timber : wood, i * 0.26 - 0.52, 0.56, -0.81, 0.25, 0.16, 1.48);
+  for (const side of [-1, 1]) {
+    box(bed, timber, side * 0.66, 0.79, -0.81, 0.1, 0.36, 1.53);
+    for (const end of [-1, 1]) box(bed, bronze, side * 0.67, 0.78, -0.81 + end * 0.64, 0.14, 0.42, 0.12);
+    beam(bed, wood, [side * 0.56, 0.61, -0.33], [side * 0.24, 0.86, 1.15], 0.07);
+  }
+  box(bed, timber, 0, 0.78, -1.53, 1.28, 0.32, 0.10);
+  batch(bed);
+  const ingot = new THREE.MeshStandardMaterial({ color: 0xffc64e, emissive: 0x83500a, emissiveIntensity: 0.28, metalness: 0.68, roughness: 0.48 });
+  const bars = new THREE.InstancedMesh(taperGeo, ingot, 14);
+  const transform = new THREE.Object3D();
+  transform.rotation.y = Math.PI / 4;
+  transform.scale.set(0.45, 0.15, 0.47);
+  let index = 0;
+  for (let layer = 0; layer < 3; layer++) {
+    for (let row = 0; row < 3 - layer; row++) {
+      for (let column = 0; column < 3 - layer; column++) {
+        transform.position.set((column - (2 - layer) / 2) * 0.36, 0.72 + layer * 0.16, -0.88 + (row - (2 - layer) / 2) * 0.40);
+        transform.updateMatrix();
+        bars.setMatrixAt(index++, transform.matrix);
+      }
+    }
+  }
+  shared.add(taperGeo);
+  bars.castShadow = true;
+  bars.receiveShadow = true;
+  bed.add(bars);
+  const wheels = [-1, 1].flatMap(side => [-1.23, -0.45].map(z => {
+    const axle = new THREE.Group();
+    axle.position.set(side * 0.70, 0.40, z);
+    axle.rotation.y = Math.PI / 2;
+    root.add(axle);
+    return wheel(axle, 0, 0, 0, 0.86, bronze);
+  }));
+  return { root, wheels, horseLegs };
 }
 
 export function buildFireOx(color: number): UnitRig {
@@ -1062,6 +1247,19 @@ export function buildWarringEnemyCamp(
   }
   batch(gate);
   g.add(gate);
+  const gateDamaged = new THREE.Group();
+  gateDamaged.name = 'gate-damaged';
+  gateDamaged.visible = false;
+  for (let i = 0; i < 9; i++) {
+    const height = 0.32 + (i % 4) * 0.19;
+    box(gateDamaged, i % 2 ? 0x281d1b : 0x493027, (i - 4) * 0.188, height * 0.5, 2.47, 0.16, height, 0.20);
+  }
+  const fracture: XYZ[] = [[-0.76, 1.75, 2.563], [-0.46, 1.42, 2.563], [-0.08, 1.48, 2.563],
+    [-0.19, 1.1, 2.563], [0.25, 0.87, 2.563], [0.38, 0.42, 2.563]];
+  for (let i = 1; i < fracture.length; i++) beam(gateDamaged, 0x241716, fracture[i - 1], fracture[i], 0.06);
+  beam(gateDamaged, 0x261817, fracture[3], [-0.66, 0.82, 2.563], 0.044);
+  batch(gateDamaged);
+  g.add(gateDamaged);
   brazier(g, -0.65, 0.14, 1.72, 0.68, items, a === 'changping' ? 2 : 0);
   drum(g, 0.98, 0.15, 1.64, 0.75);
   batch(g);

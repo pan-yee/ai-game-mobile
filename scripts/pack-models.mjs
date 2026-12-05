@@ -5,101 +5,16 @@ import zlib from 'node:zlib';
 const SRC_ROOT = 'c:/github/ai-game-mobile/assets-src/models';
 const OUT_PACK = 'c:/github/ai-game-mobile/public/assets/zhanguo-pack.zgz';
 
-// Exact curated list of models actually used in scene3d.ts (zero dead weight!)
+// Exact curated list of models actually referenced by assets3d.ts fallback (pruned all 70 unused European models!)
 const USED_MODELS = [
-  // Castle Kit
-  'castle/tower-square-base.glb',
-  'castle/tower-square-mid-door.glb',
-  'castle/tower-square-mid-windows.glb',
-  'castle/tower-square-top.glb',
-  'castle/tower-square-roof.glb',
-  'castle/tower-hexagon-base.glb',
-  'castle/tower-hexagon-top.glb',
-  'castle/tower-hexagon-roof.glb',
-  'castle/wall.glb',
-  'castle/wall-narrow-wood-fence.glb',
-  'castle/gate.glb',
-  'castle/flag-banner-long.glb',
-  'castle/flag-pennant.glb',
-  'castle/flag-wide.glb',
-  // Tower Defense Kit
-  'td/tower-round-bottom-a.glb',
-  'td/tower-round-bottom-b.glb',
-  'td/tower-round-bottom-c.glb',
-  'td/tower-round-middle-a.glb',
-  'td/tower-round-middle-b.glb',
-  'td/tower-round-middle-c.glb',
-  'td/tower-round-top-a.glb',
-  'td/tower-round-top-b.glb',
-  'td/tower-round-top-c.glb',
-  'td/tower-round-crystals.glb',
-  'td/tower-square-bottom-a.glb',
-  'td/tower-square-bottom-b.glb',
-  'td/tower-square-bottom-c.glb',
-  'td/tower-square-middle-a.glb',
-  'td/tower-square-middle-b.glb',
-  'td/tower-square-middle-c.glb',
-  'td/tower-square-top-a.glb',
-  'td/tower-square-top-b.glb',
-  'td/tower-square-top-c.glb',
-  'td/weapon-ballista.glb',
-  'td/weapon-cannon.glb',
-  'td/weapon-ammo-arrow.glb',
-  'td/weapon-ammo-cannonball.glb',
-  'td/detail-crystal.glb',
-  'td/detail-crystal-large.glb',
-  // Fantasy Town Kit
-  'town/wall-wood.glb',
-  'town/wall-wood-door.glb',
-  'town/wall-wood-window-shutters.glb',
-  'town/roof-high-point.glb',
-  'town/banner-red.glb',
-  'town/banner-green.glb',
-  'town/lantern.glb',
-  'town/stall-red.glb',
-  'town/fence.glb',
-  // Nature Kit
-  'nature/tree_pineDefaultA.glb',
-  'nature/tree_pineTallA.glb',
-  'nature/tree_oak.glb',
-  'nature/tree_cone.glb',
-  'nature/rock_largeA.glb',
-  'nature/rock_smallA.glb',
-  'nature/flower_redA.glb',
-  'nature/flower_yellowA.glb',
-  'nature/flower_purpleA.glb',
-  'nature/plant_bush.glb',
-  'nature/plant_bushSmall.glb',
-  'nature/stump_round.glb',
-  'nature/log.glb',
-  // Rigged Characters & Trimmed Animations
-  'chars/character-male-b.glb',
   'kaykit/Rogue.glb',
   'kaykit/Rig_Medium_General.glb',
-  'kaykit/Rig_Medium_MovementBasic.glb',
-  'kaykit/dagger.gltf',
-  'kaykit/crossbow_1handed.gltf',
-  'skeletons/Skeleton_Warrior.glb',
-  'skeletons/Skeleton_Minion.glb',
-  'skeletons/Skeleton_Mage.glb',
-  'skeletons/Skeleton_Blade.gltf',
-  'skeletons/Skeleton_Axe.gltf',
-  'skeletons/Skeleton_Shield_Small_A.gltf'
+  'kaykit/Rig_Medium_MovementBasic.glb'
 ];
 
-// External resources referenced by those models (textures + .bin buffers)
+// External resources referenced by those models
 const AUX_FILES = [
-  'castle/Textures/colormap.png',
-  'td/Textures/colormap.png',
-  'town/Textures/colormap.png',
-  'chars/Textures/colormap.png',
-  'kaykit/rogue_texture.png',
-  'kaykit/dagger.bin',
-  'kaykit/crossbow_1handed.bin',
-  'skeletons/skeleton_texture.png',
-  'skeletons/Skeleton_Blade.bin',
-  'skeletons/Skeleton_Axe.bin',
-  'skeletons/Skeleton_Shield_Small_A.bin'
+  'kaykit/rogue_texture.png'
 ];
 
 // Trim bloated animation libraries down to ONLY the clips actually played!
