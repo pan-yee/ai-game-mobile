@@ -1,6 +1,29 @@
-# Sprint 2 test report
+# Sprint 3 test report
 
-Windows, Node v26.14.0, Vitest 4.1.12. `npm.cmd test` passed **130/130 tests across 5 files** in 13.54 seconds. The targeted six-test suite was also run with `--reporter=verbose` to capture the soak counters. `npm.cmd run build` completed TypeScript checking and Vite 6.4.6 bundling. A separate strict TypeScript check included the new test file. Vite printed one chunk-size warning. Vitest emitted a Node experimental localStorage warning in the full run.
+`npm.cmd test` passed **135/135 tests across 5 files** in 13.68 seconds on Windows, Node v26.14.0 and Vitest 4.1.12. Node emitted the experimental localStorage warning. `npm.cmd run build` passed TypeScript and Vite 6.4.6 without a chunk-size warning.
+
+## Stock campaign progression
+
+The test carries the same account progress through victory, title-star recording, and unlocks. Bai Qi uses the default autobattle and auto-upgrade settings, advances on game timers, and accepts offered allusion drafts. It injects no gold and uses seeds 173, 174 and 175. The test verifies nonnegative economy and sampled dry navigation each tick, Stage 4 unlock after the third victory, and a save-code round trip.
+
+| Stage | Starting gold | Ending gold | Fixed 20 Hz ticks | Result |
+| ---: | ---: | ---: | ---: | --- |
+| 1 | 52 | 204 | 891 | Victory |
+| 2 | 50 | 184 | 471 | Victory |
+| 3 | 54 | 87 | 387 | Victory |
+
+## Release checks
+
+- PWA tests verified manifest identity and scope, both PNG signatures and dimensions, icon and theme markup, cache header configuration, release queries, obsolete-cache removal, and network-first navigation and cache-first static fetch behavior.
+- Edge production preview returned HTTP 200 for the manifest and all three icons. Chromium returned zero manifest or installability errors. The active worker controlled the page and cached the release shell and six bundles. With networking disabled and HTTP cache disabled, an uncached probe failed, an offline reload reopened the Lobby, the scene rendered, and the versioned model pack came back with HTTP 200.
+- An immediate double-click on Start entered battle. The production browser run found zero uncaught runtime exceptions and completed 15 restarts across Stages 1, 11, 24, 33 and 41. A separate reload verified idle prefetch while the Lobby stayed visible and the renderer had not been created.
+- Local Vite preview served the shell, manifest, worker, PNG and MP3 with expected MIME types and HTTP 200. The model pack returned HTTP 200 with an empty Content-Type and was retrieved as a binary payload. Vite's own preview headers differ from the checked-in hosting rules.
+
+[Stock test](../../tests/ai-bot-soak.test.ts) · [Release regressions](../../tests/commercial-polish.test.ts) · [Browser evidence](sprint3-evidence/browser-results.json)
+
+# Sprint 2 results
+
+Windows, Node v26.14.0, Vitest 4.1.12. At `bf337cb`, `npm.cmd test` passed **130/130 tests across 5 files** in 13.54 seconds. The targeted six-test suite was also run with `--reporter=verbose` to capture the soak counters. `npm.cmd run build` completed TypeScript checking and Vite 6.4.6 bundling. A separate strict TypeScript check included the new test file. Vite printed one chunk-size warning. Vitest emitted a Node experimental localStorage warning in the full run.
 
 | Stage | Seed | General | Fixed ticks | Result |
 | ---: | ---: | --- | ---: | --- |

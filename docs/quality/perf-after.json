@@ -1,36 +1,43 @@
 {
-  "capturedAt": "2026-12-05T07:52:09.250Z",
+  "capturedAt": "2026-12-05T09:31:33.342Z",
   "node": "v26.14.0",
   "tickHz": 20,
   "steps": 80,
   "results": [
     {
+      "activeUnits": 25,
+      "finalActiveUnits": 25,
+      "avgTickMs": 0.05401875000000587,
+      "p99TickMs": 0.10790000000008604,
+      "heapDeltaKB": 7999.609375
+    },
+    {
       "activeUnits": 50,
       "finalActiveUnits": 50,
-      "avgTickMs": 0.10898625000000806,
-      "p99TickMs": 0.43880000000001473,
-      "heapDeltaKB": 3707.796875
+      "avgTickMs": 0.1352262500000009,
+      "p99TickMs": 0.5640999999999394,
+      "heapDeltaKB": -11754.921875
     },
     {
       "activeUnits": 100,
       "finalActiveUnits": 100,
-      "avgTickMs": 0.19901749999999935,
-      "p99TickMs": 0.6450999999999567,
-      "heapDeltaKB": 4658.8828125
+      "avgTickMs": 0.2526649999999961,
+      "p99TickMs": 0.8720999999999322,
+      "heapDeltaKB": 6176.078125
     },
     {
       "activeUnits": 300,
       "finalActiveUnits": 300,
-      "avgTickMs": 0.578993749999998,
-      "p99TickMs": 1.1000999999999976,
-      "heapDeltaKB": -6838.7578125
+      "avgTickMs": 0.5642837499999942,
+      "p99TickMs": 0.9268999999999323,
+      "heapDeltaKB": 12782.171875
     },
     {
       "activeUnits": 500,
       "finalActiveUnits": 500,
-      "avgTickMs": 1.3800274999999922,
-      "p99TickMs": 1.9583000000000084,
-      "heapDeltaKB": -3931.875
+      "avgTickMs": 1.63700249999999,
+      "p99TickMs": 2.3304999999999154,
+      "heapDeltaKB": -6828.8515625
     }
   ]
 }

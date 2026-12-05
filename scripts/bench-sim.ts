@@ -49,13 +49,14 @@ function measure(activeUnits: number) {
   };
 }
 
-for (const count of [50, 100, 300, 500]) measure(count);
+const populations = [25, 50, 100, 300, 500];
+for (const count of populations) measure(count);
 const result = JSON.stringify({
   capturedAt: new Date().toISOString(),
   node: process.version,
   tickHz,
   steps,
-  results: [50, 100, 300, 500].map(measure)
+  results: populations.map(measure)
 }, null, 2) + '\n';
 const saveIndex = process.argv.indexOf('--save');
 if (saveIndex !== -1) {

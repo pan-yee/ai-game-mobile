@@ -1,17 +1,11 @@
-# Visual verification
+# Sprint 3 visual verification
 
-The inherited visual overhaul (`1eb610a`) adds structured architecture and mounted generals, procedural flagstone/terrain materials, contact AO, chapter weather and a condensed HUD. `c31dab0` restored the orthographic high-preset 2× DPR cap and removed ortho fog. `f4fc6a1` added bridge-aware navigation and animated gold march guidance. `803ba71` added the settings controls and consolidated the pause actions.
+Fresh Edge 158 profile, desktop NVIDIA GeForce RTX 5060 Laptop GPU through ANGLE Vulkan 1.4.325. Stage 1 was captured at 390 x 844 CSS px, DPR 2, with a 780 x 1688 WebGL canvas. The standard view and the 1.46x interactive zoom closeup were visually inspected.
 
-## Observed in the production preview
+- The top HUD ended at y=103.19 CSS px. The guide began at y=107.19, leaving a 4 px gap, and ended at y=220.56. The in-battle objective toast still had an active message and was hidden while the guide was shown. Both guide buttons fit at 360, 390 and 420 px.
+- The keep, mounted hero and nearby build pads were visible in the center. Roof tiers, flagstones, the bridge and terrain transitions were distinct. The banner above the hero is a timed in-world shout.
+- The closeup showed roof ridges, wall trim, raised pads, the mounted silhouette and contact grounding. The existing Three.js terrain, lighting and camera were reviewed in Vulkan. This web repository has no Godot project, so the Godot import, scene-exit and 4.7.2-specific look gate do not apply to the delivered artifact.
 
-Desktop Chrome with ANGLE D3D11 on Intel UHD Graphics, mobile viewport emulation at 420 × 850 CSS px. The canvas measured **840 × 1700** backing pixels at **DPR 2**. Screenshots at normal orthographic zoom and approximately 1.52× zoom showed distinct roof edges, flagstones, crenellations and river/bridge boundaries. The default ortho image showed clear foreground terrain and contained no distance wash in the reviewed view. `applyChapterFog()` sets fog to null for ortho and applies chapter fog in perspective mode.
+[First run](sprint3-evidence/first-run-390x844.png) · [Interactive closeup](sprint3-evidence/first-run-closeup-390x844.png) · [Measured layout and backend](sprint3-evidence/browser-results.json)
 
-The Settings/Pause screenshot showed the dark-gold modal with Resume, Restart, Return to Lobby, collapsible sound/graphics controls, version and credits. The battle tick stayed at **17** across a 500 ms manual advance while paused. Resume closed the pause overlay and the zoom closeup rendered afterward.
-
-## Open visual review
-
-- Onboarding and objective overlays occupied significant portrait world space in the Stage 1 first-run capture and partially obscured some actionable world labels.
-- Five chapter palettes and effects were reviewed in source. Chapters 2–5, landscape, eco comparisons, sustained high-density VFX and fully expanded Settings controls still need screenshot review.
-- Physical Android/iOS raster quality, touch response, frame pacing and thermal behavior are open. This browser check used D3D11 via ANGLE.
-
-[Art bible](../ART_BIBLE.md) · [Renderer](../../src/game/scene3d.ts)
+Sprint 2 verified the 420 x 850 emulated portrait view on Intel ANGLE D3D11 and exercised pause, resume and the Settings panel. Physical device safe areas, landscape, sustained high-density VFX and cross-chapter art signoff remain open. [Art bible](../ART_BIBLE.md) · [Renderer](../../src/game/scene3d.ts)

@@ -1,0 +1,454 @@
+{
+  "version": "Edg/158.0.4370.61",
+  "angle": "vulkan",
+  "portrait": {
+    "guide": {
+      "top": 107.1875,
+      "right": 382,
+      "bottom": 220.5625,
+      "left": 8
+    },
+    "hud": {
+      "top": 8,
+      "right": 382,
+      "bottom": 103.1875,
+      "left": 8
+    },
+    "guideVisible": true,
+    "toastHidden": true,
+    "toastPending": true,
+    "canvas": [
+      780,
+      1688
+    ],
+    "stored": null,
+    "renderer": "ANGLE (NVIDIA, Vulkan 1.4.325 (NVIDIA NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59)), NVIDIA)",
+    "paint": [
+      [
+        "first-paint",
+        1764
+      ],
+      [
+        "first-contentful-paint",
+        1764
+      ]
+    ],
+    "startClickMs": 1697.300000011921,
+    "js": [
+      [
+        "/assets/index-D8T2Z6VL.js",
+        22.399999976158142
+      ],
+      [
+        "/assets/scene3d-Grk5mHCc.js",
+        1997
+      ],
+      [
+        "/assets/three-webgl-DWsTHPzU.js",
+        1997.0999999642372
+      ],
+      [
+        "/assets/three-BmiAn5G9.js",
+        1997.199999988079
+      ],
+      [
+        "/assets/three-addons-CDjG7fFb.js",
+        1997.300000011921
+      ]
+    ]
+  },
+  "widths": [
+    {
+      "width": 360,
+      "guideTop": 107.1875,
+      "guideRight": 352,
+      "hudBottom": 103.1875,
+      "skipRight": 342,
+      "toastHidden": true
+    },
+    {
+      "width": 420,
+      "guideTop": 107.1875,
+      "guideRight": 412,
+      "hudBottom": 103.1875,
+      "skipRight": 402,
+      "toastHidden": true
+    }
+  ],
+  "zoom": 1.4563267690304948,
+  "pwa": {
+    "status": 200,
+    "display": "standalone",
+    "name": "战国烽火录 3D",
+    "icons": [
+      [
+        "./icons/favicon.svg",
+        200
+      ],
+      [
+        "./icons/icon-192.png",
+        200
+      ],
+      [
+        "./icons/icon-512.png",
+        200
+      ]
+    ],
+    "worker": "http://127.0.0.1:4173/sw.js",
+    "caches": [
+      "zhanguo-3d-v3.0.0"
+    ],
+    "shell": [
+      "/index.html",
+      "/manifest.webmanifest",
+      "/credits.txt",
+      "/icons/favicon.svg",
+      "/icons/icon-192.png",
+      "/icons/icon-512.png",
+      "/assets/hero-banner.webp",
+      "/assets/general-baiqi.webp",
+      "/assets/general-limu.webp",
+      "/assets/general-sunbin.webp",
+      "/assets/zhanguo-pack.zgz",
+      "/assets/bgm-warring-states.mp3",
+      "/assets/index-CCJGJwEe.css",
+      "/assets/index-D8T2Z6VL.js",
+      "/assets/scene3d-Grk5mHCc.js",
+      "/assets/three-BmiAn5G9.js",
+      "/assets/three-addons-CDjG7fFb.js",
+      "/assets/three-webgl-DWsTHPzU.js"
+    ]
+  },
+  "idle": {
+    "paintMs": 200,
+    "prefetchMs": 212.30000001192093,
+    "lobbyVisible": true,
+    "rendererCreated": false
+  },
+  "installability": {
+    "installabilityErrors": []
+  },
+  "samples": [
+    {
+      "round": 1,
+      "stage": 1,
+      "biome": "关中春原",
+      "fresh": {
+        "geometries": 146,
+        "textures": 21,
+        "programs": 28,
+        "labels": 19,
+        "chapter": 1,
+        "weather": "motes"
+      },
+      "active": {
+        "geometries": 144,
+        "textures": 21,
+        "programs": 28,
+        "labels": 21,
+        "chapter": 1,
+        "weather": "motes"
+      }
+    },
+    {
+      "round": 1,
+      "stage": 11,
+      "biome": "马陵金秋",
+      "fresh": {
+        "geometries": 153,
+        "textures": 23,
+        "programs": 29,
+        "labels": 27,
+        "chapter": 2,
+        "weather": "leaves"
+      },
+      "active": {
+        "geometries": 251,
+        "textures": 24,
+        "programs": 30,
+        "labels": 30,
+        "chapter": 2,
+        "weather": "leaves"
+      }
+    },
+    {
+      "round": 1,
+      "stage": 24,
+      "biome": "即墨金沙",
+      "fresh": {
+        "geometries": 137,
+        "textures": 27,
+        "programs": 31,
+        "labels": 23,
+        "chapter": 3,
+        "weather": "snow"
+      },
+      "active": {
+        "geometries": 213,
+        "textures": 27,
+        "programs": 31,
+        "labels": 25,
+        "chapter": 3,
+        "weather": "snow"
+      }
+    },
+    {
+      "round": 1,
+      "stage": 33,
+      "biome": "太行雪岭",
+      "fresh": {
+        "geometries": 143,
+        "textures": 30,
+        "programs": 30,
+        "labels": 23,
+        "chapter": 4,
+        "weather": "rain"
+      },
+      "active": {
+        "geometries": 241,
+        "textures": 30,
+        "programs": 30,
+        "labels": 26,
+        "chapter": 4,
+        "weather": "rain"
+      }
+    },
+    {
+      "round": 1,
+      "stage": 41,
+      "biome": "咸阳帝都·终战",
+      "fresh": {
+        "geometries": 156,
+        "textures": 33,
+        "programs": 30,
+        "labels": 27,
+        "chapter": 5,
+        "weather": "embers"
+      },
+      "active": {
+        "geometries": 238,
+        "textures": 33,
+        "programs": 30,
+        "labels": 29,
+        "chapter": 5,
+        "weather": "embers"
+      }
+    },
+    {
+      "round": 2,
+      "stage": 1,
+      "biome": "关中春原",
+      "fresh": {
+        "geometries": 147,
+        "textures": 33,
+        "programs": 30,
+        "labels": 19,
+        "chapter": 1,
+        "weather": "motes"
+      },
+      "active": {
+        "geometries": 150,
+        "textures": 33,
+        "programs": 30,
+        "labels": 21,
+        "chapter": 1,
+        "weather": "motes"
+      }
+    },
+    {
+      "round": 2,
+      "stage": 11,
+      "biome": "马陵金秋",
+      "fresh": {
+        "geometries": 154,
+        "textures": 33,
+        "programs": 30,
+        "labels": 27,
+        "chapter": 2,
+        "weather": "leaves"
+      },
+      "active": {
+        "geometries": 231,
+        "textures": 33,
+        "programs": 30,
+        "labels": 30,
+        "chapter": 2,
+        "weather": "leaves"
+      }
+    },
+    {
+      "round": 2,
+      "stage": 24,
+      "biome": "即墨金沙",
+      "fresh": {
+        "geometries": 137,
+        "textures": 33,
+        "programs": 31,
+        "labels": 23,
+        "chapter": 3,
+        "weather": "snow"
+      },
+      "active": {
+        "geometries": 234,
+        "textures": 33,
+        "programs": 31,
+        "labels": 25,
+        "chapter": 3,
+        "weather": "snow"
+      }
+    },
+    {
+      "round": 2,
+      "stage": 33,
+      "biome": "太行雪岭",
+      "fresh": {
+        "geometries": 143,
+        "textures": 33,
+        "programs": 30,
+        "labels": 23,
+        "chapter": 4,
+        "weather": "rain"
+      },
+      "active": {
+        "geometries": 221,
+        "textures": 33,
+        "programs": 30,
+        "labels": 26,
+        "chapter": 4,
+        "weather": "rain"
+      }
+    },
+    {
+      "round": 2,
+      "stage": 41,
+      "biome": "咸阳帝都·终战",
+      "fresh": {
+        "geometries": 156,
+        "textures": 33,
+        "programs": 30,
+        "labels": 27,
+        "chapter": 5,
+        "weather": "embers"
+      },
+      "active": {
+        "geometries": 257,
+        "textures": 33,
+        "programs": 30,
+        "labels": 29,
+        "chapter": 5,
+        "weather": "embers"
+      }
+    },
+    {
+      "round": 3,
+      "stage": 1,
+      "biome": "关中春原",
+      "fresh": {
+        "geometries": 147,
+        "textures": 33,
+        "programs": 30,
+        "labels": 19,
+        "chapter": 1,
+        "weather": "motes"
+      },
+      "active": {
+        "geometries": 145,
+        "textures": 33,
+        "programs": 30,
+        "labels": 21,
+        "chapter": 1,
+        "weather": "motes"
+      }
+    },
+    {
+      "round": 3,
+      "stage": 11,
+      "biome": "马陵金秋",
+      "fresh": {
+        "geometries": 154,
+        "textures": 33,
+        "programs": 30,
+        "labels": 27,
+        "chapter": 2,
+        "weather": "leaves"
+      },
+      "active": {
+        "geometries": 251,
+        "textures": 33,
+        "programs": 30,
+        "labels": 30,
+        "chapter": 2,
+        "weather": "leaves"
+      }
+    },
+    {
+      "round": 3,
+      "stage": 24,
+      "biome": "即墨金沙",
+      "fresh": {
+        "geometries": 137,
+        "textures": 33,
+        "programs": 31,
+        "labels": 23,
+        "chapter": 3,
+        "weather": "snow"
+      },
+      "active": {
+        "geometries": 213,
+        "textures": 33,
+        "programs": 31,
+        "labels": 25,
+        "chapter": 3,
+        "weather": "snow"
+      }
+    },
+    {
+      "round": 3,
+      "stage": 33,
+      "biome": "太行雪岭",
+      "fresh": {
+        "geometries": 143,
+        "textures": 33,
+        "programs": 30,
+        "labels": 23,
+        "chapter": 4,
+        "weather": "rain"
+      },
+      "active": {
+        "geometries": 241,
+        "textures": 33,
+        "programs": 30,
+        "labels": 26,
+        "chapter": 4,
+        "weather": "rain"
+      }
+    },
+    {
+      "round": 3,
+      "stage": 41,
+      "biome": "咸阳帝都·终战",
+      "fresh": {
+        "geometries": 156,
+        "textures": 33,
+        "programs": 30,
+        "labels": 27,
+        "chapter": 5,
+        "weather": "embers"
+      },
+      "active": {
+        "geometries": 238,
+        "textures": 33,
+        "programs": 30,
+        "labels": 29,
+        "chapter": 5,
+        "weather": "embers"
+      }
+    }
+  ],
+  "offline": {
+    "rendered": true,
+    "model": 200,
+    "navigation": true
+  },
+  "exceptions": []
+}

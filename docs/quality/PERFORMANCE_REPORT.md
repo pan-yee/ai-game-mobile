@@ -1,45 +1,40 @@
-# Performance report
+# Sprint 3 performance report
 
-Before `2026-12-05T07:39:56.993Z`, after `2026-12-05T07:52:09.250Z`. Both checked-in captures report Node v26.14.0, 20 Hz and 80 timed engine ticks per population. The benchmark uses production spawn factories and maintains the requested starting population for each timed tick.
+## Simulation
 
-| Units | Mean before ms | Mean after ms | p99 before ms | p99 after ms | Heap delta before KiB | Heap delta after KiB |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 50 | 0.098 | 0.109 | 0.403 | 0.439 | −493.6 | +3707.8 |
-| 100 | 0.151 | 0.199 | 0.309 | 0.645 | +2172.0 | +4658.9 |
-| 300 | 0.711 | 0.579 | 0.959 | 1.100 | +5241.5 | −6838.8 |
-| 500 | 2.345 | 1.380 | 3.005 | 1.958 | +3913.7 | −3931.9 |
+`npx.cmd tsx scripts/bench-sim.ts --save docs/quality/perf-after.json` captured 80 timed engine ticks per population at 20 Hz on Node v26.14.0. The capture is dated 2026-12-05 09:31:33.342 UTC. Production spawn factories maintain the starting population before each timed tick.
 
-At 500 units, mean fell 41.2% and p99 fell 34.8%. At 300 units mean fell 18.6% while p99 rose 14.7%. Both measured timings rose at 50 and 100. Short captures and garbage collection limit inference from the timings and heap deltas. These are engine CPU timings without rendering. [Before](perf-before.json) · [After](perf-after.json) · [Harness](../../scripts/bench-sim.ts)
+| Active units | Sprint 2 mean ms | Sprint 3 mean ms | Sprint 2 p99 ms | Sprint 3 p99 ms | Sprint 3 heap delta KiB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 25 | | 0.054 | | 0.108 | +7,999.6 |
+| 50 | 0.109 | 0.135 | 0.439 | 0.564 | -11,754.9 |
+| 100 | 0.199 | 0.253 | 0.645 | 0.872 | +6,176.1 |
+| 300 | 0.579 | 0.564 | 1.100 | 0.927 | +12,782.2 |
+| 500 | 1.380 | 1.637 | 1.958 | 2.331 | -6,828.9 |
 
-## Twelve restart leak smoke check
+The 25-unit row exercises the linear path. A threshold regression verified zero observed hash inserts for enemy lookup and crowd spacing at 47 units, an indexed lookup at 48, and a return to the linear path at 47. Sprint 2 sampled 50 units and above. In this capture, the 300-unit mean and p99 improved relative to Sprint 2. Both timings rose at 50, 100 and 500. Short CPU runs and GC-sensitive heap deltas limit comparisons. Device frame time and retained memory require separate measurements. Sprint 2 raw data is in `bf337cb:docs/quality/perf-after.json`. [Raw Sprint 3 capture](perf-after.json) · [Harness](../../scripts/bench-sim.ts)
 
-Production preview, desktop Chrome with Intel UHD via ANGLE D3D11, 420 × 850 CSS px at DPR 2. A DevTools Protocol harness wrapped WebGL2 create/delete calls. After a warmup reset, it invoked the battle reset hook 12 additional times on Stage 1, advanced a 50 ms step and sampled live tracked resources. The hook uses the same battle start path as the restart button.
+## Lobby and deferred renderer
 
-| Resource | Warmup | Range over 12 restarts | Last |
-| --- | ---: | ---: | ---: |
-| Buffers | 514 | 506–514 | 514 |
-| Vertex arrays | 236 | 231–236 | 236 |
-| Textures | 25 | 25 | 25 |
-| Programs | 28 | 28 | 28 |
-| Framebuffers | 4 | 4 | 4 |
-| Renderbuffers | 1 | 1 | 1 |
-| Canvases including minimap | 2 | 2 | 2 |
+| Artifact | Raw bytes | Vite gzip kB | Load phase |
+| --- | ---: | ---: | --- |
+| Lobby entry JS | 258,202 | 86.19 | Initial |
+| CSS | 49,161 | 11.28 | Initial |
+| Battle scene JS | 108,055 | 40.91 | Start or idle |
+| Three.js core | 200,639 | 56.33 | Start or idle |
+| Three.js WebGL renderer | 322,054 | 77.78 | Start or idle |
+| Three.js addons | 6,235 | 2.13 | Start or idle |
 
-No accumulation appeared in these counts and no uncaught browser exception was observed. This sampled API objects in one renderer and one stage, with ordinary gameplay scheduling. Driver memory, retained JS heap and other stage transitions remain unmeasured.
+The initial JS fell from 887,982 bytes across two Sprint 2 chunks to 258,202 bytes, a 70.9% reduction. The initial gzip sum fell from 258.96 to 86.19 kB. The final Vite build emitted no chunk-size warnings. On the controlled local Edge reload, the Lobby's first contentful paint was 200.0 ms and its idle scene fetch started at 212.3 ms. Renderer creation waited for Start. In a separate fresh navigation inside the same harness, the immediate double-click was recorded at 1,697.3 ms and the scene request at 1,997.0 ms. The battle entered successfully. These are single localhost timings. [Browser capture](sprint3-evidence/browser-results.json)
 
-## Audio event cap
+## Fifteen restarts
 
-A Vitest burst made 500 requests at the same mock Web Audio clock time using five real production event keys. The engine scheduled 16 total voices with a peak concurrency of 16. Simulated `onended` callbacks returned live nodes to 0. A fresh three-voice capture sound played and was released afterward. Browser audio hardware, autoplay policy and acoustic output were outside the mock check.
+Edge 158 with NVIDIA ANGLE Vulkan rendered five chapters in sequence three times. Each restart sampled Three.js geometries, textures and shader programs and counted descendants of the CSS2D layer. Each active sample followed a tower build, a wave trigger and 1.5 seconds of simulated time.
 
-## Bundle
+| Round | Fresh geometry | Active geometry | Fresh / active textures | Fresh / active programs | Fresh / active CSS2D descendants |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 137-156 | 144-251 | 21-33 / 21-33 | 28-31 / 28-31 | 19-27 / 21-30 |
+| 2 | 137-156 | 150-257 | 33 / 33 | 30-31 / 30-31 | 19-27 / 21-30 |
+| 3 | 137-156 | 145-251 | 33 / 33 | 30-31 / 30-31 | 19-27 / 21-30 |
 
-| Artifact | Raw bytes | Vite gzip kB |
-| --- | ---: | ---: |
-| `index.html` | 33823 | 8.87 |
-| App JS | 368674 | 127.10 |
-| Three.js chunk | 519308 | 131.86 |
-| CSS | 48469 | 11.13 |
-| Static game media | 1269446 | Already encoded/compressed |
-| Entire dist, 14 files | 2253506 | Depends on server transport |
-
-Vite flags the 519,308-byte renderer chunk. See [release checklist](RELEASE_CHECKLIST.md) for the exact output inventory.
+Textures plateaued after initial biome traversal. The same-stage CSS2D counts repeated across warm traversals. Geometry and program counts stayed within the harness bounds, with no monotonic growth in round peaks. Driver allocations and retained JS heap were outside this sample. [All 30 samples](sprint3-evidence/browser-results.json) · [Browser harness](../../scripts/verify-commercial-preview.mjs)

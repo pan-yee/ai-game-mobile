@@ -425,3 +425,11 @@ export function saveMeta(meta: MetaProgress): void {
 export function getTechCost(baseCost: number, level: number): number {
   return Math.round(baseCost * (1 + level * 0.7));
 }
+
+
+export function recordCampaignVictory(progress: MetaProgress, level: number, stars: number): void {
+  progress.levelStars[level] = Math.max(progress.levelStars[level] ?? 0, stars);
+  if (level >= progress.unlockedLevel && level < TOTAL_CAMPAIGN_STAGES) {
+    progress.unlockedLevel = level + 1;
+  }
+}

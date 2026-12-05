@@ -1140,6 +1140,18 @@ export class War3DScene {
   }
 
   // ==================== 6. BUILD PADS & ENEMY CAMPS ====================
+  getRenderStats() {
+    const { geometries, textures } = this.renderer.info.memory;
+    return {
+      geometries,
+      textures,
+      programs: this.renderer.info.programs?.length ?? 0,
+      labels: this.labelRenderer.domElement.querySelectorAll('*').length,
+      chapter: this.engine.stage.chapter,
+      weather: this.weatherMode
+    };
+  }
+
   rebuildWorldHooks(): void {
     this.siegeVfx.reset();
     this.manualPulse = null;

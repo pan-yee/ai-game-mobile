@@ -1,7 +1,7 @@
 # Next actions
 
-1. **Before commercial distribution** obtain the creator, creation channel and applicable terms for the four WebPs and soundtrack. Archive the provenance evidence or replace the files and rerun the asset audit.
-2. Stage the verified web build when deployment is authorized. Check cold-load media requests, MIME types and cache behavior. Repeat the Stage 1 UI smoke through the production URL.
-3. Measure frame pacing and thermal behavior on physical Android and iOS across the two graphics presets. Record narrow portrait, landscape and a crowded siege. Run voice unlock, mute and volume controls with actual playback.
-4. Decide which distributables are targeted. For installable/offline PWA, add and validate its named manifest, icons and cache/update lifecycle. For a Windows executable, choose packaging/signing and test install, launch and uninstall separately.
-5. Use the evidence to revisit first-run portrait overlays, low-population simulation timings and cold-load bundle costs.
+1. Obtain the creator/provider and applicable commercial terms for the BGM and four WebPs, or replace them and repeat the asset audit.
+2. Once staging is authorized, check HTTPS, response MIME types, final cache headers, and version changes with an existing worker and a fresh profile. Compare the served rules to `dist/_headers`.
+3. Run Android and iOS physical-device acceptance across both graphics presets. Capture cold launch, install, standalone/offline, frame time and thermals. Exercise narrow portrait, landscape, touch, safe areas, a crowded siege and actual audio controls.
+4. Continue ordinary stock-economy progression beyond Stage 3 and sample retained JS heap and GPU memory on longer sessions.
+5. If a native Windows product is selected, define the installer and signing path and verify install, launch and uninstall.

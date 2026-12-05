@@ -3,7 +3,7 @@ import { ALLUSIONS_100 } from '../src/game/allusions100';
 import { AudioSystem } from '../src/game/audio';
 import { exportSaveCode, importSaveCode } from '../src/game/shareCard';
 import { SIEGE_TACTICS } from '../src/game/siegeTactics';
-import { DEFAULT_META, DEFAULT_SETTINGS, loadMeta, type MetaProgress } from '../src/game/storage';
+import { DEFAULT_META, DEFAULT_SETTINGS, loadMeta, recordCampaignVictory, type MetaProgress } from '../src/game/storage';
 import { STRATAGEMS_36 } from '../src/game/stratagems36';
 import {
   GRAND_SIEGE_COST, PAD_CONFIGS, RECRUIT_SQUADS, TICKS_PER_SECOND, War3DEngine,
@@ -336,4 +336,37 @@ it('caps 500 audio events at 16 concurrent voices and reclaims completed nodes',
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+
+it('wins Stages 1–3 in order from stock campaign funding', () => {
+  const progress = structuredClone(DEFAULT_META);
+  const results: Array<{ level: number; ticks: number; startingGold: number; endingGold: number }> = [];
+  let draft = 0;
+  const engine = new War3DEngine(progress, {
+    onAllusionDraft: choices => { draft = choices[0].id; },
+    onBattleEnd: (victory, _stats, jade, _replay, stars) => {
+      if (victory) recordCampaignVictory(progress, engine.levelId, stars);
+      progress.jade += jade;
+    }
+  });
+  for (const level of [1, 2, 3]) {
+    expect(progress.unlockedLevel).toBe(level);
+    engine.setSeed(172 + level);
+    engine.startNewRun('baiqi', progress, level);
+    const startingGold = engine.gold;
+    expect(startingGold).toBe(engine.stage.startGold);
+    let ticks = 0;
+    for (; !engine.ended && ticks < 12_000; ticks++) {
+      if (engine.awaitingDraft) engine.pickAllusion(draft);
+      engine.step(dt);
+      checkState(engine, ticks + 1);
+    }
+    expect(engine.phase, JSON.stringify(engine.snapshot())).toBe('victory');
+    expect(progress.levelStars[level]).toBeGreaterThan(0);
+    results.push({ level, ticks, startingGold, endingGold: engine.gold });
+  }
+  expect(progress.unlockedLevel).toBe(4);
+  expect(importSaveCode(exportSaveCode(progress))).toEqual(progress);
+  console.info('Stock economy progression:', results);
 });
