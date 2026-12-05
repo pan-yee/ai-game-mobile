@@ -223,6 +223,7 @@ describe('20-tester roadmap phase one', () => {
 
   it('dispatches one road caravan from each occupied city every eight seconds and deposits once at the Keep', () => {
     const { engine, sfx } = setup();
+    engine.wave = 2;
     const occupied = engine.camps.slice(0, 2);
     for (const camp of occupied) engine['damageCamp'](camp, camp.hp);
     engine.consumeTaxTicks();
@@ -253,6 +254,7 @@ describe('20-tester roadmap phase one', () => {
     engine.heroRage = 100;
     expect(engine.castHeroUltimate()).toBe(true);
     const camp = engine.camps[0];
+    engine.wave = 2;
     engine['damageCamp'](camp, camp.hp);
     const [ultimate, capture] = engine.consumeShoutEvents();
     expect(new Set([start.text, ultimate.text, capture.text]).size).toBe(3);
@@ -375,6 +377,7 @@ describe('20-tester roadmap phase two', () => {
     const base = engine.getMods();
     const basePower = computeAccountPower(meta);
     const camp = engine.camps[0];
+    engine.wave = 2;
     engine['damageCamp'](camp, camp.hp);
     engine['damageCamp'](camp, camp.hp);
     expect(meta.totalCampsDestroyed).toBe(4);
@@ -707,6 +710,7 @@ describe('City prosperity, occupation and army expansion', () => {
 
   it('finishes the last capture hold and restores the Home camera after victory', () => {
     const engine = newRun();
+    engine.wave = 2;
     const [last, ...otherCamps] = engine.camps;
     for (const camp of otherCamps) {
       camp.destroyed = camp.captured = true;
@@ -808,6 +812,7 @@ describe('City prosperity, occupation and army expansion', () => {
 
   it('records the final occupation before awarding campaign victory', () => {
     const engine = newRun();
+    engine.wave = 2;
     for (const camp of engine.camps) camp.hp = 1;
     let occupiedAtVictory = 0;
     engine.callbacks.onBattleEnd = () => { occupiedAtVictory = engine.capturedCitiesCount; };

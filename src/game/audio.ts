@@ -53,7 +53,7 @@ export class AudioSystem {
   unlockAndStartBgm(): void {
     this.ensureContext();
     if (!this.bgmEl && typeof Audio !== 'undefined') {
-      this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=3.0.6');
+      this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=3.0.7');
       this.bgmEl.loop = true;
       this.applySettings(this.settings);
     }

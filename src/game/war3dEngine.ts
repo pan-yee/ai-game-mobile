@@ -123,7 +123,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'baiqi',
     name: '白起',
     title: '大秦武安君 · 杀神',
-    portrait: './assets/general-baiqi.webp?v=3.0.6',
+    portrait: './assets/general-baiqi.webp?v=3.0.7',
     color: 0xd93829,
     heroAtkMult: 1.25,
     heroSpeedMult: 1.05,
@@ -138,7 +138,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'sunbin',
     name: '孙膑',
     title: '齐国军师 · 兵圣',
-    portrait: './assets/general-sunbin.webp?v=3.0.6',
+    portrait: './assets/general-sunbin.webp?v=3.0.7',
     color: 0x3c8ce7,
     heroAtkMult: 1.08,
     heroSpeedMult: 1.1,
@@ -153,7 +153,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'limu',
     name: '李牧',
     title: '大赵武安君 · 军神',
-    portrait: './assets/general-limu.webp?v=3.0.6',
+    portrait: './assets/general-limu.webp?v=3.0.7',
     color: 0x2fa4b8,
     heroAtkMult: 1.14,
     heroSpeedMult: 1.24,
@@ -483,6 +483,7 @@ export class War3DEngine {
   supplyCutActive = false;
   private issuedKeepAlert = false;
   private lastWaveAlert = 0;
+  private garrisonReinforcementTimer: number | null = null;
 
   private get narrative() {
     return LEVEL_SCRIPTS[this.stage.id];
@@ -982,6 +983,7 @@ export class War3DEngine {
     this.pendingCommands = [];
     this.activeAllusions = [];
     this.preBattleBriefingHold = false;
+    this.garrisonReinforcementTimer = null;
     this.supplyCutActive = false;
     this.bondCounts = { military: 0, defense: 0, economy: 0, scheme: 0, hegemon: 0 };
     this.stratagemCooldowns = {};
@@ -2456,8 +2458,22 @@ export class War3DEngine {
 
   private damageCamp(camp: EnemyCamp, dmg: number, heroHit = false): void {
     if (this.ended || camp.destroyed || !Number.isFinite(dmg) || dmg <= 0) return;
-    if (heroHit) this.bloodlustHeal(Math.min(dmg, camp.hp));
-    camp.hp = Math.max(0, camp.hp - dmg);
+    const fortified = this.mode === 'campaign' && this.wave <= 1;
+    const floor = fortified && this.camps.every(other => other === camp || other.destroyed)
+      ? Math.max(1, Math.ceil(camp.maxHp * 0.12))
+      : 0;
+    const incoming = fortified ? Math.min(dmg * 0.45, camp.maxHp * 0.18) : dmg;
+    const dealt = Math.min(incoming, Math.max(0, camp.hp - floor));
+    if (dealt <= 0) return;
+    if (heroHit) this.bloodlustHeal(dealt);
+    camp.hp = Math.max(floor, camp.hp - dealt);
+    if (floor > 0 && camp.hp === floor && this.garrisonReinforcementTimer === null) {
+      this.garrisonReinforcementTimer = 2.2;
+      this.spawnWaveEnemy(camp.id, 'infantry');
+      this.spawnWaveEnemy(camp.id, 'heavy');
+      this.spawnWaveEnemy(camp.id, 'archer');
+      this.callbacks.onToast?.('敌营坚墙', '守军出击，第二波援军杀到！');
+    }
     camp.hitFlash = 1;
     if (!camp.gateBreached && camp.hp <= camp.maxHp * 0.48) {
       camp.gateBreached = true;
@@ -3847,6 +3863,21 @@ export class War3DEngine {
       this.spawnWaveEnemy(item.campId, item.archetype);
     }
 
+    if (this.wave === 1 && this.garrisonReinforcementTimer !== null) {
+      this.garrisonReinforcementTimer -= dt;
+      if (this.garrisonReinforcementTimer <= 1e-9) {
+        this.garrisonReinforcementTimer = null;
+        // Reinforcements arrive alongside any troops still marching in from Wave 1.
+        const remaining = this.spawnQueue.map(entry => ({ ...entry, delay: entry.delay - this.spawnElapsed }));
+        this.startNextWave();
+        const vanguard = this.spawnQueue.shift();
+        if (vanguard) this.spawnWaveEnemy(vanguard.campId, vanguard.archetype);
+        this.spawnQueue.push(...remaining);
+        this.spawnQueue.sort((a, b) => a.delay - b.delay);
+      }
+      return;
+    }
+
     // Wave complete when queue empty and all enemies eliminated!
     if (this.spawnQueue.length === 0 && this.enemies.length === 0) {
       this.waveActive = false;
@@ -3968,7 +3999,9 @@ export class War3DEngine {
     if (!camp) return;
     const mutHpMult = this.activeMutators.reduce((a, m) => a * (m.enemyHpMult || 1), 1);
     const scale = (1 + (this.wave - 1) * 0.22) * this.stage.enemyHpScale * mutHpMult * (this.endlessMutator === 'golden_rain' ? 1.18 : 1);
-    const atkScale = (1 + (this.wave - 1) * 0.12) * this.stage.enemyAtkScale;
+    // The opening troops are a screening force while the palisades still stand.
+    const screeningForce = this.mode === 'campaign' && this.wave <= 1 ? 0.72 : 1;
+    const atkScale = (1 + (this.wave - 1) * 0.12) * this.stage.enemyAtkScale * screeningForce;
 
     const st = ENEMY_ARCHETYPES[archetype];
     const hp = Math.round(st.hp * scale);
