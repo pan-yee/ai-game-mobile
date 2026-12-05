@@ -119,8 +119,6 @@ interface CampVisual {
   occupationFlags: THREE.Object3D[];
   hoistTimer: number;
   defendersGroup: THREE.Object3D | null;
-  nameEl: HTMLSpanElement;
-  barTrack: HTMLSpanElement;
   labelObj: CSS2DObject;
   hpBarEl: HTMLSpanElement;
   lastHpPct: number;
@@ -234,17 +232,18 @@ function groundMaterial(layer: string, relief: number, soil = true): THREE.MeshS
   return material;
 }
 
-function makeDashedPadTexture(strokeHex: string, fillRgba: string): THREE.CanvasTexture {
+function makePadBorderTexture(strokeHex: string, fillRgba: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = fillRgba;
-  ctx.fillRect(14, 14, 228, 228);
+  ctx.beginPath();
+  ctx.roundRect(18, 18, 220, 220, 23);
+  ctx.fill();
   ctx.strokeStyle = strokeHex;
-  ctx.lineWidth = 10;
-  ctx.setLineDash([22, 14]);
-  ctx.strokeRect(18, 18, 220, 220);
+  ctx.lineWidth = 6;
+  ctx.stroke();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -259,6 +258,7 @@ export class War3DScene {
   private labelRenderer: CSS2DRenderer;
   private readonly labelObstacles: Element[];
   private viewport = { width: 0, height: 0, pixelRatio: 0 };
+  private drawerPosition = new THREE.Vector3();
   private labelBounds = { left: 0, top: 0, width: 0, height: 0, nextMeasure: 0, obstacles: [] as ScreenRect[] };
   private labelSizes = new WeakMap<HTMLElement, { width: number; height: number; text: string; className: string }>();
   private scene: THREE.Scene;
@@ -423,17 +423,17 @@ export class War3DScene {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type = MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
     container.appendChild(this.renderer.domElement);
 
     this.labelRenderer = new CSS2DRenderer();
     this.labelRenderer.domElement.className = 'world-labels-layer';
     container.appendChild(this.labelRenderer.domElement);
 
-    this.padTexGold = makeDashedPadTexture('#fff2b2', 'rgba(255, 224, 118, 0.22)');
-    this.padTexGreen = makeDashedPadTexture('#eef9e6', 'rgba(255, 255, 255, 0.14)');
-    this.padTexActive = makeDashedPadTexture('#ffffff', 'rgba(255, 232, 130, 0.38)');
+    this.padTexGold = makePadBorderTexture('#dfaa58', 'rgba(202, 146, 68, 0.04)');
+    this.padTexGreen = makePadBorderTexture('#80c5a1', 'rgba(96, 175, 138, 0.06)');
+    this.padTexActive = makePadBorderTexture('#ffffff', 'rgba(255, 232, 130, 0.38)');
 
     this.scene.add(this.terrainGroup);
     this.setupLights();
@@ -449,11 +449,11 @@ export class War3DScene {
 
   // ==================== 1. BRIGHT SUNLIT COINKEEP LIGHTING ====================
   private setupLights(): void {
-    this.hemi = new THREE.HemisphereLight('#c8dcf2', '#2c3a37', 1.05);
+    this.hemi = new THREE.HemisphereLight('#b6d6ff', '#455047', 0.95);
     this.scene.add(this.hemi);
 
-    this.sun = new THREE.DirectionalLight('#ffe0b2', 2.65);
-    this.sun.position.set(31, 23, 21);
+    this.sun = new THREE.DirectionalLight('#ffe0b2', 2.8);
+    this.sun.position.set(-23, 20, 17);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048);
     const sc = this.sun.shadow.camera;
@@ -463,8 +463,8 @@ export class War3DScene {
     sc.bottom = -24;
     sc.near = 2;
     sc.far = 84;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.bias = -0.00035;
+    this.sun.shadow.normalBias = 0.025;
     this.scene.add(this.sun, this.sun.target, ...this.brazierLights);
   }
 
@@ -1332,7 +1332,7 @@ export class War3DScene {
       const frame = new THREE.Mesh(
         new THREE.PlaneGeometry(2.85, 2.85),
         new THREE.MeshBasicMaterial({
-          map: pad.elevation >= 3 ? this.padTexGold : this.padTexGreen,
+          map: pad.elevation >= 3 ? this.padTexGreen : this.padTexGold,
           transparent: true,
           depthWrite: false
         })
@@ -1365,6 +1365,9 @@ export class War3DScene {
       // Clickable world-space pad tag!
       const labelEl = document.createElement('div');
       labelEl.className = 'world-pad-tag';
+      labelEl.dataset.idle = '';
+      labelEl.dataset.padId = pad.id;
+      this.labelRenderer.domElement.appendChild(labelEl);
       labelEl.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         this.handlers.onSelectPad(pad.id);
@@ -1421,15 +1424,13 @@ export class War3DScene {
       campEl.addEventListener('click', () => {
         if (!camp.destroyed) this.handlers.onSelectCamp(camp.id);
       });
-      const hpTextEl = document.createElement('span');
-      hpTextEl.textContent = `⛺ ${camp.name}`;
+      campEl.setAttribute('aria-label', camp.name);
       const barTrack = document.createElement('span');
       barTrack.className = 'wct-track';
       const hpBarEl = document.createElement('span');
       hpBarEl.className = 'wct-fill';
       hpBarEl.style.background = `#${camp.color.toString(16).padStart(6, '0')}`;
       barTrack.appendChild(hpBarEl);
-      campEl.appendChild(hpTextEl);
       campEl.appendChild(barTrack);
 
       const labelObj = new CSS2DObject(campEl);
@@ -1445,7 +1446,7 @@ export class War3DScene {
         gateSmokeCooldown: 0,
         occupation, occupationFlags, hoistTimer: -1,
         defendersGroup: intactGroup.getObjectByName('enemy-defenders') ?? null,
-        nameEl: hpTextEl, barTrack, labelObj, hpBarEl, lastHpPct: 100
+        labelObj, hpBarEl, lastHpPct: 100
       });
     }
   }
@@ -1658,12 +1659,31 @@ export class War3DScene {
       if (!this.raycaster.ray.intersectPlane(this.groundPlane, hitPt)) return;
 
       let tappedPad: BuildPad | null = null;
-      let bestD = 2.75;
+      let closestHit = Infinity;
       for (const pad of this.engine.pads) {
-        const d = Math.hypot(pad.x - hitPt.x, pad.z - hitPt.z);
-        if (d < bestD) {
-          bestD = d;
+        const visual = this.padVisuals.get(pad.id);
+        if (!pad.kind || !visual) continue;
+        const hit = this.raycaster.intersectObject(visual.structure, true)[0];
+        if (hit && hit.distance < closestHit) {
+          closestHit = hit.distance;
           tappedPad = pad;
+        }
+      }
+
+      if (!tappedPad) {
+        const ray = this.raycaster.ray;
+        let bestDistance = 2.75;
+        for (const pad of this.engine.pads) {
+          const height = this.padVisuals.get(pad.id)?.hillH ?? 0;
+          const offset = height / ray.direction.y;
+          const distance = Math.hypot(
+            pad.x - (hitPt.x + ray.direction.x * offset),
+            pad.z - (hitPt.z + ray.direction.z * offset)
+          );
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            tappedPad = pad;
+          }
         }
       }
 
@@ -1732,7 +1752,7 @@ export class War3DScene {
   }
 
   // ==================== 7. 60FPS RENDER LOOP ====================
-  render(): void {
+  render(padDrawer?: HTMLElement): void {
     const now = performance.now();
     const realDt = Math.min(0.05, Math.max(0.001, (now - this.lastRenderTime) / 1000));
     this.lastRenderTime = now;
@@ -1899,7 +1919,7 @@ export class War3DScene {
     );
     activeCamera.lookAt(this.camLookTarget.x, this.cameraMode === 'perspective' ? (focusCamp ? 0.85 : 1.25) : 0, this.camLookTarget.z);
 
-    this.sun.position.set(this.camLookTarget.x + 23, 20, this.camLookTarget.z + 17);
+    this.sun.position.set(this.camLookTarget.x - 23, 20, this.camLookTarget.z + 17);
     this.sun.target.position.set(this.camLookTarget.x, 0, this.camLookTarget.z);
     this.sun.target.updateMatrixWorld();
 
@@ -1934,12 +1954,13 @@ export class War3DScene {
       if (isSelected) selectedPadObj = pad;
 
       const frameMat = vis.frame.material as THREE.MeshBasicMaterial;
-      frameMat.map = isSelected
-        ? this.padTexActive
-        : pad.elevation >= 3
-          ? this.padTexGold
-          : this.padTexGreen;
-      vis.frame.visible = !pad.kind || isSelected || pad.standProgress > 0.02;
+      frameMat.map = isSelected ? this.padTexActive : pad.elevation >= 3 ? this.padTexGreen : this.padTexGold;
+      const affordable = !pad.kind && pad.allowedKinds.some(kind => {
+        const cost = this.engine.getPadCost(pad, kind);
+        return cost !== null && this.engine.gold >= cost;
+      });
+      frameMat.opacity = isSelected ? 0.9 : affordable ? 0.72 : 0.22;
+      vis.frame.visible = !pad.kind || isSelected;
 
       vis.progressFill.visible = pad.standProgress > 0.02;
       if (vis.progressFill.visible) {
@@ -1966,6 +1987,8 @@ export class War3DScene {
       }
       updateAnimatedSceneProps(vis.animatedProps, t);
 
+      vis.labelEl.toggleAttribute('data-idle', !isSelected);
+      if (!isSelected) continue;
       const label = getWorldPadLabel(pad, this.engine);
       vis.labelObj.position.y = vis.hillH + (pad.kind ? 2.6 + pad.level * 0.55 : 0.4);
       setDomText(vis.labelEl, label.text);
@@ -2000,18 +2023,13 @@ export class War3DScene {
         const yaw = vis.intactGroup.rotation.y;
         this.siegeVfx.spawnGateEmbers({ x: camp.x + Math.sin(yaw) * 2.65, z: camp.z + Math.cos(yaw) * 2.65 });
       }
-      vis.labelObj.visible = camp.captured || !camp.destroyed;
+      vis.labelObj.visible = !camp.destroyed;
       vis.intactGroup.scale.y = camp.captured ? 1 : 1 + camp.hitFlash * 0.018;
       if (vis.occupation.visible !== camp.captured) {
         vis.occupation.visible = camp.captured;
         vis.hoistTimer = camp.captured ? 0 : -1;
         for (const flag of vis.flags) flag.visible = !camp.captured;
         if (vis.defendersGroup) vis.defendersGroup.visible = !camp.captured;
-        vis.nameEl.textContent = camp.captured ? `🚩 已攻占·悬「${this.engine.playerFactionChar}」旗 (+税入)` : `⛺ ${camp.name}`;
-        vis.labelObj.position.set(0, camp.captured ? 3.3 : 4.35, camp.captured ? 2.75 : 0);
-        vis.labelObj.element.classList.toggle('occupied', camp.captured);
-        (vis.labelObj.element as HTMLButtonElement).disabled = camp.captured;
-        vis.barTrack.hidden = camp.captured;
       }
       if (camp.captured && this.engine.victory && camp.id === focusId) {
         vis.gate.position.y = -1.9 * Math.sin(Math.PI * Math.min(1, vis.hoistTimer / 0.48));
@@ -2061,6 +2079,26 @@ export class War3DScene {
     } finally {
       this.scene.matrixWorldAutoUpdate = true;
     }
+    if (padDrawer && selectedPadObj && !padDrawer.classList.contains('hidden')) {
+      const visual = this.padVisuals.get(selectedPadObj.id);
+      if (visual) {
+        const ndc = this.drawerPosition.setFromMatrixPosition(visual.labelObj.matrixWorld).project(activeCamera);
+        const { clientWidth: width, clientHeight: height } = this.container;
+        const x = (ndc.x + 1) * width / 2;
+        const y = (1 - ndc.y) * height / 2;
+        const panelWidth = padDrawer.offsetWidth;
+        const panelHeight = padDrawer.offsetHeight;
+        const side = x + 70 + panelWidth < width - 8 ? x + 70 : x - 70 - panelWidth;
+        const fitsBeside = side >= 8 && side + panelWidth <= width - 8;
+        const left = THREE.MathUtils.clamp(fitsBeside ? side : x - panelWidth / 2, 8, width - panelWidth - 8);
+        const top = THREE.MathUtils.clamp(
+          fitsBeside ? y - panelHeight / 2 : y - panelHeight - 20,
+          78, Math.max(78, height - panelHeight - 112)
+        );
+        padDrawer.style.setProperty('--drawer-left', left + 'px');
+        padDrawer.style.setProperty('--drawer-top', top + 'px');
+      }
+    }
     this.clipWorldLabels(now, activeCamera);
   }
 
@@ -2105,9 +2143,7 @@ export class War3DScene {
       decisions.push({ element, hidden });
       if (!hidden) occupied.push(box);
     };
-    for (const visual of this.campVisuals.values()) if (!visual.labelObj.element.classList.contains('occupied')) place(visual);
-    for (const pad of this.engine.pads) if (pad.kind) place(this.padVisuals.get(pad.id));
-    for (const visual of this.campVisuals.values()) if (visual.labelObj.element.classList.contains('occupied')) place(visual);
+    for (const visual of this.campVisuals.values()) place(visual);
     for (let i = this.shoutBubbles.length - 1; i >= 0; i--) {
       const { label } = this.shoutBubbles[i];
       if (!label.visible || label.element.style.display === 'none') continue;
@@ -2116,7 +2152,6 @@ export class War3DScene {
       decisions.push({ element: label.element, hidden });
       if (!hidden) occupied.push(box);
     }
-    for (const pad of this.engine.pads) if (!pad.kind) place(this.padVisuals.get(pad.id));
     for (const { element, hidden } of decisions) element.toggleAttribute('data-hud-clipped', hidden);
   }
 

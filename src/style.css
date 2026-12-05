@@ -2960,52 +2960,10 @@ body,
   border-radius: 8px;
 }
 
-/* CSS2DRenderer owns the label's transform for its projected position. */
-.world-pad-tag.dim-idle { opacity: 0.62; scale: 0.86; }
-
-#btn-armory-pop, #armory-popover, .dock-compact { display: none; }
-
 @media (hover: hover) and (pointer: fine) and (min-width: 901px) {
   #joystick-zone { display: none; }
 }
 
-@media (max-width: 760px), (max-height: 480px) {
-  .battle-hud-top .hud-stage-pill { display: none; }
-  .dock-top-row :is(#btn-battle-allusions, #btn-battle-swap-strat, #btn-battle-weapon, .dock-long) {
-    display: none;
-  }
-
-  .dock-top-row .dock-compact { display: inline; }
-  #btn-armory-pop { display: inline-flex; align-items: center; }
-
-  .dock-top-row {
-    width: 100%;
-    justify-content: flex-end;
-    gap: 3px;
-  }
-
-  .dock-top-row button {
-    padding-inline: clamp(4px, 1vw, 7px);
-    font-size: clamp(10px, 3vw, 13px);
-  }
-
-  #armory-popover {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 6px);
-    z-index: 13;
-    display: grid;
-    gap: 4px;
-    padding: 6px;
-    border: 1px solid var(--border-gold);
-    border-radius: 10px;
-    background: var(--panel-solid);
-    box-shadow: var(--shadow-lg);
-  }
-
-  #armory-popover button { min-height: 31px; text-align: left; }
-  #armory-popover button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold-bright); }
-}
 .has-upgrade-dot {
   position: relative;
 }
@@ -3166,4 +3124,123 @@ body,
   #screen-battle:has(#guide-bar.in-battle:not(.hidden)) .battle-toast {
     display: none;
   }
+}
+
+/* Battle HUD */
+.world-pad-tag[data-idle] { visibility: hidden; pointer-events: none; }
+.world-camp-tag {
+  padding: 7px 3px;
+  background: transparent;
+  border: 0;
+}
+.world-camp-tag .wct-track {
+  width: 48px;
+  height: 4px;
+  box-shadow: 0 0 0 1px #171711b3;
+}
+
+.hud-left { flex-wrap: nowrap; gap: 4px; }
+.battle-hud-top .hud-left .hud-wave-group { order: 0; }
+.battle-hud-top .hud-left #hud-stage-pill { order: 0; display: inline; }
+.battle-hud-top .hud-stage-pill { border-radius: 8px 0 0 8px; }
+.battle-hud-top .hud-wave-pill { border-radius: 0 8px 8px 0; }
+.battle-hud-top .hud-wave-group { margin-inline-start: -5px; }
+.battle-hud-top .hud-right { flex-wrap: nowrap; }
+.battle-hud-top .hud-right .hud-icon-btn { min-width: 34px; }
+.hud-sub-strip:not(:has(#btn-camera-focus:not(.hidden))) { display: none; }
+
+.battle-dock .dock-top-row {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  width: auto;
+  min-height: 0;
+  gap: 4px;
+}
+.dock-top-row button {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+.dock-top-row :is(#btn-quick-build, #btn-grand-siege) {
+  background: #24251ee8;
+  color: #f0d8a0;
+  border: 1px solid #a3875366;
+  box-shadow: none;
+  animation: none;
+}
+.dock-top-row :is(#btn-quick-build:disabled, #btn-grand-siege:disabled, #btn-grand-siege.warn) {
+  color: #c2baab;
+  opacity: 0.7;
+}
+.dock-top-row :is(#btn-quick-build:enabled, #btn-grand-siege.ready) {
+  border-color: #bc9757;
+  box-shadow: 0 0 8px #f3c46e3b;
+}
+.dock-compact { display: none; }
+#btn-armory-pop { display: inline-flex; align-items: center; }
+#armory-popover:not(.hidden) {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 14;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(54dvh, 380px);
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border-gold);
+  border-radius: 10px;
+  background: var(--panel-solid);
+  box-shadow: var(--shadow-lg);
+}
+.armory-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.armory-actions button { min-height: 34px; }
+.armory-telemetry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: #c2bba9;
+  font-size: 11px;
+}
+.armory-telemetry > * { max-width: 100%; }
+
+#screen-battle #pad-drawer {
+  --drawer-width: min(268px, calc(100% - 16px));
+  left: var(--drawer-left, 8px);
+  top: var(--drawer-top, 88px);
+  bottom: auto;
+  width: var(--drawer-width);
+  transform: none;
+  max-height: min(36dvh, 230px);
+  padding: 7px 9px;
+  overflow-y: auto;
+}
+#pad-drawer .pad-drawer-head { margin-bottom: 4px; }
+#pad-drawer .pad-elev-badge { padding: 1px 4px; font-size: 10px; }
+#pad-drawer .pad-build-btn { min-height: 30px; padding: 5px 6px; }
+#pad-drawer .pb-top { gap: 4px; font-size: 12px; }
+#pad-drawer .pb-cost { white-space: nowrap; }
+#pad-drawer .pb-desc { display: none; }
+
+@media (max-width: 760px) {
+  .battle-hud-top { flex-wrap: wrap; }
+  .battle-hud-top .hud-left { overflow: visible; }
+  .battle-hud-top .hud-wave-pill { white-space: nowrap; }
+  .battle-dock .dock-top-row { overflow: visible; }
+}
+
+@media (max-width: 480px) and (orientation: portrait) {
+  .battle-top-stack .battle-hud-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 4px;
+  }
+  .battle-top-stack .hud-controls { justify-self: end; }
 }
