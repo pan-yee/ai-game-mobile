@@ -1,3 +1,13 @@
+# Sprint 7 release checklist
+
+- [x] Passed 138 tests across six files and completed the production TypeScript/Vite build. [Test evidence](TEST_REPORT.md)
+- [x] v3.0.2 package, displayed build version, mutable media queries and service worker cache namespace agree.
+- [x] Same-origin Chromium upgrade from the production v3.0.1 build preserves existing local storage, deletes the obsolete cache on activation and renders v3.0.2 offline. [Browser upgrade](sprint7-evidence/sw-upgrade-browser.json)
+- [x] Built the Windows portable package, then verified that its loopback server serves the v3.0.2 shell, worker and model pack byte-for-byte against production dist. [Package evidence](sprint7-evidence/windows-portable.json)
+- [x] Opened the v3.0.2 portable Edge app and closed its window through DevTools. The launcher exited with code 0 and the origin stopped responding. The test copy adds only a DevTools flag. [App-mode evidence](sprint7-evidence/windows-portable.json)
+- [ ] Verify the deployed v3.0.2 build and CDN behavior when deployment is authorized.
+- [ ] Verify physical Android and iOS touch, safe areas, install and standalone/offline launch, storage retention, audio, cold load and sustained frame pacing and thermals on both presets.
+
 # Release checklist
 
 **Sprint 5.** The published 3.0.1 web bundle and fresh production build were checked on the release branch. Physical Android and iOS acceptance remains open.

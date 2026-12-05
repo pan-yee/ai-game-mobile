@@ -1,3 +1,17 @@
+# Sprint 7 Vulkan look review
+
+The five-chapter browser sequence checks normal play and an interactive wheel closeup at Stages 1, 11, 23, 33 and 50. Visual review covers terrain and routes, lighting and weather, camera framing, hero and fortress detail, and world-space HUD readability. The river and bridge separate cleanly from Stage 1's green banks. Stage 11's amber foliage and Stage 23's snow remain distinct. Stage 33's dark slate, pines and warm effects preserve its rainy identity. Stage 50's bridges, turquoise canals and pale towers define the capital. Large transient wave and siege rings can still dominate portions of individual closeups.
+
+| Stage | Foreground Vulkan captures |
+| --- | --- |
+| 1 | [Battle](sprint7-evidence/foreground/ch1-stage01-dusk.png), [closeup](sprint7-evidence/foreground/ch1-stage01-dusk-closeup.png) |
+| 11 | [Battle](sprint7-evidence/foreground/ch2-stage11-autumn.png), [closeup](sprint7-evidence/foreground/ch2-stage11-autumn-closeup.png) |
+| 23 | [Battle](sprint7-evidence/foreground/ch3-stage23-winter.png), [closeup](sprint7-evidence/foreground/ch3-stage23-winter-closeup.png) |
+| 33 | [Battle](sprint7-evidence/foreground/ch4-stage33-rain.png), [closeup](sprint7-evidence/foreground/ch4-stage33-rain-closeup.png) |
+| 50 | [Battle](sprint7-evidence/foreground/ch5-stage50-imperial.png), [closeup](sprint7-evidence/foreground/ch5-stage50-imperial-closeup.png) |
+
+The sampled orthographic camera keeps the core route readable at both zoom levels. Desktop/browser review leaves physical-device contrast, touch, safe areas and thermal behavior open. This is a Three.js/Vite repository with no Godot project or scene to import or run. [Foreground run](sprint7-evidence/foreground/local-browser.json) | [Landscape HUD](sprint7-evidence/foreground/landscape-844x390-hud.png) | [Portrait HUD](sprint7-evidence/foreground/portrait-390x844-hud.png)
+
 # Sprint 5 visual verification
 
 Reviewed the five chapter views and interactive closeups in Edge on an NVIDIA GeForce RTX 5060 Laptop GPU through ANGLE Vulkan. Desktop captures use 1280 x 800 CSS px at DPR 1. Landscape uses 844 x 390 CSS px at DPR 2.

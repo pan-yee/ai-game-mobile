@@ -1,0 +1,2720 @@
+{
+  "origin": "http://127.0.0.1:4174/",
+  "capturedAt": "2026-12-05T12:35:13.089Z",
+  "checks": {
+    "Vulkan": {
+      "passed": true,
+      "details": "ANGLE (NVIDIA, Vulkan 1.4.325 (NVIDIA NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59)), NVIDIA)"
+    },
+    "trusted audio unlock": {
+      "passed": true,
+      "details": {
+        "paused": false,
+        "time": 0.159145,
+        "volume": 0.18785000000000002,
+        "context": "running",
+        "trusted": true
+      }
+    },
+    "mute and BGM resume": {
+      "passed": true,
+      "details": {
+        "muted": {
+          "paused": true,
+          "time": 0.186351,
+          "volume": 0.18785000000000002,
+          "context": "running",
+          "trusted": true
+        },
+        "resumed": {
+          "paused": false,
+          "time": 0.198836,
+          "volume": 0.18785000000000002,
+          "context": "running",
+          "trusted": true
+        }
+      }
+    },
+    "settings focus trap and Escape": {
+      "passed": true,
+      "details": {
+        "initial": "btn-close-settings",
+        "reverse": "A",
+        "forward": "btn-close-settings",
+        "focusCycle": [
+          "btn-close-settings",
+          "btn-settings-resume",
+          "btn-settings-restart",
+          "btn-settings-lobby",
+          "SUMMARY",
+          "A",
+          "btn-close-settings"
+        ],
+        "restored": "btn-pause"
+      }
+    },
+    "real BGM volume slider": {
+      "passed": true,
+      "details": {
+        "zero": {
+          "paused": false,
+          "time": 0.333512,
+          "volume": 0,
+          "context": "running",
+          "trusted": true
+        },
+        "full": {
+          "paused": false,
+          "time": 0.336787,
+          "volume": 0.28900000000000003,
+          "context": "running",
+          "trusted": true
+        }
+      }
+    },
+    "camera toggle aria-pressed": {
+      "passed": true,
+      "details": {
+        "before": "false",
+        "after": "true"
+      }
+    },
+    "battle hotkey routing": {
+      "passed": true,
+      "details": [
+        "btn-pause",
+        "btn-auto-battle",
+        "btn-grand-siege",
+        "btn-counter-attack"
+      ]
+    },
+    "auto toggle aria-pressed": {
+      "passed": true,
+      "details": {
+        "before": "true",
+        "after": "false"
+      }
+    },
+    "five biome captures": {
+      "passed": true,
+      "details": [
+        {
+          "stage": 1,
+          "level": 1,
+          "zoomBefore": 0.7200000002135893,
+          "zoomAfter": 1.5519230505902604,
+          "biome": "关中春原",
+          "stats": {
+            "geometries": 181,
+            "textures": 23,
+            "programs": 32,
+            "labels": 19,
+            "chapter": 1,
+            "weather": "motes"
+          }
+        },
+        {
+          "stage": 11,
+          "level": 11,
+          "zoomBefore": 0.720143494503558,
+          "zoomAfter": 1.5102599963465602,
+          "biome": "马陵金秋",
+          "stats": {
+            "geometries": 305,
+            "textures": 28,
+            "programs": 33,
+            "labels": 28,
+            "chapter": 2,
+            "weather": "leaves"
+          }
+        },
+        {
+          "stage": 23,
+          "level": 23,
+          "zoomBefore": 0.7200003047991707,
+          "zoomAfter": 1.5519246960947413,
+          "biome": "太行雪岭",
+          "stats": {
+            "geometries": 360,
+            "textures": 33,
+            "programs": 38,
+            "labels": 24,
+            "chapter": 3,
+            "weather": "snow"
+          }
+        },
+        {
+          "stage": 33,
+          "level": 33,
+          "zoomBefore": 0.720005179441574,
+          "zoomAfter": 1.5510051904241962,
+          "biome": "太行雪岭",
+          "stats": {
+            "geometries": 364,
+            "textures": 35,
+            "programs": 38,
+            "labels": 26,
+            "chapter": 4,
+            "weather": "rain"
+          }
+        },
+        {
+          "stage": 50,
+          "level": 50,
+          "zoomBefore": 0.7200008903983166,
+          "zoomAfter": 1.5033384495687208,
+          "biome": "咸阳帝都·终战",
+          "stats": {
+            "geometries": 402,
+            "textures": 39,
+            "programs": 38,
+            "labels": 27,
+            "chapter": 5,
+            "weather": "embers"
+          }
+        }
+      ]
+    },
+    "landscape viewport": {
+      "passed": true,
+      "details": {
+        "width": 844,
+        "height": 390,
+        "hud": {
+          "x": 10,
+          "y": 4,
+          "right": 834,
+          "bottom": 59.1875
+        },
+        "manual": {
+          "x": 8,
+          "y": 64,
+          "right": 102.390625,
+          "bottom": 206
+        },
+        "dock": {
+          "x": 270.515625,
+          "y": 306,
+          "right": 838,
+          "bottom": 386
+        },
+        "minimap": {
+          "x": 774,
+          "y": 64,
+          "right": 838,
+          "bottom": 128
+        },
+        "joystick": {
+          "x": 10,
+          "y": 304,
+          "right": 86,
+          "bottom": 380
+        },
+        "overlaps": [],
+        "normal": {
+          "frames": 90,
+          "seenLabels": 5,
+          "hiddenLabels": 8,
+          "seenPills": 2,
+          "collisions": [],
+          "clipped": []
+        },
+        "zoom": {
+          "frames": 90,
+          "seenLabels": 9,
+          "hiddenLabels": 4,
+          "seenPills": 2,
+          "collisions": [],
+          "clipped": []
+        }
+      }
+    },
+    "portrait viewport": {
+      "passed": true,
+      "details": {
+        "normal": {
+          "frames": 90,
+          "seenLabels": 8,
+          "hiddenLabels": 5,
+          "seenPills": 2,
+          "collisions": [],
+          "clipped": []
+        },
+        "zoom": {
+          "frames": 90,
+          "seenLabels": 8,
+          "hiddenLabels": 7,
+          "seenPills": 2,
+          "collisions": [],
+          "clipped": []
+        }
+      }
+    },
+    "60-second soak": {
+      "passed": true,
+      "details": {
+        "steadyFrames": 8795,
+        "mixedFrames": 9861,
+        "switches": [
+          {
+            "stage": 11,
+            "wallMs": 10000.5,
+            "started": 92552.60000002384,
+            "frame": 2029,
+            "resourcesBefore": {
+              "programsLinked": 56,
+              "canvasNoiseWrites": 9
+            },
+            "resetMs": 25,
+            "level": 11,
+            "resourcesAfterFirstRender": {
+              "programsLinked": 56,
+              "canvasNoiseWrites": 9
+            },
+            "nextFrameMs": 29.20000000001164,
+            "worstFirst500ms": 29.20000000001164
+          },
+          {
+            "stage": 23,
+            "wallMs": 20330.20000000001,
+            "started": 102891.60000002384,
+            "frame": 3776,
+            "resourcesBefore": {
+              "programsLinked": 57,
+              "canvasNoiseWrites": 9
+            },
+            "resetMs": 22.30000001192093,
+            "level": 23,
+            "resourcesAfterFirstRender": {
+              "programsLinked": 57,
+              "canvasNoiseWrites": 9
+            },
+            "nextFrameMs": 37.59999999999127,
+            "worstFirst500ms": 491.5
+          },
+          {
+            "stage": 33,
+            "wallMs": 30001.70000000001,
+            "started": 112550.30000001192,
+            "frame": 4912,
+            "resourcesBefore": {
+              "programsLinked": 58,
+              "canvasNoiseWrites": 9
+            },
+            "resetMs": 22.19999998807907,
+            "level": 33,
+            "resourcesAfterFirstRender": {
+              "programsLinked": 58,
+              "canvasNoiseWrites": 9
+            },
+            "nextFrameMs": 20.69999999999709,
+            "worstFirst500ms": 20.69999999999709
+          },
+          {
+            "stage": 50,
+            "wallMs": 40002.20000000001,
+            "started": 122554.20000004768,
+            "frame": 6346,
+            "resourcesBefore": {
+              "programsLinked": 59,
+              "canvasNoiseWrites": 9
+            },
+            "resetMs": 24,
+            "level": 50,
+            "resourcesAfterFirstRender": {
+              "programsLinked": 59,
+              "canvasNoiseWrites": 9
+            },
+            "nextFrameMs": 29.09999999999127,
+            "worstFirst500ms": 29.09999999999127
+          },
+          {
+            "stage": 1,
+            "wallMs": 50002.70000000001,
+            "started": 132554.5,
+            "frame": 7990,
+            "resourcesBefore": {
+              "programsLinked": 60,
+              "canvasNoiseWrites": 9
+            },
+            "resetMs": 16.30000001192093,
+            "level": 1,
+            "resourcesAfterFirstRender": {
+              "programsLinked": 60,
+              "canvasNoiseWrites": 9
+            },
+            "nextFrameMs": 20.89999999999418,
+            "worstFirst500ms": 20.89999999999418
+          }
+        ]
+      }
+    },
+    "retained JS heap budget": {
+      "passed": true,
+      "details": {
+        "growthBytes": -2155392,
+        "allowanceBytes": 12582912
+      }
+    },
+    "Chromium trace": {
+      "passed": true,
+      "details": {
+        "events": 2469718
+      }
+    },
+    "controlled offline battle": {
+      "passed": true,
+      "details": {
+        "worker": "http://127.0.0.1:4174/sw.js",
+        "offline": true,
+        "navigationWorker": true,
+        "phase": "battle",
+        "geometries": 150
+      }
+    },
+    "compositor control": {
+      "passed": true,
+      "details": {
+        "frames": 2285,
+        "longestFrameMs": 483.3000000000002,
+        "gapsOver100Ms": 1,
+        "elapsedMs": 10003.5
+      }
+    },
+    "uncaught exceptions": {
+      "passed": true,
+      "details": 0
+    }
+  },
+  "exceptions": [],
+  "foreground": false,
+  "unthrottled": false,
+  "frameLimiterDisabled": false,
+  "browser": "Edg/158.0.4370.61",
+  "renderer": "ANGLE (NVIDIA, Vulkan 1.4.325 (NVIDIA NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59)), NVIDIA)",
+  "modelPackPageRequests": 0,
+  "soak": {
+    "steady": {
+      "timeline": [
+        {
+          "wallMs": 0,
+          "tick": 3,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 56717410
+        },
+        {
+          "wallMs": 1066.6000000000022,
+          "tick": 15,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 57756706
+        },
+        {
+          "wallMs": 2066.7999999999993,
+          "tick": 26,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 57026122
+        },
+        {
+          "wallMs": 3066.9000000000015,
+          "tick": 46,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 57896196
+        },
+        {
+          "wallMs": 4071.100000000002,
+          "tick": 66,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 60351576
+        },
+        {
+          "wallMs": 5321,
+          "tick": 82,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62847801
+        },
+        {
+          "wallMs": 6321.200000000001,
+          "tick": 102,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62889566
+        },
+        {
+          "wallMs": 7321.200000000001,
+          "tick": 122,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64537166
+        },
+        {
+          "wallMs": 8321.3,
+          "tick": 138,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 61260479
+        },
+        {
+          "wallMs": 9321.400000000001,
+          "tick": 154,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64285145
+        },
+        {
+          "wallMs": 10375.400000000001,
+          "tick": 167,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64312681
+        },
+        {
+          "wallMs": 11375.600000000002,
+          "tick": 178,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62334590
+        },
+        {
+          "wallMs": 12375.600000000002,
+          "tick": 197,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66100470
+        },
+        {
+          "wallMs": 13379.899999999998,
+          "tick": 210,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 65813238
+        },
+        {
+          "wallMs": 14384.100000000002,
+          "tick": 230,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62208515
+        },
+        {
+          "wallMs": 15384.2,
+          "tick": 241,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68500974
+        },
+        {
+          "wallMs": 16738.3,
+          "tick": 260,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64722766
+        },
+        {
+          "wallMs": 17742.600000000002,
+          "tick": 271,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 61881640
+        },
+        {
+          "wallMs": 18742.7,
+          "tick": 291,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 67607311
+        },
+        {
+          "wallMs": 19742.8,
+          "tick": 311,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64636744
+        },
+        {
+          "wallMs": 21167.8,
+          "tick": 323,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63032733
+        },
+        {
+          "wallMs": 22172.100000000002,
+          "tick": 343,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 69997614
+        },
+        {
+          "wallMs": 23172.100000000002,
+          "tick": 354,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68697489
+        },
+        {
+          "wallMs": 24172.2,
+          "tick": 374,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74334726
+        },
+        {
+          "wallMs": 25172.2,
+          "tick": 394,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 76025955
+        },
+        {
+          "wallMs": 26568.000000000004,
+          "tick": 404,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 65712995
+        },
+        {
+          "wallMs": 27568.2,
+          "tick": 424,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 73632111
+        },
+        {
+          "wallMs": 28568.2,
+          "tick": 443,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 69637004
+        },
+        {
+          "wallMs": 29568.399999999998,
+          "tick": 452,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74770627
+        },
+        {
+          "wallMs": 30572.600000000002,
+          "tick": 468,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 76354280
+        },
+        {
+          "wallMs": 31572.600000000002,
+          "tick": 479,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74130844
+        },
+        {
+          "wallMs": 32647.600000000002,
+          "tick": 492,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 81063593
+        },
+        {
+          "wallMs": 33651.899999999994,
+          "tick": 502,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 76838069
+        },
+        {
+          "wallMs": 34651.899999999994,
+          "tick": 511,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 76785233
+        },
+        {
+          "wallMs": 35652,
+          "tick": 527,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 69516685
+        },
+        {
+          "wallMs": 36652,
+          "tick": 547,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 78206901
+        },
+        {
+          "wallMs": 37656.2,
+          "tick": 567,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 75720818
+        },
+        {
+          "wallMs": 38656.399999999994,
+          "tick": 587,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 73939900
+        },
+        {
+          "wallMs": 40068.8,
+          "tick": 606,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 79823045
+        },
+        {
+          "wallMs": 41069,
+          "tick": 618,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 81936187
+        },
+        {
+          "wallMs": 42406.399999999994,
+          "tick": 627,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 73088563
+        },
+        {
+          "wallMs": 43406.5,
+          "tick": 638,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 69928247
+        },
+        {
+          "wallMs": 44406.59999999999,
+          "tick": 650,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 80517973
+        },
+        {
+          "wallMs": 45410.8,
+          "tick": 670,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 80379575
+        },
+        {
+          "wallMs": 46415.09999999999,
+          "tick": 690,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 69745855
+        },
+        {
+          "wallMs": 47415.2,
+          "tick": 710,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 70472701
+        },
+        {
+          "wallMs": 48748.5,
+          "tick": 719,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 71883377
+        },
+        {
+          "wallMs": 49748.59999999999,
+          "tick": 739,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 73316163
+        },
+        {
+          "wallMs": 50748.7,
+          "tick": 750,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 78495343
+        },
+        {
+          "wallMs": 51748.7,
+          "tick": 760,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 81211848
+        },
+        {
+          "wallMs": 52748.7,
+          "tick": 774,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 81995170
+        },
+        {
+          "wallMs": 54036.2,
+          "tick": 791,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74096322
+        },
+        {
+          "wallMs": 55040.59999999999,
+          "tick": 807,
+          "phase": "battle",
+          "wave": 2,
+          "usedJSHeapSize": 73034012
+        },
+        {
+          "wallMs": 56040.59999999999,
+          "tick": 823,
+          "phase": "battle",
+          "wave": 2,
+          "usedJSHeapSize": 80318190
+        },
+        {
+          "wallMs": 57040.7,
+          "tick": 835,
+          "phase": "battle",
+          "wave": 2,
+          "usedJSHeapSize": 75820198
+        },
+        {
+          "wallMs": 58040.7,
+          "tick": 846,
+          "phase": "battle",
+          "wave": 2,
+          "usedJSHeapSize": 79244700
+        },
+        {
+          "wallMs": 59045,
+          "tick": 866,
+          "phase": "battle",
+          "wave": 2,
+          "usedJSHeapSize": 73713081
+        },
+        {
+          "wallMs": 60407.5,
+          "tick": 877,
+          "phase": "battle",
+          "wave": 2,
+          "usedJSHeapSize": 72258743
+        }
+      ],
+      "switches": [],
+      "longTasks": [],
+      "timeOrigin": 22002.3,
+      "anchor": 22001.600000023842,
+      "visibility": [
+        "visible/true"
+      ],
+      "resourceStart": {
+        "programsLinked": 44,
+        "canvasNoiseWrites": 9
+      },
+      "resourceEnd": {
+        "programsLinked": 50,
+        "canvasNoiseWrites": 9
+      },
+      "frames": 8795,
+      "elapsedMs": 60407.5,
+      "longestFrameMs": 508.2000000000007,
+      "worstFrameAtMs": 1912.4000000000015,
+      "avgFPS": 145.59450399370957,
+      "low1PercentFPS": 5.199071256816402,
+      "p95FrameMs": 8.400000000001455,
+      "calls": {
+        "mean": 559.4046617396248,
+        "max": 866
+      },
+      "triangles": {
+        "mean": 208888.67265491758,
+        "max": 263578
+      }
+    },
+    "mixed": {
+      "timeline": [
+        {
+          "wallMs": 0,
+          "tick": 0,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 72676800
+        },
+        {
+          "wallMs": 1000,
+          "tick": 20,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 75087248
+        },
+        {
+          "wallMs": 2000,
+          "tick": 40,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63143321
+        },
+        {
+          "wallMs": 3000.100000000006,
+          "tick": 52,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 59920213
+        },
+        {
+          "wallMs": 4000.100000000006,
+          "tick": 63,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62332625
+        },
+        {
+          "wallMs": 5000.200000000012,
+          "tick": 83,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62217667
+        },
+        {
+          "wallMs": 6000.300000000003,
+          "tick": 103,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68773937
+        },
+        {
+          "wallMs": 7000.400000000009,
+          "tick": 118,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64423561
+        },
+        {
+          "wallMs": 8000.400000000009,
+          "tick": 135,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62804527
+        },
+        {
+          "wallMs": 9000.5,
+          "tick": 154,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64223894
+        },
+        {
+          "wallMs": 10000.5,
+          "tick": 174,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62871533
+        },
+        {
+          "wallMs": 11000.600000000006,
+          "tick": 20,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64891045
+        },
+        {
+          "wallMs": 12000.600000000006,
+          "tick": 40,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63662773
+        },
+        {
+          "wallMs": 13438.100000000006,
+          "tick": 59,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 67815933
+        },
+        {
+          "wallMs": 14438.200000000012,
+          "tick": 79,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 76061404
+        },
+        {
+          "wallMs": 15438.300000000003,
+          "tick": 91,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 73671652
+        },
+        {
+          "wallMs": 16438.40000000001,
+          "tick": 111,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68183590
+        },
+        {
+          "wallMs": 17684.20000000001,
+          "tick": 127,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68670060
+        },
+        {
+          "wallMs": 18684.300000000003,
+          "tick": 138,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 76791974
+        },
+        {
+          "wallMs": 19684.40000000001,
+          "tick": 154,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 70873830
+        },
+        {
+          "wallMs": 21063.5,
+          "tick": 5,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 84192472
+        },
+        {
+          "wallMs": 22063.70000000001,
+          "tick": 17,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68261676
+        },
+        {
+          "wallMs": 23063.70000000001,
+          "tick": 28,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74021816
+        },
+        {
+          "wallMs": 24063.800000000003,
+          "tick": 48,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 72732967
+        },
+        {
+          "wallMs": 25243,
+          "tick": 63,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 71267783
+        },
+        {
+          "wallMs": 26243.100000000006,
+          "tick": 75,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68307841
+        },
+        {
+          "wallMs": 27243.100000000006,
+          "tick": 86,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 67568473
+        },
+        {
+          "wallMs": 28476.5,
+          "tick": 93,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74389197
+        },
+        {
+          "wallMs": 29476.600000000006,
+          "tick": 104,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74640085
+        },
+        {
+          "wallMs": 30476.600000000006,
+          "tick": 9,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 83580442
+        },
+        {
+          "wallMs": 31476.70000000001,
+          "tick": 29,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 70073238
+        },
+        {
+          "wallMs": 32476.70000000001,
+          "tick": 40,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 81813467
+        },
+        {
+          "wallMs": 33805.90000000001,
+          "tick": 49,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 77741627
+        },
+        {
+          "wallMs": 34806.100000000006,
+          "tick": 60,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 85176847
+        },
+        {
+          "wallMs": 35806.100000000006,
+          "tick": 80,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 71842761
+        },
+        {
+          "wallMs": 37272.8,
+          "tick": 101,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74855989
+        },
+        {
+          "wallMs": 38272.90000000001,
+          "tick": 121,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 73928510
+        },
+        {
+          "wallMs": 39593.70000000001,
+          "tick": 130,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68771217
+        },
+        {
+          "wallMs": 40593.90000000001,
+          "tick": 11,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 75597244
+        },
+        {
+          "wallMs": 41594,
+          "tick": 23,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 84716408
+        },
+        {
+          "wallMs": 42598.20000000001,
+          "tick": 34,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 92395057
+        },
+        {
+          "wallMs": 43598.20000000001,
+          "tick": 45,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74225705
+        },
+        {
+          "wallMs": 44685.600000000006,
+          "tick": 58,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 70915290
+        },
+        {
+          "wallMs": 45685.90000000001,
+          "tick": 69,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 79873808
+        },
+        {
+          "wallMs": 46685.90000000001,
+          "tick": 89,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68825624
+        },
+        {
+          "wallMs": 47686,
+          "tick": 109,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68985132
+        },
+        {
+          "wallMs": 48686,
+          "tick": 129,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 91443934
+        },
+        {
+          "wallMs": 49686.100000000006,
+          "tick": 149,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 65662522
+        },
+        {
+          "wallMs": 50686.100000000006,
+          "tick": 13,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 78554033
+        },
+        {
+          "wallMs": 51698.5,
+          "tick": 25,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 67304635
+        },
+        {
+          "wallMs": 52698.70000000001,
+          "tick": 45,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 59203884
+        },
+        {
+          "wallMs": 53698.80000000002,
+          "tick": 65,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 79873420
+        },
+        {
+          "wallMs": 55015.399999999994,
+          "tick": 74,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 67979763
+        },
+        {
+          "wallMs": 56015.600000000006,
+          "tick": 94,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63559125
+        },
+        {
+          "wallMs": 57015.70000000001,
+          "tick": 106,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66644090
+        },
+        {
+          "wallMs": 58015.70000000001,
+          "tick": 126,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 85103153
+        },
+        {
+          "wallMs": 59015.80000000002,
+          "tick": 146,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66321077
+        }
+      ],
+      "switches": [
+        {
+          "stage": 11,
+          "wallMs": 10000.5,
+          "started": 92552.60000002384,
+          "frame": 2029,
+          "resourcesBefore": {
+            "programsLinked": 56,
+            "canvasNoiseWrites": 9
+          },
+          "resetMs": 25,
+          "level": 11,
+          "resourcesAfterFirstRender": {
+            "programsLinked": 56,
+            "canvasNoiseWrites": 9
+          },
+          "nextFrameMs": 29.20000000001164,
+          "worstFirst500ms": 29.20000000001164
+        },
+        {
+          "stage": 23,
+          "wallMs": 20330.20000000001,
+          "started": 102891.60000002384,
+          "frame": 3776,
+          "resourcesBefore": {
+            "programsLinked": 57,
+            "canvasNoiseWrites": 9
+          },
+          "resetMs": 22.30000001192093,
+          "level": 23,
+          "resourcesAfterFirstRender": {
+            "programsLinked": 57,
+            "canvasNoiseWrites": 9
+          },
+          "nextFrameMs": 37.59999999999127,
+          "worstFirst500ms": 491.5
+        },
+        {
+          "stage": 33,
+          "wallMs": 30001.70000000001,
+          "started": 112550.30000001192,
+          "frame": 4912,
+          "resourcesBefore": {
+            "programsLinked": 58,
+            "canvasNoiseWrites": 9
+          },
+          "resetMs": 22.19999998807907,
+          "level": 33,
+          "resourcesAfterFirstRender": {
+            "programsLinked": 58,
+            "canvasNoiseWrites": 9
+          },
+          "nextFrameMs": 20.69999999999709,
+          "worstFirst500ms": 20.69999999999709
+        },
+        {
+          "stage": 50,
+          "wallMs": 40002.20000000001,
+          "started": 122554.20000004768,
+          "frame": 6346,
+          "resourcesBefore": {
+            "programsLinked": 59,
+            "canvasNoiseWrites": 9
+          },
+          "resetMs": 24,
+          "level": 50,
+          "resourcesAfterFirstRender": {
+            "programsLinked": 59,
+            "canvasNoiseWrites": 9
+          },
+          "nextFrameMs": 29.09999999999127,
+          "worstFirst500ms": 29.09999999999127
+        },
+        {
+          "stage": 1,
+          "wallMs": 50002.70000000001,
+          "started": 132554.5,
+          "frame": 7990,
+          "resourcesBefore": {
+            "programsLinked": 60,
+            "canvasNoiseWrites": 9
+          },
+          "resetMs": 16.30000001192093,
+          "level": 1,
+          "resourcesAfterFirstRender": {
+            "programsLinked": 60,
+            "canvasNoiseWrites": 9
+          },
+          "nextFrameMs": 20.89999999999418,
+          "worstFirst500ms": 20.89999999999418
+        }
+      ],
+      "longTasks": [],
+      "timeOrigin": 82547.4,
+      "anchor": 82548.10000002384,
+      "visibility": [
+        "visible/true"
+      ],
+      "resourceStart": {
+        "programsLinked": 50,
+        "canvasNoiseWrites": 9
+      },
+      "resourceEnd": {
+        "programsLinked": 65,
+        "canvasNoiseWrites": 9
+      },
+      "frames": 9861,
+      "elapsedMs": 60003.30000000002,
+      "longestFrameMs": 504.1000000000058,
+      "worstFrameAtMs": 45444.100000000006,
+      "avgFPS": 164.34096124713136,
+      "low1PercentFPS": 5.923107297986072,
+      "p95FrameMs": 8.30000000000291,
+      "calls": {
+        "mean": 376.3897170672346,
+        "max": 501
+      },
+      "triangles": {
+        "mean": 188736.16935402088,
+        "max": 271096
+      }
+    },
+    "startHeap": {
+      "before": 82664531,
+      "after": 56175543,
+      "cdp": 12074420
+    },
+    "warmHeap": {
+      "before": 74093543,
+      "after": 69823643,
+      "cdp": 15641504
+    },
+    "endHeap": {
+      "before": 72147117,
+      "after": 58007780,
+      "cdp": 13486112
+    },
+    "startState": {
+      "engine": "Wardspire Core + CoinKeep 3D Pack",
+      "mode": "endless",
+      "phase": "battle",
+      "levelId": 1,
+      "stageName": "函谷初试",
+      "biome": "关中春原",
+      "general": "baiqi",
+      "tick": 1,
+      "wave": 1,
+      "endlessMutator": null,
+      "forgeLevel": 0,
+      "armyFeastTimer": 0,
+      "baiqiBloodlustStacks": 0,
+      "sunbinCastCount": 0,
+      "keepShieldEnergy": 0,
+      "caravansCount": 0,
+      "gold": 52,
+      "keepHp": 1000,
+      "keepMaxHp": 1000,
+      "enemiesCount": 0,
+      "wardspireEntities": 0,
+      "alliesCount": 0,
+      "towersBuilt": 1,
+      "campsAlive": 2,
+      "campsTotal": 2,
+      "heroRage": 55,
+      "feverActive": false,
+      "chestsOnField": 2,
+      "killCombo": 0,
+      "autoBattle": true,
+      "autoIntent": "奇遇规划：疾驰劈开黄金宝箱！",
+      "autoPlanWaypoints": 2,
+      "activeBoss": null,
+      "activeAllusions": 0,
+      "discoveredAllusions": 3,
+      "stats": {
+        "elapsed": 0.05,
+        "ticks": 1,
+        "wave": 1,
+        "enemiesSlain": 0,
+        "campsDestroyed": 0,
+        "towersBuilt": 1,
+        "coinsCollected": 0,
+        "stratagemsUsed": 0,
+        "allusionsPicked": 0
+      }
+    },
+    "endState": {
+      "engine": "Wardspire Core + CoinKeep 3D Pack",
+      "mode": "endless",
+      "phase": "battle",
+      "levelId": 1,
+      "stageName": "函谷初试",
+      "biome": "关中春原",
+      "general": "baiqi",
+      "tick": 877,
+      "wave": 2,
+      "endlessMutator": null,
+      "forgeLevel": 0,
+      "armyFeastTimer": 0,
+      "baiqiBloodlustStacks": 9,
+      "sunbinCastCount": 0,
+      "keepShieldEnergy": 7.768135593220339,
+      "caravansCount": 0,
+      "gold": 271,
+      "keepHp": 1716,
+      "keepMaxHp": 1750,
+      "enemiesCount": 0,
+      "wardspireEntities": 0,
+      "alliesCount": 75,
+      "towersBuilt": 30,
+      "campsAlive": 0,
+      "campsTotal": 2,
+      "heroRage": 100,
+      "feverActive": false,
+      "chestsOnField": 0,
+      "killCombo": 1,
+      "autoBattle": true,
+      "autoIntent": "经济规划：驰骋收割 18 枚黄金刀币",
+      "autoPlanWaypoints": 2,
+      "activeBoss": null,
+      "activeAllusions": 1,
+      "discoveredAllusions": 4,
+      "stats": {
+        "elapsed": 43.849999999999646,
+        "ticks": 877,
+        "wave": 2,
+        "enemiesSlain": 9,
+        "campsDestroyed": 6,
+        "towersBuilt": 30,
+        "coinsCollected": 603,
+        "stratagemsUsed": 0,
+        "allusionsPicked": 1
+      }
+    }
+  },
+  "diagnostic": {
+    "timeline": [
+      {
+        "wallMs": 0,
+        "tick": 3,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 63143898
+      },
+      {
+        "wallMs": 1341.5,
+        "tick": 21,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 58601131
+      },
+      {
+        "wallMs": 2345.9000000000233,
+        "tick": 32,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 58550197
+      },
+      {
+        "wallMs": 3345.9000000000233,
+        "tick": 52,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 60353948
+      },
+      {
+        "wallMs": 4346,
+        "tick": 72,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 63010375
+      },
+      {
+        "wallMs": 5346.100000000006,
+        "tick": 92,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 61068339
+      },
+      {
+        "wallMs": 6346.100000000006,
+        "tick": 112,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 67187200
+      },
+      {
+        "wallMs": 7346.200000000012,
+        "tick": 123,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 61997777
+      },
+      {
+        "wallMs": 8758.700000000012,
+        "tick": 132,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 63038377
+      },
+      {
+        "wallMs": 9758.800000000017,
+        "tick": 139,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 63632430
+      },
+      {
+        "wallMs": 10758.900000000023,
+        "tick": 156,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 68224907
+      },
+      {
+        "wallMs": 12154.600000000006,
+        "tick": 167,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 62135051
+      },
+      {
+        "wallMs": 13159,
+        "tick": 179,
+        "phase": "battle",
+        "wave": 1,
+        "usedJSHeapSize": 66371136
+      }
+    ],
+    "switches": [],
+    "longTasks": [],
+    "timeOrigin": 142875.8,
+    "anchor": 142874,
+    "visibility": [
+      "visible/true"
+    ],
+    "resourceStart": {
+      "programsLinked": 66,
+      "canvasNoiseWrites": 9
+    },
+    "resourceEnd": {
+      "programsLinked": 70,
+      "canvasNoiseWrites": 9
+    },
+    "frames": 1952,
+    "elapsedMs": 14000.800000000017,
+    "longestFrameMs": 499.8999999999942,
+    "worstFrameAtMs": 7971.100000000006,
+    "avgFPS": 139.42060453688342,
+    "low1PercentFPS": 4.274326259323395,
+    "p95FrameMs": 8.39999999999418,
+    "calls": {
+      "mean": 363.1485655737705,
+      "max": 467
+    },
+    "triangles": {
+      "mean": 172227.55430327868,
+      "max": 183958
+    },
+    "trace": {
+      "events": 2469718,
+      "gaps": [
+        {
+          "ms": 491.5,
+          "at": 1341.5,
+          "counts": {
+            "CrGpuMain/ThreadControllerImpl::RunTask": 1,
+            "CrGpuMain/Edge_RunTask": 1,
+            "CrGpuMain/Scheduler::RunTask": 1,
+            "CrGpuMain/SkiaOutputSurfaceImplOnGpu::SwapBuffers": 1,
+            "CrGpuMain/NativeViewGLSurfaceEGL:RealSwapBuffers": 1,
+            "VizCompositorThread/ThreadControllerImpl::RunTask": 120,
+            "VizCompositorThread/Edge_RunTask": 120,
+            "VizCompositorThread/DelayBasedBeginFrameSource::OnTimerTick": 1,
+            "VizCompositorThread/SendBeginFrameDecision": 1,
+            "VizCompositorThread/DisplayScheduler::BeginFrame": 1,
+            "Compositor/ExternalBeginFrameSource::OnBeginFrame": 1,
+            "VizCompositorThread/DisplayScheduler::ScheduleBeginFrameDeadline": 2,
+            "Compositor/Scheduler::BeginFrame": 1,
+            "Compositor/ThreadControllerImpl::RunTask": 213,
+            "Compositor/Edge_RunTask": 213,
+            "CrRendererMain/ThreadControllerImpl::RunTask": 19,
+            "CrRendererMain/Edge_RunTask": 19,
+            "Chrome_ChildIOThread/ThreadControllerImpl::RunTask": 8,
+            "CrRendererMain/FireAnimationFrame": 2,
+            "Chrome_ChildIOThread/Edge_RunTask": 8,
+            "Media/ThreadControllerImpl::RunTask": 142,
+            "Media/Edge_RunTask": 142,
+            "Chrome_IOThread/ThreadControllerImpl::RunTask": 2,
+            "Chrome_IOThread/Edge_RunTask": 2,
+            "CrBrowserMain/ThreadControllerImpl::RunTask": 8,
+            "CrBrowserMain/Edge_RunTask": 8,
+            "ThreadPoolForegroundWorker/ThreadPool_RunTask": 24,
+            "ThreadPoolForegroundWorker/Edge_RunTask": 24,
+            "ThreadPoolForegroundWorker/TaskGraphRunner::RunTask": 13,
+            "VizCompositorThread/DisplayScheduler::OnBeginFrameDeadline": 1,
+            "ThreadPoolBackgroundWorker/ThreadPool_RunTask": 3,
+            "ThreadPoolBackgroundWorker/Edge_RunTask": 3,
+            "PerfettoTrace/ThreadControllerImpl::RunTask": 11,
+            "PerfettoTrace/Edge_RunTask": 11,
+            "ThreadPoolServiceThread/ThreadControllerImpl::RunTask": 1,
+            "ThreadPoolServiceThread/Edge_RunTask": 1
+          },
+          "longest": [
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 848.076,
+              "ms": 495.273
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 848.076,
+              "ms": 495.273
+            },
+            {
+              "name": "Scheduler::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 848.078,
+              "ms": 495.268
+            },
+            {
+              "name": "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 848.766,
+              "ms": 494.575
+            },
+            {
+              "name": "Graphics.Pipeline",
+              "thread": "CrGpuMain",
+              "startMs": 848.772,
+              "ms": 494.504
+            },
+            {
+              "name": "NativeViewGLSurfaceEGL:RealSwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 848.777,
+              "ms": 493.549
+            },
+            {
+              "name": "ThreadPool_RunTask",
+              "thread": "ThreadPoolBackgroundWorker",
+              "startMs": 926.679,
+              "ms": 24.624
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "ThreadPoolBackgroundWorker",
+              "startMs": 926.683,
+              "ms": 24.608
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 851.425,
+              "ms": 2.881
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 851.434,
+              "ms": 2.871
+            },
+            {
+              "name": "ProxyMain::BeginMainFrame",
+              "thread": "CrRendererMain",
+              "startMs": 851.441,
+              "ms": 2.863
+            },
+            {
+              "name": "FireAnimationFrame",
+              "thread": "CrRendererMain",
+              "startMs": 851.56,
+              "ms": 2.266
+            },
+            {
+              "name": "v8.callFunction",
+              "thread": "CrRendererMain",
+              "startMs": 851.566,
+              "ms": 2.259
+            },
+            {
+              "name": "FunctionCall",
+              "thread": "CrRendererMain",
+              "startMs": 851.572,
+              "ms": 2.252
+            }
+          ]
+        },
+        {
+          "ms": 495.80000000001746,
+          "at": 2120.8000000000175,
+          "counts": {
+            "VizCompositorThread/ThreadControllerImpl::RunTask": 125,
+            "VizCompositorThread/Edge_RunTask": 125,
+            "CrGpuMain/ThreadControllerImpl::RunTask": 5,
+            "CrGpuMain/Edge_RunTask": 5,
+            "VizCompositorThread/DelayBasedBeginFrameSource::OnTimerTick": 3,
+            "VizCompositorThread/SendBeginFrameDecision": 3,
+            "VizCompositorThread/DisplayScheduler::BeginFrame": 3,
+            "VizCompositorThread/DisplayScheduler::ScheduleBeginFrameDeadline": 5,
+            "VizCompositorThread/DisplayScheduler::OnBeginFrameDeadline": 3,
+            "Compositor/ExternalBeginFrameSource::OnBeginFrame": 3,
+            "Compositor/Scheduler::BeginFrame": 3,
+            "VizCompositorThread/DirectRenderer::DrawFrame": 2,
+            "VizCompositorThread/DirectRenderer::DrawFrame ProcessForOverlays": 2,
+            "Compositor/ThreadControllerImpl::RunTask": 119,
+            "Compositor/Edge_RunTask": 119,
+            "CrRendererMain/ThreadControllerImpl::RunTask": 20,
+            "CrRendererMain/Edge_RunTask": 20,
+            "CrRendererMain/FireAnimationFrame": 2,
+            "Media/ThreadControllerImpl::RunTask": 141,
+            "Media/Edge_RunTask": 141,
+            "Chrome_ChildIOThread/ThreadControllerImpl::RunTask": 8,
+            "Chrome_ChildIOThread/Edge_RunTask": 8,
+            "Chrome_IOThread/ThreadControllerImpl::RunTask": 4,
+            "Chrome_IOThread/Edge_RunTask": 4,
+            "CrBrowserMain/ThreadControllerImpl::RunTask": 4,
+            "CrBrowserMain/Edge_RunTask": 4,
+            "CrGpuMain/Scheduler::RunTask": 9,
+            "VizCompositorThread/SkiaRenderer::SwapBuffers": 2,
+            "VizCompositorThread/Waiting for next BeginFrame": 1,
+            "CrGpuMain/SkiaOutputSurfaceImplOnGpu::SwapBuffers": 1,
+            "CrGpuMain/NativeViewGLSurfaceEGL:RealSwapBuffers": 1,
+            "ThreadPoolForegroundWorker/ThreadPool_RunTask": 23,
+            "ThreadPoolForegroundWorker/Edge_RunTask": 23,
+            "ThreadPoolForegroundWorker/TaskGraphRunner::RunTask": 12,
+            "Compositor/auto cc::Scheduler::SendDidNotProduceFrame(const viz::BeginFrameArgs &, FrameSkippedReason)::(lambda)::operator()()::(lambda)::operator()(uint32_t) const": 1,
+            "PerfettoTrace/ThreadControllerImpl::RunTask": 14,
+            "PerfettoTrace/Edge_RunTask": 14
+          },
+          "longest": [
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 1626.34,
+              "ms": 493.399
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 1626.34,
+              "ms": 493.398
+            },
+            {
+              "name": "Scheduler::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 1626.342,
+              "ms": 493.393
+            },
+            {
+              "name": "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 1627.161,
+              "ms": 492.569
+            },
+            {
+              "name": "Graphics.Pipeline",
+              "thread": "CrGpuMain",
+              "startMs": 1627.166,
+              "ms": 492.452
+            },
+            {
+              "name": "NativeViewGLSurfaceEGL:RealSwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 1627.172,
+              "ms": 492.379
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "PerfettoTrace",
+              "startMs": 2105.503,
+              "ms": 12.177
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "PerfettoTrace",
+              "startMs": 2105.513,
+              "ms": 12.166
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 2119.809,
+              "ms": 3.297
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 2119.811,
+              "ms": 3.293
+            }
+          ]
+        },
+        {
+          "ms": 495.79999999998836,
+          "at": 7175.200000000012,
+          "counts": {
+            "CrGpuMain/ThreadControllerImpl::RunTask": 3,
+            "CrGpuMain/Edge_RunTask": 3,
+            "CrGpuMain/Scheduler::RunTask": 5,
+            "CrGpuMain/SkiaOutputSurfaceImplOnGpu::SwapBuffers": 1,
+            "CrGpuMain/NativeViewGLSurfaceEGL:RealSwapBuffers": 1,
+            "CrRendererMain/ThreadControllerImpl::RunTask": 22,
+            "CrRendererMain/Edge_RunTask": 22,
+            "VizCompositorThread/ThreadControllerImpl::RunTask": 123,
+            "VizCompositorThread/Edge_RunTask": 123,
+            "VizCompositorThread/DelayBasedBeginFrameSource::OnTimerTick": 2,
+            "VizCompositorThread/SendBeginFrameDecision": 2,
+            "VizCompositorThread/DisplayScheduler::BeginFrame": 2,
+            "VizCompositorThread/DisplayScheduler::ScheduleBeginFrameDeadline": 4,
+            "Compositor/ExternalBeginFrameSource::OnBeginFrame": 2,
+            "Compositor/Scheduler::BeginFrame": 1,
+            "Compositor/ThreadControllerImpl::RunTask": 240,
+            "Compositor/Edge_RunTask": 240,
+            "CrRendererMain/FireAnimationFrame": 2,
+            "Media/ThreadControllerImpl::RunTask": 140,
+            "Media/Edge_RunTask": 140,
+            "Chrome_ChildIOThread/ThreadControllerImpl::RunTask": 11,
+            "Chrome_ChildIOThread/Edge_RunTask": 11,
+            "Chrome_IOThread/ThreadControllerImpl::RunTask": 4,
+            "Chrome_IOThread/Edge_RunTask": 4,
+            "CrBrowserMain/ThreadControllerImpl::RunTask": 9,
+            "CrBrowserMain/Edge_RunTask": 9,
+            "VizCompositorThread/DisplayScheduler::OnBeginFrameDeadline": 2,
+            "CacheThread_BlockFile/ThreadControllerImpl::RunTask": 4,
+            "CacheThread_BlockFile/Edge_RunTask": 4,
+            "PerfettoTrace/ThreadControllerImpl::RunTask": 17,
+            "PerfettoTrace/Edge_RunTask": 17,
+            "ThreadPoolForegroundWorker/ThreadPool_RunTask": 23,
+            "ThreadPoolForegroundWorker/Edge_RunTask": 23,
+            "ThreadPoolForegroundWorker/TaskGraphRunner::RunTask": 6,
+            "ThreadPoolServiceThread/ThreadControllerImpl::RunTask": 2,
+            "ThreadPoolServiceThread/Edge_RunTask": 2,
+            "VizCompositorThread/DirectRenderer::DrawFrame": 1,
+            "VizCompositorThread/DirectRenderer::DrawFrame ProcessForOverlays": 1,
+            "VizCompositorThread/SkiaRenderer::SwapBuffers": 1
+          },
+          "longest": [
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 6676.848,
+              "ms": 497.858
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 6676.858,
+              "ms": 497.847
+            },
+            {
+              "name": "Scheduler::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 6676.861,
+              "ms": 497.841
+            },
+            {
+              "name": "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 6677.701,
+              "ms": 496.994
+            },
+            {
+              "name": "Graphics.Pipeline",
+              "thread": "CrGpuMain",
+              "startMs": 6677.707,
+              "ms": 496.903
+            },
+            {
+              "name": "NativeViewGLSurfaceEGL:RealSwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 6677.712,
+              "ms": 495.687
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 7174.779,
+              "ms": 12.184
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 7174.782,
+              "ms": 12.181
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 6678.178,
+              "ms": 3.157
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 6678.18,
+              "ms": 3.154
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrBrowserMain",
+              "startMs": 6918.153,
+              "ms": 2.988
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrBrowserMain",
+              "startMs": 6918.168,
+              "ms": 2.969
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 6681.411,
+              "ms": 2.614
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 6681.414,
+              "ms": 2.611
+            },
+            {
+              "name": "ProxyMain::BeginMainFrame",
+              "thread": "CrRendererMain",
+              "startMs": 6681.416,
+              "ms": 2.608
+            },
+            {
+              "name": "FireAnimationFrame",
+              "thread": "CrRendererMain",
+              "startMs": 6681.431,
+              "ms": 2.305
+            },
+            {
+              "name": "v8.callFunction",
+              "thread": "CrRendererMain",
+              "startMs": 6681.441,
+              "ms": 2.293
+            },
+            {
+              "name": "FunctionCall",
+              "thread": "CrRendererMain",
+              "startMs": 6681.446,
+              "ms": 2.287
+            }
+          ]
+        },
+        {
+          "ms": 499.8999999999942,
+          "at": 7971.100000000006,
+          "counts": {
+            "CrGpuMain/ThreadControllerImpl::RunTask": 3,
+            "CrGpuMain/Edge_RunTask": 3,
+            "CrGpuMain/Scheduler::RunTask": 5,
+            "CrGpuMain/SkiaOutputSurfaceImplOnGpu::SwapBuffers": 1,
+            "CrGpuMain/NativeViewGLSurfaceEGL:RealSwapBuffers": 1,
+            "VizCompositorThread/ThreadControllerImpl::RunTask": 125,
+            "VizCompositorThread/Edge_RunTask": 125,
+            "VizCompositorThread/DelayBasedBeginFrameSource::OnTimerTick": 2,
+            "VizCompositorThread/SendBeginFrameDecision": 2,
+            "Compositor/ExternalBeginFrameSource::OnBeginFrame": 2,
+            "VizCompositorThread/DisplayScheduler::BeginFrame": 2,
+            "Compositor/Scheduler::BeginFrame": 2,
+            "VizCompositorThread/DisplayScheduler::ScheduleBeginFrameDeadline": 4,
+            "Compositor/ThreadControllerImpl::RunTask": 113,
+            "CrRendererMain/ThreadControllerImpl::RunTask": 19,
+            "Compositor/Edge_RunTask": 113,
+            "CrRendererMain/Edge_RunTask": 19,
+            "Chrome_ChildIOThread/ThreadControllerImpl::RunTask": 9,
+            "Chrome_ChildIOThread/Edge_RunTask": 9,
+            "CrRendererMain/FireAnimationFrame": 2,
+            "Media/ThreadControllerImpl::RunTask": 141,
+            "Media/Edge_RunTask": 141,
+            "Chrome_IOThread/ThreadControllerImpl::RunTask": 2,
+            "Chrome_IOThread/Edge_RunTask": 2,
+            "CrBrowserMain/ThreadControllerImpl::RunTask": 4,
+            "CrBrowserMain/Edge_RunTask": 4,
+            "VizCompositorThread/DisplayScheduler::OnBeginFrameDeadline": 2,
+            "ThreadPoolForegroundWorker/ThreadPool_RunTask": 23,
+            "ThreadPoolForegroundWorker/Edge_RunTask": 23,
+            "ThreadPoolForegroundWorker/TaskGraphRunner::RunTask": 7,
+            "PerfettoTrace/ThreadControllerImpl::RunTask": 11,
+            "PerfettoTrace/Edge_RunTask": 11,
+            "CacheThread_BlockFile/ThreadControllerImpl::RunTask": 1,
+            "CacheThread_BlockFile/Edge_RunTask": 1,
+            "ThreadPoolServiceThread/ThreadControllerImpl::RunTask": 1,
+            "ThreadPoolServiceThread/Edge_RunTask": 1,
+            "VizCompositorThread/DirectRenderer::DrawFrame": 1,
+            "VizCompositorThread/DirectRenderer::DrawFrame ProcessForOverlays": 1,
+            "VizCompositorThread/SkiaRenderer::SwapBuffers": 1,
+            "Compositor/auto cc::Scheduler::SendDidNotProduceFrame(const viz::BeginFrameArgs &, FrameSkippedReason)::(lambda)::operator()()::(lambda)::operator()(uint32_t) const": 1
+          },
+          "longest": [
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 7468.532,
+              "ms": 500.663
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 7468.536,
+              "ms": 500.659
+            },
+            {
+              "name": "Scheduler::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 7468.541,
+              "ms": 500.65
+            },
+            {
+              "name": "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 7469.427,
+              "ms": 499.757
+            },
+            {
+              "name": "Graphics.Pipeline",
+              "thread": "CrGpuMain",
+              "startMs": 7469.437,
+              "ms": 499.641
+            },
+            {
+              "name": "NativeViewGLSurfaceEGL:RealSwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 7469.443,
+              "ms": 498.209
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 7969.263,
+              "ms": 7.395
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 7969.266,
+              "ms": 7.392
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 7472.397,
+              "ms": 2.972
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 7472.401,
+              "ms": 2.966
+            },
+            {
+              "name": "ProxyMain::BeginMainFrame",
+              "thread": "CrRendererMain",
+              "startMs": 7472.403,
+              "ms": 2.963
+            },
+            {
+              "name": "FireAnimationFrame",
+              "thread": "CrRendererMain",
+              "startMs": 7472.506,
+              "ms": 2.376
+            },
+            {
+              "name": "v8.callFunction",
+              "thread": "CrRendererMain",
+              "startMs": 7472.51,
+              "ms": 2.371
+            },
+            {
+              "name": "FunctionCall",
+              "thread": "CrRendererMain",
+              "startMs": 7472.516,
+              "ms": 2.364
+            }
+          ]
+        },
+        {
+          "ms": 495.79999999998836,
+          "at": 8758.700000000012,
+          "counts": {
+            "ThreadPoolForegroundWorker/ThreadPool_RunTask": 27,
+            "ThreadPoolForegroundWorker/Edge_RunTask": 27,
+            "ThreadPoolForegroundWorker/TaskGraphRunner::RunTask": 24,
+            "VizCompositorThread/ThreadControllerImpl::RunTask": 123,
+            "VizCompositorThread/Edge_RunTask": 123,
+            "VizCompositorThread/DelayBasedBeginFrameSource::OnTimerTick": 2,
+            "VizCompositorThread/SendBeginFrameDecision": 2,
+            "VizCompositorThread/DisplayScheduler::BeginFrame": 2,
+            "VizCompositorThread/DisplayScheduler::ScheduleBeginFrameDeadline": 3,
+            "Compositor/ExternalBeginFrameSource::OnBeginFrame": 2,
+            "VizCompositorThread/DisplayScheduler::OnBeginFrameDeadline": 2,
+            "Compositor/Scheduler::BeginFrame": 2,
+            "VizCompositorThread/DirectRenderer::DrawFrame": 1,
+            "VizCompositorThread/DirectRenderer::DrawFrame ProcessForOverlays": 1,
+            "CrRendererMain/ThreadControllerImpl::RunTask": 24,
+            "CrRendererMain/Edge_RunTask": 24,
+            "Compositor/ThreadControllerImpl::RunTask": 114,
+            "Compositor/Edge_RunTask": 114,
+            "CrRendererMain/FireAnimationFrame": 2,
+            "CrBrowserMain/ThreadControllerImpl::RunTask": 5,
+            "CrBrowserMain/Edge_RunTask": 5,
+            "Chrome_ChildIOThread/ThreadControllerImpl::RunTask": 14,
+            "Chrome_ChildIOThread/Edge_RunTask": 14,
+            "Media/ThreadControllerImpl::RunTask": 140,
+            "Media/Edge_RunTask": 140,
+            "Chrome_IOThread/ThreadControllerImpl::RunTask": 5,
+            "Chrome_IOThread/Edge_RunTask": 5,
+            "VizCompositorThread/SkiaRenderer::SwapBuffers": 1,
+            "CrGpuMain/ThreadControllerImpl::RunTask": 1,
+            "CrGpuMain/Edge_RunTask": 1,
+            "CrGpuMain/Scheduler::RunTask": 2,
+            "VizCompositorThread/Waiting for next BeginFrame": 1,
+            "CrGpuMain/SkiaOutputSurfaceImplOnGpu::SwapBuffers": 1,
+            "CrGpuMain/NativeViewGLSurfaceEGL:RealSwapBuffers": 1,
+            "Compositor/auto cc::Scheduler::SendDidNotProduceFrame(const viz::BeginFrameArgs &, FrameSkippedReason)::(lambda)::operator()()::(lambda)::operator()(uint32_t) const": 1,
+            "PerfettoTrace/ThreadControllerImpl::RunTask": 18,
+            "PerfettoTrace/Edge_RunTask": 18
+          },
+          "longest": [
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 8263.954,
+              "ms": 496.627
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 8263.958,
+              "ms": 496.622
+            },
+            {
+              "name": "Scheduler::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 8263.961,
+              "ms": 496.616
+            },
+            {
+              "name": "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 8264.929,
+              "ms": 495.641
+            },
+            {
+              "name": "Graphics.Pipeline",
+              "thread": "CrGpuMain",
+              "startMs": 8264.934,
+              "ms": 495.531
+            },
+            {
+              "name": "NativeViewGLSurfaceEGL:RealSwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 8264.94,
+              "ms": 495.471
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 8263.353,
+              "ms": 3.254
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 8263.356,
+              "ms": 3.25
+            },
+            {
+              "name": "ProxyMain::BeginMainFrame",
+              "thread": "CrRendererMain",
+              "startMs": 8263.358,
+              "ms": 3.247
+            },
+            {
+              "name": "FireAnimationFrame",
+              "thread": "CrRendererMain",
+              "startMs": 8263.488,
+              "ms": 2.618
+            },
+            {
+              "name": "v8.callFunction",
+              "thread": "CrRendererMain",
+              "startMs": 8263.494,
+              "ms": 2.611
+            },
+            {
+              "name": "FunctionCall",
+              "thread": "CrRendererMain",
+              "startMs": 8263.5,
+              "ms": 2.604
+            }
+          ]
+        },
+        {
+          "ms": 474.8999999999942,
+          "at": 9504.5,
+          "counts": {
+            "CrGpuMain/ThreadControllerImpl::RunTask": 1,
+            "CrGpuMain/Edge_RunTask": 1,
+            "CrGpuMain/Scheduler::RunTask": 1,
+            "CrGpuMain/SkiaOutputSurfaceImplOnGpu::SwapBuffers": 1,
+            "CrGpuMain/NativeViewGLSurfaceEGL:RealSwapBuffers": 1,
+            "ThreadPoolForegroundWorker/ThreadPool_RunTask": 27,
+            "ThreadPoolForegroundWorker/Edge_RunTask": 27,
+            "ThreadPoolForegroundWorker/TaskGraphRunner::RunTask": 22,
+            "Compositor/ThreadControllerImpl::RunTask": 129,
+            "Compositor/Edge_RunTask": 129,
+            "VizCompositorThread/ThreadControllerImpl::RunTask": 116,
+            "VizCompositorThread/Edge_RunTask": 116,
+            "VizCompositorThread/DelayBasedBeginFrameSource::OnTimerTick": 1,
+            "VizCompositorThread/SendBeginFrameDecision": 1,
+            "VizCompositorThread/DisplayScheduler::BeginFrame": 1,
+            "VizCompositorThread/DisplayScheduler::ScheduleBeginFrameDeadline": 2,
+            "Compositor/ExternalBeginFrameSource::OnBeginFrame": 1,
+            "Compositor/Scheduler::BeginFrame": 1,
+            "CrRendererMain/ThreadControllerImpl::RunTask": 20,
+            "CrRendererMain/Edge_RunTask": 20,
+            "Chrome_ChildIOThread/ThreadControllerImpl::RunTask": 10,
+            "Chrome_ChildIOThread/Edge_RunTask": 10,
+            "CrRendererMain/FireAnimationFrame": 2,
+            "Media/ThreadControllerImpl::RunTask": 137,
+            "Media/Edge_RunTask": 137,
+            "Chrome_IOThread/ThreadControllerImpl::RunTask": 4,
+            "Chrome_IOThread/Edge_RunTask": 4,
+            "CrBrowserMain/ThreadControllerImpl::RunTask": 5,
+            "CrBrowserMain/Edge_RunTask": 5,
+            "VizCompositorThread/DisplayScheduler::OnBeginFrameDeadline": 1,
+            "ThreadPoolServiceThread/ThreadControllerImpl::RunTask": 2,
+            "ThreadPoolServiceThread/Edge_RunTask": 2,
+            "PerfettoTrace/ThreadControllerImpl::RunTask": 18,
+            "PerfettoTrace/Edge_RunTask": 18
+          },
+          "longest": [
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 9027.37,
+              "ms": 478.123
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 9027.37,
+              "ms": 478.123
+            },
+            {
+              "name": "Scheduler::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 9027.372,
+              "ms": 478.119
+            },
+            {
+              "name": "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 9028.048,
+              "ms": 477.439
+            },
+            {
+              "name": "Graphics.Pipeline",
+              "thread": "CrGpuMain",
+              "startMs": 9028.053,
+              "ms": 477.353
+            },
+            {
+              "name": "NativeViewGLSurfaceEGL:RealSwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 9028.059,
+              "ms": 477.302
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "PerfettoTrace",
+              "startMs": 9318.957,
+              "ms": 3.054
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "PerfettoTrace",
+              "startMs": 9318.971,
+              "ms": 3.037
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 9030.463,
+              "ms": 2.735
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 9030.467,
+              "ms": 2.731
+            },
+            {
+              "name": "ProxyMain::BeginMainFrame",
+              "thread": "CrRendererMain",
+              "startMs": 9030.469,
+              "ms": 2.728
+            },
+            {
+              "name": "FireAnimationFrame",
+              "thread": "CrRendererMain",
+              "startMs": 9030.549,
+              "ms": 2.191
+            },
+            {
+              "name": "v8.callFunction",
+              "thread": "CrRendererMain",
+              "startMs": 9030.553,
+              "ms": 2.186
+            },
+            {
+              "name": "FunctionCall",
+              "thread": "CrRendererMain",
+              "startMs": 9030.558,
+              "ms": 2.18
+            }
+          ]
+        },
+        {
+          "ms": 479.1000000000058,
+          "at": 11408.800000000017,
+          "counts": {
+            "CrGpuMain/ThreadControllerImpl::RunTask": 1,
+            "CrGpuMain/Edge_RunTask": 1,
+            "CrGpuMain/Scheduler::RunTask": 1,
+            "CrGpuMain/SkiaOutputSurfaceImplOnGpu::SwapBuffers": 1,
+            "CrGpuMain/NativeViewGLSurfaceEGL:RealSwapBuffers": 1,
+            "Compositor/ThreadControllerImpl::RunTask": 236,
+            "Compositor/Edge_RunTask": 236,
+            "CrRendererMain/ThreadControllerImpl::RunTask": 27,
+            "CrRendererMain/Edge_RunTask": 27,
+            "ThreadPoolForegroundWorker/ThreadPool_RunTask": 28,
+            "ThreadPoolForegroundWorker/Edge_RunTask": 28,
+            "ThreadPoolForegroundWorker/TaskGraphRunner::RunTask": 24,
+            "VizCompositorThread/ThreadControllerImpl::RunTask": 117,
+            "VizCompositorThread/Edge_RunTask": 117,
+            "VizCompositorThread/DelayBasedBeginFrameSource::OnTimerTick": 1,
+            "VizCompositorThread/SendBeginFrameDecision": 1,
+            "VizCompositorThread/DisplayScheduler::BeginFrame": 1,
+            "VizCompositorThread/DisplayScheduler::ScheduleBeginFrameDeadline": 2,
+            "Compositor/ExternalBeginFrameSource::OnBeginFrame": 1,
+            "Compositor/Scheduler::BeginFrame": 1,
+            "CrRendererMain/FireAnimationFrame": 2,
+            "Media/ThreadControllerImpl::RunTask": 137,
+            "Media/Edge_RunTask": 137,
+            "Chrome_ChildIOThread/ThreadControllerImpl::RunTask": 17,
+            "Chrome_ChildIOThread/Edge_RunTask": 17,
+            "Chrome_IOThread/ThreadControllerImpl::RunTask": 4,
+            "Chrome_IOThread/Edge_RunTask": 4,
+            "CrBrowserMain/ThreadControllerImpl::RunTask": 9,
+            "CrBrowserMain/Edge_RunTask": 9,
+            "PerfettoTrace/ThreadControllerImpl::RunTask": 12,
+            "PerfettoTrace/Edge_RunTask": 12,
+            "VizCompositorThread/DisplayScheduler::OnBeginFrameDeadline": 1,
+            "ThreadPoolServiceThread/ThreadControllerImpl::RunTask": 2,
+            "ThreadPoolServiceThread/Edge_RunTask": 2
+          },
+          "longest": [
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 10927.452,
+              "ms": 482.765
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 10927.453,
+              "ms": 482.763
+            },
+            {
+              "name": "Scheduler::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 10927.455,
+              "ms": 482.758
+            },
+            {
+              "name": "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 10928.285,
+              "ms": 481.923
+            },
+            {
+              "name": "Graphics.Pipeline",
+              "thread": "CrGpuMain",
+              "startMs": 10928.292,
+              "ms": 481.806
+            },
+            {
+              "name": "NativeViewGLSurfaceEGL:RealSwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 10928.298,
+              "ms": 481.751
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 10931.202,
+              "ms": 2.796
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 10931.205,
+              "ms": 2.793
+            },
+            {
+              "name": "ProxyMain::BeginMainFrame",
+              "thread": "CrRendererMain",
+              "startMs": 10931.207,
+              "ms": 2.79
+            },
+            {
+              "name": "FireAnimationFrame",
+              "thread": "CrRendererMain",
+              "startMs": 10931.234,
+              "ms": 2.397
+            },
+            {
+              "name": "v8.callFunction",
+              "thread": "CrRendererMain",
+              "startMs": 10931.239,
+              "ms": 2.39
+            },
+            {
+              "name": "FunctionCall",
+              "thread": "CrRendererMain",
+              "startMs": 10931.245,
+              "ms": 2.382
+            }
+          ]
+        },
+        {
+          "ms": 479.1000000000058,
+          "at": 12154.600000000006,
+          "counts": {
+            "CrGpuMain/ThreadControllerImpl::RunTask": 1,
+            "CrGpuMain/Edge_RunTask": 1,
+            "CrGpuMain/Scheduler::RunTask": 1,
+            "CrGpuMain/SkiaOutputSurfaceImplOnGpu::SwapBuffers": 1,
+            "CrGpuMain/NativeViewGLSurfaceEGL:RealSwapBuffers": 1,
+            "VizCompositorThread/ThreadControllerImpl::RunTask": 117,
+            "VizCompositorThread/Edge_RunTask": 117,
+            "VizCompositorThread/DelayBasedBeginFrameSource::OnTimerTick": 1,
+            "VizCompositorThread/SendBeginFrameDecision": 1,
+            "VizCompositorThread/DisplayScheduler::BeginFrame": 1,
+            "VizCompositorThread/DisplayScheduler::ScheduleBeginFrameDeadline": 2,
+            "Compositor/ExternalBeginFrameSource::OnBeginFrame": 1,
+            "Compositor/Scheduler::BeginFrame": 1,
+            "CrRendererMain/ThreadControllerImpl::RunTask": 15,
+            "CrRendererMain/Edge_RunTask": 15,
+            "Compositor/ThreadControllerImpl::RunTask": 123,
+            "Compositor/Edge_RunTask": 123,
+            "CrRendererMain/FireAnimationFrame": 2,
+            "Media/ThreadControllerImpl::RunTask": 132,
+            "Media/Edge_RunTask": 132,
+            "Chrome_ChildIOThread/ThreadControllerImpl::RunTask": 11,
+            "Chrome_ChildIOThread/Edge_RunTask": 11,
+            "Chrome_IOThread/ThreadControllerImpl::RunTask": 2,
+            "Chrome_IOThread/Edge_RunTask": 2,
+            "CrBrowserMain/ThreadControllerImpl::RunTask": 2,
+            "CrBrowserMain/Edge_RunTask": 2,
+            "ThreadPoolForegroundWorker/ThreadPool_RunTask": 22,
+            "ThreadPoolForegroundWorker/Edge_RunTask": 22,
+            "ThreadPoolForegroundWorker/TaskGraphRunner::RunTask": 14,
+            "VizCompositorThread/DisplayScheduler::OnBeginFrameDeadline": 1,
+            "PerfettoTrace/ThreadControllerImpl::RunTask": 9,
+            "PerfettoTrace/Edge_RunTask": 9
+          },
+          "longest": [
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 11673.041,
+              "ms": 486.091
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 11673.042,
+              "ms": 486.089
+            },
+            {
+              "name": "Scheduler::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 11673.043,
+              "ms": 486.086
+            },
+            {
+              "name": "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 11673.921,
+              "ms": 485.202
+            },
+            {
+              "name": "Graphics.Pipeline",
+              "thread": "CrGpuMain",
+              "startMs": 11673.928,
+              "ms": 484.989
+            },
+            {
+              "name": "NativeViewGLSurfaceEGL:RealSwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 11673.934,
+              "ms": 481.434
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 11676.393,
+              "ms": 2.729
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 11676.395,
+              "ms": 2.727
+            },
+            {
+              "name": "ProxyMain::BeginMainFrame",
+              "thread": "CrRendererMain",
+              "startMs": 11676.397,
+              "ms": 2.724
+            },
+            {
+              "name": "FireAnimationFrame",
+              "thread": "CrRendererMain",
+              "startMs": 11676.423,
+              "ms": 2.409
+            },
+            {
+              "name": "v8.callFunction",
+              "thread": "CrRendererMain",
+              "startMs": 11676.427,
+              "ms": 2.403
+            },
+            {
+              "name": "FunctionCall",
+              "thread": "CrRendererMain",
+              "startMs": 11676.432,
+              "ms": 2.398
+            }
+          ]
+        },
+        {
+          "ms": 487.5,
+          "at": 13004.800000000017,
+          "counts": {
+            "CrGpuMain/ThreadControllerImpl::RunTask": 3,
+            "CrGpuMain/Edge_RunTask": 3,
+            "CrGpuMain/Scheduler::RunTask": 5,
+            "CrGpuMain/SkiaOutputSurfaceImplOnGpu::SwapBuffers": 1,
+            "CrGpuMain/NativeViewGLSurfaceEGL:RealSwapBuffers": 1,
+            "VizCompositorThread/ThreadControllerImpl::RunTask": 122,
+            "VizCompositorThread/Edge_RunTask": 122,
+            "VizCompositorThread/DelayBasedBeginFrameSource::OnTimerTick": 2,
+            "VizCompositorThread/SendBeginFrameDecision": 2,
+            "VizCompositorThread/DisplayScheduler::BeginFrame": 2,
+            "VizCompositorThread/DisplayScheduler::ScheduleBeginFrameDeadline": 4,
+            "Compositor/ExternalBeginFrameSource::OnBeginFrame": 2,
+            "Compositor/Scheduler::BeginFrame": 2,
+            "CrRendererMain/ThreadControllerImpl::RunTask": 22,
+            "CrRendererMain/Edge_RunTask": 22,
+            "Compositor/ThreadControllerImpl::RunTask": 84,
+            "Compositor/Edge_RunTask": 84,
+            "CrRendererMain/FireAnimationFrame": 2,
+            "Media/ThreadControllerImpl::RunTask": 137,
+            "Media/Edge_RunTask": 137,
+            "Chrome_ChildIOThread/ThreadControllerImpl::RunTask": 8,
+            "Chrome_ChildIOThread/Edge_RunTask": 8,
+            "Chrome_IOThread/ThreadControllerImpl::RunTask": 5,
+            "Chrome_IOThread/Edge_RunTask": 5,
+            "CrBrowserMain/ThreadControllerImpl::RunTask": 5,
+            "CrBrowserMain/Edge_RunTask": 5,
+            "ThreadPoolForegroundWorker/ThreadPool_RunTask": 23,
+            "ThreadPoolForegroundWorker/Edge_RunTask": 23,
+            "VizCompositorThread/DisplayScheduler::OnBeginFrameDeadline": 2,
+            "ThreadPoolForegroundWorker/TaskGraphRunner::RunTask": 14,
+            "PerfettoTrace/ThreadControllerImpl::RunTask": 15,
+            "PerfettoTrace/Edge_RunTask": 15,
+            "VizCompositorThread/DirectRenderer::DrawFrame": 1,
+            "VizCompositorThread/DirectRenderer::DrawFrame ProcessForOverlays": 1,
+            "VizCompositorThread/SkiaRenderer::SwapBuffers": 1,
+            "Compositor/auto cc::Scheduler::SendDidNotProduceFrame(const viz::BeginFrameArgs &, FrameSkippedReason)::(lambda)::operator()()::(lambda)::operator()(uint32_t) const": 1
+          },
+          "longest": [
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 12514.547,
+              "ms": 488.459
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 12514.549,
+              "ms": 488.456
+            },
+            {
+              "name": "Scheduler::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 12514.552,
+              "ms": 488.451
+            },
+            {
+              "name": "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 12516.017,
+              "ms": 486.98
+            },
+            {
+              "name": "Graphics.Pipeline",
+              "thread": "CrGpuMain",
+              "startMs": 12516.022,
+              "ms": 486.643
+            },
+            {
+              "name": "NativeViewGLSurfaceEGL:RealSwapBuffers",
+              "thread": "CrGpuMain",
+              "startMs": 12516.079,
+              "ms": 485.617
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 12518.268,
+              "ms": 3.263
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrRendererMain",
+              "startMs": 12518.27,
+              "ms": 3.261
+            },
+            {
+              "name": "ProxyMain::BeginMainFrame",
+              "thread": "CrRendererMain",
+              "startMs": 12518.272,
+              "ms": 3.258
+            },
+            {
+              "name": "ThreadControllerImpl::RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 13003.107,
+              "ms": 2.663
+            },
+            {
+              "name": "Edge_RunTask",
+              "thread": "CrGpuMain",
+              "startMs": 13003.109,
+              "ms": 2.66
+            },
+            {
+              "name": "FireAnimationFrame",
+              "thread": "CrRendererMain",
+              "startMs": 12518.362,
+              "ms": 2.606
+            },
+            {
+              "name": "v8.callFunction",
+              "thread": "CrRendererMain",
+              "startMs": 12518.366,
+              "ms": 2.6
+            },
+            {
+              "name": "FunctionCall",
+              "thread": "CrRendererMain",
+              "startMs": 12518.371,
+              "ms": 2.595
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -66,20 +67,31 @@ async function verifyHostedFiles() {
   });
 }
 
-async function verifyBrowser(site, origin) {
+async function verifyBrowser(site, origin, upgrade) {
   const profile = await mkdtemp(join(tmpdir(), 'zhanguo-sprint5-'));
+  const foreground = process.env.STUDIO_FOREGROUND === '1';
+  const traceOnly = process.env.STUDIO_TRACE === 'only';
+  const unthrottled = foreground || process.env.STUDIO_UNTHROTTLED === '1';
   const browser = spawn(process.env.EDGE_PATH ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', [
-    '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
+    ...(upgrade ? ['--disable-back-forward-cache'] : []),
+    ...(foreground ? ['--window-size=1280,900'] : ['--headless=new']),
+    ...(unthrottled ? ['--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+      '--disable-backgrounding-occluded-windows'] : []),
+    '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--use-gl=angle', '--use-angle=vulkan',
     '--enable-features=Vulkan', '--enable-unsafe-swiftshader', '--enable-precise-memory-info', '--js-flags=--expose-gc',
     ...(process.env.STUDIO_DISABLE_FRAME_LIMIT ? ['--disable-frame-rate-limit'] : []),
     '--user-data-dir=' + profile, 'about:blank'
-  ], { windowsHide: true, stdio: 'ignore' });
+  ], { windowsHide: !foreground, stdio: 'ignore' });
   const result = { origin, capturedAt: new Date().toISOString(), checks: {}, exceptions: [],
-    frameLimiterDisabled: Boolean(process.env.STUDIO_DISABLE_FRAME_LIMIT) };
+    foreground, unthrottled, frameLimiterDisabled: Boolean(process.env.STUDIO_DISABLE_FRAME_LIMIT) };
   let ws;
   const jobs = new Map();
   let seq = 0;
+  let trace;
+  let traceComplete;
+  const frameEvent = /BeginFrame|DrawFrame|SwapBuffers|FireAnimationFrame|RunTask/;
+  const workerVersions = new Map();
   function call(method, params = {}) {
     const id = ++seq;
     const job = new Promise((resolve, reject) => {
@@ -187,6 +199,17 @@ async function verifyBrowser(site, origin) {
     });
     ws.addEventListener('message', ({ data }) => {
       const message = JSON.parse(data);
+      if (message.method === 'ServiceWorker.workerVersionUpdated') {
+        for (const version of message.params.versions) workerVersions.set(version.versionId, version);
+      }
+      if (message.method === 'Tracing.dataCollected' && trace) {
+        trace.eventCount += message.params.value.length;
+        for (const event of message.params.value) {
+          if (event.name === 'studio-soak-anchor' || event.name === 'thread_name' ||
+              event.dur >= 2000 || frameEvent.test(event.name)) trace.events.push(event);
+        }
+      }
+      if (message.method === 'Tracing.tracingComplete') traceComplete?.(message.params);
       if (message.method === 'Runtime.exceptionThrown') result.exceptions.push(message.params.exceptionDetails);
       const job = jobs.get(message.id);
       if (job) {
@@ -195,6 +218,60 @@ async function verifyBrowser(site, origin) {
       }
     });
     for (const domain of ['Runtime', 'Page', 'Network', 'HeapProfiler']) await call(domain + '.enable');
+    if (upgrade) {
+      await call('ServiceWorker.enable');
+      const cacheNames = () => evaluate('caches.keys()');
+      const readVersion = () => evaluate("document.querySelector('.settings-footer span')?.textContent");
+      const controlled = () => evaluate('navigator.serviceWorker.controller?.state === "activated"');
+      const workerResponse = () => evaluate("performance.getEntriesByType('navigation')[0]?.workerStart > 0");
+      const verify = (condition, message) => { if (!condition) throw new Error(message); };
+      const oldCache = 'zhanguo-3d-v3.0.1';
+      const newCache = 'zhanguo-3d-v3.0.2';
+      await call('Page.navigate', { url: origin });
+      await until(async () => await readVersion() === 'v3.0.1' && await controlled() &&
+        await evaluate(`Boolean(${hook})`));
+      await evaluate("localStorage.setItem('sprint7-upgrade-marker', 'preserved'); caches.open('sprint7-unrelated').then(() => true)");
+      const before = await cacheNames();
+      verify(before.includes(oldCache) && !before.includes(newCache), 'Old worker did not install alone');
+
+      upgrade.publish();
+      await evaluate('navigator.serviceWorker.ready.then(reg => reg.update()).then(() => true)');
+      await until(() => evaluate("navigator.serviceWorker.ready.then(reg => reg.waiting?.state === 'installed')"));
+      const waiting = await cacheNames();
+      const candidate = await until(() => [...workerVersions.values()].find(version => version.status === 'installed'));
+      result.upgradeLifecycle = { before, waiting, candidate: candidate.versionId, state: candidate.status };
+      verify(waiting.includes(oldCache) && waiting.includes(newCache), 'Waiting worker lost a release cache');
+      verify(await readVersion() === 'v3.0.1' && await controlled(), 'Waiting worker displaced an open client');
+
+      // Let the real waiting worker activate when its final old client goes away.
+      await call('Page.navigate', { url: 'about:blank' });
+      await until(() => evaluate("location.href === 'about:blank'"));
+      await until(() => workerVersions.get(candidate.versionId)?.status === 'activated');
+      result.upgradeLifecycle.state = 'activated';
+      await call('Page.navigate', { url: origin });
+      await until(async () => await readVersion() === 'v3.0.2' && await controlled() &&
+        !(await cacheNames()).includes(oldCache));
+      const after = await cacheNames();
+      const preserved = await evaluate("localStorage.getItem('sprint7-upgrade-marker') === 'preserved'");
+      verify(after.includes(newCache) && after.includes('sprint7-unrelated') && preserved,
+        'Activation lost the new cache, unrelated cache or existing local storage');
+
+      await call('Network.emulateNetworkConditions', {
+        offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0
+      });
+      const offline = await evaluate("fetch('./sprint7-offline-probe').then(() => false, () => true)");
+      await call('Page.reload');
+      await until(async () => await readVersion() === 'v3.0.2' && await workerResponse() &&
+        await evaluate(`Boolean(${hook})`));
+      await evaluate(`${hook}.startBattle()`);
+      const geometries = await until(() => evaluate(`${hook}.getRenderStats()?.geometries`));
+      const phase = await evaluate(`${hook}.snapshot().phase`);
+      verify(offline && phase === 'battle' && result.exceptions.length === 0,
+        'Upgraded offline battle failed');
+      check('cross-version service worker upgrade', true, { before, waiting, after, preserved,
+        version: await readVersion(), offline, workerNavigation: await workerResponse(), phase, geometries });
+      return true;
+    }
     await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await call('Page.addScriptToEvaluateOnNewDocument', { source: `
       window.studioResourceCounts = { programsLinked: 0, canvasNoiseWrites: 0 };
@@ -404,7 +481,8 @@ async function verifyBrowser(site, origin) {
         { normal, zoom });
     });
 
-    await section('60-second soak', async () => {
+    await section(traceOnly ? 'trace setup' : '60-second soak', async () => {
+      if (foreground) await call('Page.bringToFront');
       await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
       const heap = async () => {
         const before = await evaluate('performance.memory?.usedJSHeapSize');
@@ -415,9 +493,10 @@ async function verifyBrowser(site, origin) {
       await evaluate(`${hook}.startBattle('endless', 1)`);
       await evaluate(`${hook}.triggerWave()`);
       await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+      result.modelPackPageRequests = await evaluate("performance.getEntriesByType('resource').filter(entry => entry.name.includes('zhanguo-pack.zgz')).length");
       const startState = await evaluate(`${hook}.snapshot()`);
       const startHeap = await heap();
-      const sampleBattle = stages => evaluate(`new Promise((resolve, reject) => {
+      const sampleBattle = (stages, duration = 60000) => evaluate(`new Promise((resolve, reject) => {
         const frames = [], timeline = [], switches = [], longTasks = [];
         const observer = new PerformanceObserver(list => {
           for (const entry of list.getEntries()) longTasks.push({ start: entry.startTime, ms: entry.duration });
@@ -425,10 +504,14 @@ async function verifyBrowser(site, origin) {
         observer.observe({entryTypes: ['longtask']});
         const stages = ${JSON.stringify(stages)};
         const resourceStart = {...window.studioResourceCounts};
+        performance.mark('studio-soak-anchor');
+        const anchor = performance.getEntriesByName('studio-soak-anchor').at(-1).startTime;
+        const visibility = new Set();
         let start, previous, nextMark = 0;
         function sample(now) {
           if (start === undefined) start = previous = now;
           const elapsed = now - start;
+          visibility.add(document.visibilityState + '/' + document.hasFocus());
           const draft = document.querySelector('#modal-draft:not(.hidden) .draft-card.recommended');
           if (draft && draft.checkVisibility()) draft.click();
           const info = window.studioRenderer?.deref()?.info.render;
@@ -455,16 +538,16 @@ async function verifyBrowser(site, origin) {
               });
             }).catch(reject);
           }
-          if (elapsed < 60000) requestAnimationFrame(sample);
+          if (elapsed < ${duration}) requestAnimationFrame(sample);
           else {
             observer.disconnect();
-            resolve({ frames, timeline, switches, longTasks, timeOrigin: start, resourceStart, resourceEnd: {...window.studioResourceCounts} });
+            resolve({ frames, timeline, switches, longTasks, timeOrigin: start, anchor, visibility: [...visibility], resourceStart, resourceEnd: {...window.studioResourceCounts} });
           }
         }
         requestAnimationFrame(sample);
       })`);
       const mean = list => list.reduce((sum, value) => sum + value, 0) / list.length;
-      function summarize({ frames, ...details }) {
+      const summarize = ({ frames, ...details }) => {
         const times = frames.map(row => row[0]).sort((a, b) => a - b);
         const tail = times.slice(-Math.ceil(times.length / 100));
         const worst = frames.reduce((a, b) => a[0] > b[0] ? a : b);
@@ -477,23 +560,77 @@ async function verifyBrowser(site, origin) {
           p95FrameMs: times[Math.ceil(times.length * .95) - 1],
           calls: { mean: mean(frames.map(row => row[1])), max: Math.max(...frames.map(row => row[1])) },
           triangles: { mean: mean(frames.map(row => row[2])), max: Math.max(...frames.map(row => row[2])) } };
+      };
+      const traceBattle = async () => {
+        trace = { eventCount: 0, events: [] };
+        const complete = new Promise(resolve => { traceComplete = resolve; });
+        await call('Tracing.start', {
+          traceConfig: {
+            recordMode: 'recordAsMuchAsPossible',
+            traceBufferSizeInKb: 262144,
+            includedCategories: ['toplevel', 'devtools.timeline', 'blink.user_timing', 'cc', 'viz', 'gpu']
+          }
+        });
+        const run = await sampleBattle([], traceOnly ? 10000 : 14000);
+        await call('Tracing.end');
+        const status = await Promise.race([complete, delay(60000, null, { ref: false })]);
+        if (!status || status.dataLossOccurred) {
+          throw new Error((status ? 'Chromium trace data loss' : 'Chromium trace export timed out') +
+            ' after ' + trace.eventCount + ' events');
+        }
+        const anchor = trace.events.find(event => event.name === 'studio-soak-anchor');
+        if (!anchor) throw new Error('Missing Chromium trace clock anchor');
+        const names = Object.fromEntries(trace.events.filter(event => event.name === 'thread_name')
+          .map(event => [event.pid + ':' + event.tid, event.args.name]));
+        const start = anchor.ts + (run.timeOrigin - run.anchor) * 1000;
+        const gaps = run.frames.filter(row => row[0] >= 50).map(([ms, , , at]) => {
+          const from = start + (at - ms) * 1000;
+          const to = start + at * 1000;
+          const events = trace.events.filter(event => event.ts >= from - 600000 && event.ts <= to &&
+            event.ts + (event.dur ?? 0) >= from);
+          const counts = {};
+          for (const event of events) {
+            if (!frameEvent.test(event.name)) continue;
+            const key = (names[event.pid + ':' + event.tid] ?? event.tid) + '/' + event.name;
+            counts[key] = (counts[key] ?? 0) + 1;
+          }
+          return { ms, at, counts, longest: events.filter(event => event.dur >= 2000)
+            .sort((a, b) => b.dur - a.dur).slice(0, 20).map(event => ({
+              name: event.name, thread: names[event.pid + ':' + event.tid],
+              startMs: (event.ts - start) / 1000, ms: event.dur / 1000
+            })) };
+        });
+        const traced = { ...summarize(run), trace: { events: trace.eventCount, gaps } };
+        trace = undefined;
+        return traced;
+      };
+      if (!traceOnly) {
+        const steady = await sampleBattle([]);
+        const endState = await evaluate(`${hook}.snapshot()`);
+        const warmHeap = await heap();
+        await evaluate(`${hook}.startBattle('endless', 1)`);
+        await evaluate(`${hook}.triggerWave()`);
+        const mixed = await sampleBattle([11, 23, 33, 50, 1]);
+        const endHeap = await heap();
+        result.soak = { steady: summarize(steady), mixed: summarize(mixed), startHeap, warmHeap, endHeap, startState, endState };
+        await writeFile(join(output, site + '-frames.json'), JSON.stringify({ steady: steady.frames, mixed: mixed.frames }) + '\n');
+        check('60-second soak', [steady, mixed].every(run => run.frames.length > 60 &&
+          run.frames.every(row => row[1] > 0 && row[2] > 0)) && endState.mode === 'endless' &&
+          endState.phase === 'battle' && endState.tick - startState.tick >= 600 &&
+          mixed.switches.length === 5 && mixed.switches.every(row => row.level === row.stage),
+          { steadyFrames: steady.frames.length, mixedFrames: mixed.frames.length, switches: mixed.switches });
+        check('retained JS heap budget', endHeap.cdp <= Math.max(startHeap.cdp, warmHeap.cdp) + 12 * 1024 * 1024,
+          { growthBytes: endHeap.cdp - warmHeap.cdp, allowanceBytes: 12 * 1024 * 1024 });
       }
-      const steady = await sampleBattle([]);
-      const endState = await evaluate(`${hook}.snapshot()`);
-      const warmHeap = await heap();
-      await evaluate(`${hook}.startBattle('endless', 1)`);
-      await evaluate(`${hook}.triggerWave()`);
-      const mixed = await sampleBattle([11, 23, 33, 50, 1]);
-      const endHeap = await heap();
-      result.soak = { steady: summarize(steady), mixed: summarize(mixed), startHeap, warmHeap, endHeap, startState, endState };
-      await writeFile(join(output, site + '-frames.json'), JSON.stringify({ steady: steady.frames, mixed: mixed.frames }) + '\n');
-      check('60-second soak', [steady, mixed].every(run => run.frames.length > 60 &&
-        run.frames.every(row => row[1] > 0 && row[2] > 0)) && endState.mode === 'endless' &&
-        endState.phase === 'battle' && endState.tick - startState.tick >= 600 &&
-        mixed.switches.length === 5 && mixed.switches.every(row => row.level === row.stage),
-        { steadyFrames: steady.frames.length, mixedFrames: mixed.frames.length, switches: mixed.switches });
-      check('retained JS heap budget', endHeap.cdp <= Math.max(startHeap.cdp, warmHeap.cdp) + 12 * 1024 * 1024,
-        { growthBytes: endHeap.cdp - warmHeap.cdp, allowanceBytes: 12 * 1024 * 1024 });
+
+      if (traceOnly || process.env.STUDIO_TRACE === '1') {
+        await section('Chromium trace', async () => {
+          await evaluate(`${hook}.startBattle('endless', 1)`);
+          await evaluate(`${hook}.triggerWave()`);
+          result.diagnostic = await traceBattle();
+          check('Chromium trace', true, { events: result.diagnostic.trace.events });
+        });
+      }
     });
 
     await section('controlled offline battle', async () => {
@@ -542,7 +679,7 @@ async function verifyBrowser(site, origin) {
     });
     check('uncaught exceptions', result.exceptions.length === 0, result.exceptions.length);
   } catch (error) {
-    check('browser setup', false, String(error.stack ?? error));
+    check(upgrade ? 'cross-version service worker upgrade' : 'browser setup', false, String(error.stack ?? error));
   } finally {
     if (ws?.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ id: ++seq, method: 'Browser.close' }));
@@ -554,12 +691,58 @@ async function verifyBrowser(site, origin) {
   return Object.values(result.checks).every(entry => entry.passed);
 }
 
+async function serveUpgrade(oldDist) {
+  let dist = resolve(oldDist);
+  const newDist = resolve('dist');
+  const types = {
+    '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain',
+    '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png',
+    '.webp': 'image/webp', '.mp3': 'audio/mpeg'
+  };
+  const server = createServer(async (request, response) => {
+    const pathname = new URL(request.url, 'http://127.0.0.1').pathname;
+    if (!/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]*$/.test(pathname)) {
+      response.writeHead(404).end();
+      return;
+    }
+    const file = pathname === '/' ? '/index.html' : pathname;
+    if (file.endsWith('/.') || file.endsWith('/..')) {
+      response.writeHead(404).end();
+      return;
+    }
+    try {
+      const asset = file.startsWith('/assets/') || file.startsWith('/icons/');
+      const bytes = await readFile(join(dist, file)).catch(error => {
+        // Keep old hashed assets available as on an additive deployment.
+        if (error.code !== 'ENOENT' || !asset || dist !== newDist) throw error;
+        return readFile(join(resolve(oldDist), file));
+      });
+      response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream',
+        'Cache-Control': asset && /[?&]v=/.test(request.url) ? 'public, max-age=31536000, immutable' : 'no-cache' });
+      response.end(bytes);
+    } catch (error) {
+      response.writeHead(error.code === 'ENOENT' ? 404 : 500).end();
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    return await verifyBrowser('sw-upgrade', 'http://127.0.0.1:' + server.address().port + '/',
+      { publish: () => { dist = newDist; } });
+  } finally {
+    server.close();
+  }
+}
+
 const outcomes = {};
-if (process.env.SPRINT5_SITE !== 'local') outcomes.hostedFiles = await verifyHostedFiles();
-for (const [site, origin] of Object.entries(origins)) {
-  // Isolate the two frame-time samples from one another.
-  if (!process.env.SPRINT5_SITE || process.env.SPRINT5_SITE === site) {
-    outcomes[site] = await verifyBrowser(site, origin);
+if (process.env.STUDIO_UPGRADE_FROM) {
+  outcomes.upgrade = await serveUpgrade(process.env.STUDIO_UPGRADE_FROM);
+} else {
+  if (process.env.SPRINT5_SITE !== 'local') outcomes.hostedFiles = await verifyHostedFiles();
+  for (const [site, origin] of Object.entries(origins)) {
+    // Isolate the two frame-time samples from one another.
+    if (!process.env.SPRINT5_SITE || process.env.SPRINT5_SITE === site) {
+      outcomes[site] = await verifyBrowser(site, origin);
+    }
   }
 }
 console.log(outcomes);

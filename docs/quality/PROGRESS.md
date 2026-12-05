@@ -1,3 +1,12 @@
+# Sprint 7 progress
+
+- Extended one continuous Bai Qi stock route to all 50 campaign stages and added fresh Chapter 1 routes for Sun Bin and Li Mu.
+- Used earned jade at the standard shop price to complete the final chapter after a no-upgrade failure on Stage 47.
+- Reproduced the long frame gap and traced it to browser GPU-thread EGL presentation. The runtime renderer remains unchanged.
+- Built v3.0.2 and the Windows portable package. Verified an actual service worker upgrade across both production versions on one localhost origin.
+
+[Issues](ISSUES.md) | [Tests](TEST_REPORT.md) | [Performance](PERFORMANCE_REPORT.md) | [Release gates](RELEASE_CHECKLIST.md)
+
 # Sprint 5 progress
 
 Windows release-branch verification, 2026-12-05.

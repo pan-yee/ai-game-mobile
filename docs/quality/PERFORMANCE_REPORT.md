@@ -1,3 +1,51 @@
+# Sprint 7 Vulkan frame pacing
+
+The Sprint 6 five-switch run recorded a 508.2 ms interval ending at 7,808.7 ms, before the first switch. Its average was 145.70 FPS and its slowest-1% mean corresponded to 4.13 FPS. Neither Sprint 6 sample reported any main-thread Long Tasks. The raw frame rows show a recurring cluster near 500 ms at different points in battle. [Sprint 6 browser](sprint6-evidence/local-browser.json) | [Sprint 6 frames](sprint6-evidence/local-frames.json)
+
+A new Edge 158 trace on the same RTX 5060 Laptop GPU and ANGLE Vulkan backend reproduced the pattern on the unmodified v3.0.1 product. In the separate 14-second diagnostic, the worst 499.9 ms gap ended at 7,971.1 ms. Chromium's GPU thread entered `SkiaOutputSurfaceImplOnGpu::SwapBuffers` for 499.757 ms, including 498.209 ms in `NativeViewGLSurfaceEGL:RealSwapBuffers`. The longest overlapping renderer-main task was 2.972 ms. All nine diagnostic gaps over 50 ms aligned with GPU presentation spans of 477-498 ms. Compositor scheduling and renderer events were captured alongside the GPU thread using a User Timing mark to align clocks. The baseline blank-tab control also recorded a 483.3 ms interval. The trace identifies where the browser stalls. The driver or operating-system reason inside the presentation call remains unmeasured. [Baseline trace summary](sprint7-evidence/baseline/local-browser.json)
+
+The page made zero model-pack requests before the steady sample and the release renderer has no caller of the GLB pack loader. The service worker precaches the pack file as bytes. WebGL program links occur during the battle, but renderer-main task durations rule out an approximately 500 ms synchronous compilation or application stall for the observed diagnostic gaps. Sprint 7 makes no scene prewarming or simulation timing changes.
+
+The regular soaks run without tracing overhead at 1280 x 800 CSS pixels and DPR 1. Each mode includes a steady 60-second Endless sample and another 60-second sample that switches to Stages 11, 23, 33, 50 and 1. The comparison changes presentation conditions and release version. It cannot attribute FPS differences to app optimization. The unthrottled modes pass `--disable-background-timer-throttling`, `--disable-renderer-backgrounding` and `--disable-backgrounding-occluded-windows`. Vertical sync and the browser frame limiter stay enabled.
+
+| Capture | Sample | Avg FPS | 1% low FPS | p95 ms | Max ms | Draw calls mean / max |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [Sprint 6 v3.0.1 headless](sprint6-evidence/local-browser.json) | steady | 145.00 | 5.16 | 8.40 | 512.40 | 557.40 / 846 |
+| [Sprint 6 v3.0.1 headless](sprint6-evidence/local-browser.json) | mixed | 145.70 | 4.13 | 8.30 | 508.20 | 374.20 / 503 |
+| [Sprint 7 v3.0.1 baseline](sprint7-evidence/baseline/local-browser.json) | steady | 145.59 | 5.20 | 8.40 | 508.20 | 559.40 / 866 |
+| [Sprint 7 v3.0.1 baseline](sprint7-evidence/baseline/local-browser.json) | mixed | 164.34 | 5.92 | 8.30 | 504.10 | 376.39 / 501 |
+| [Sprint 7 v3.0.2 headless unthrottled](sprint7-evidence/headless-unthrottled/local-browser.json) | steady | 139.68 | 4.88 | 8.40 | 495.80 | 555.52 / 846 |
+| [Sprint 7 v3.0.2 headless unthrottled](sprint7-evidence/headless-unthrottled/local-browser.json) | mixed | 159.67 | 5.49 | 8.30 | 516.50 | 380.14 / 502 |
+| [Sprint 7 v3.0.2 foreground unthrottled](sprint7-evidence/foreground/local-browser.json) | steady | 113.35 | 3.49 | 12.40 | 516.70 | 454.32 / 789 |
+| [Sprint 7 v3.0.2 foreground unthrottled](sprint7-evidence/foreground/local-browser.json) | mixed | 144.84 | 5.77 | 8.40 | 504.20 | 322.28 / 424 |
+
+CDP retained JS heap in bytes after forced GC. The linked JSON also records pre-collection measurements and the per-second JS heap timeline. All three Sprint 7 mixed samples finished below their corresponding post-steady heap.
+
+| Capture | Before steady | After steady | After five switches |
+| --- | ---: | ---: | ---: |
+| Sprint 6 v3.0.1 headless | 12,364,116 | 15,679,708 | 13,405,084 |
+| Sprint 7 v3.0.1 baseline | 12,074,420 | 15,641,504 | 13,486,112 |
+| Sprint 7 v3.0.2 headless unthrottled | 12,324,032 | 15,971,740 | 13,533,816 |
+| Sprint 7 v3.0.2 foreground unthrottled | 11,963,644 | 15,508,140 | 13,539,596 |
+
+The five warm foreground resets took 20.70-34.00 ms and their first following frame intervals measured 29.10-45.80 ms. The main loop caps elapsed time per frame, so the longer intervals reduce simulation progress and change scene density. The steady samples advanced 876 ticks in the baseline, 860 with headless throttling disabled, and 818 in foreground.
+
+Background-throttling flags did not eliminate the gaps. The foreground browser reported a visible, focused document throughout both samples and still showed 516.7 ms and 504.2 ms maxima. Its blank-tab control also recorded a 487.4 ms interval. Q-14 remains open for the presentation stall. [Foreground frames](sprint7-evidence/foreground/local-frames.json) | [Unthrottled headless frames](sprint7-evidence/headless-unthrottled/local-frames.json) | [Baseline frames](sprint7-evidence/baseline/local-frames.json)
+
+Trace export did not complete on the first v3.0.2 diagnostic attempts. The 60-second samples and blank controls completed independently. A 10-second headless diagnostic rerun with bounded event retention captured the same presentation path. Its 491.6 ms interval included a 489.420 ms EGL swap. [Headless trace rerun](sprint7-evidence/headless-unthrottled/trace-retry.json)
+
+In the 10-second foreground diagnostic, a 475.0 ms interval overlapped a 470.985 ms EGL swap. Five other approximately 500 ms intervals aligned with GPU-thread `SkiaOutputSurfaceImplOnGpu::FinishPaintCurrentFrame` spans of 462.724-498.214 ms. The two shorter 54.1 ms and 87.6 ms trace intervals have no attributed cause here. [Foreground trace rerun](sprint7-evidence/foreground/trace-retry.json)
+
+To repeat the release capture, serve production `dist` with `npm.cmd run preview -- --host 127.0.0.1` and run the following in a separate PowerShell session. Omit `STUDIO_FOREGROUND` and set `STUDIO_UNTHROTTLED=1` for the headless control. The diagnostic is a separate timed sample after the two soaks. Set `STUDIO_TRACE=only` to run the shorter trace without repeating the soaks.
+
+```powershell
+$env:SPRINT5_SITE = 'local'
+$env:STUDIO_OUTPUT = 'docs/quality/sprint7-evidence/foreground'
+$env:STUDIO_FOREGROUND = '1'
+$env:STUDIO_TRACE = '1'
+node scripts/verify-sprint5-studio.mjs
+```
+
 # Sprint 5 performance report
 
 Edge 158.0.4370.61 used hardware ANGLE Vulkan 1.4.325 on an NVIDIA GeForce RTX 5060 Laptop GPU. Preview and hosted captures ran sequentially at 1280 x 800 CSS px, DPR 1, default High graphics. Each run sampled requestAnimationFrame for 60 wall-clock seconds of a live Stage 1 Endless battle. The stock engine advanced during the sample. The harness accepted the offered recommended draft when present and performed five scene switches after sampling (11, 23, 33, 50 and 1). It read Three.js renderer.info.render directly using the renderer's observer event.

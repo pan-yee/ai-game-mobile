@@ -1,3 +1,15 @@
+# Sprint 7 test report
+
+`npm.cmd test -- --reporter=verbose` passed all 138 tests across six files. The production build and Windows portable package completed successfully.
+
+The stock campaign check starts separate saves from `DEFAULT_META`. Bai Qi clears Stages 1-50 with seeds 173-222. Sun Bin and Li Mu each clear Stages 1-10 with seeds 370-379 and 542-551 respectively. Sun Bin opens each battle in rally stance and Li Mu opens in defend stance. Both hand back to autobattle after two simulated seconds.
+
+Bai Qi's first no-upgrade run defeated Stages 1-46 and lost the Stage 47 keep after 15.10 simulated seconds. In the verified route, the player buys five levels each of Mozi Fortification and Crossbow Mastery before Stage 47 at production shop prices. The 1,380 jade comes from earlier campaign rewards. The test accounts for rewards and purchases, validates each stage unlock, checks finite state, nonnegative gold and legal water or bridge position each tick, and round-trips the save. All 70 battles clear under 60 simulated seconds each. Campaign balance values are unchanged. Human difficulty and fully manual routes remain unmeasured. [Stock tests](../../tests/stock-campaign-balance.test.ts) | [Per-stage evidence](sprint7-evidence/stock-campaign.json)
+
+The cross-version worker check serves production artifacts from commit `3658832` and the new build on one localhost origin in the same Edge profile. It observes the waiting worker, lets the old document go away, waits for activation, and verifies cache cleanup, local storage retention and a rendered v3.0.2 offline battle. [Upgrade evidence](sprint7-evidence/sw-upgrade-browser.json)
+
+Reproduce the upgrade with `STUDIO_UPGRADE_FROM` pointing to the archived production `dist` from `3658832` and the current v3.0.2 build in `dist`. Run `node scripts/verify-sprint5-studio.mjs` with `STUDIO_OUTPUT` set to the desired evidence directory. The harness starts and closes its own loopback server.
+
 # Sprint 5 test report
 
 All 136 Vitest tests passed across six files. The production build completed with zero TypeScript errors and no Vite chunk-size warnings.
