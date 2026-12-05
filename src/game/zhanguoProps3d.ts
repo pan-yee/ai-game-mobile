@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BridgeDeck, WaterNav } from './waterNav.ts';
 import type { SceneArchetype } from './campaigns10.ts';
 import { bannerTex, contactShadow, fireGlowHalo, glowHalo, surfaceNormalMap, surfaceTexture, waterFlowTime } from './textures3d';
@@ -68,10 +68,17 @@ const cliffMaterials = new Map<boolean, THREE.MeshStandardMaterial>();
 function cliffMaterial(storm: boolean) {
   let material = cliffMaterials.get(storm);
   if (!material) {
-    const stoneGrain = surfaceTexture('cliffGrainTex');
+    const rockMap = surfaceTexture('cliffGrainTex');
+    const rockNormal = surfaceNormalMap('cliffGrainTex');
     material = new THREE.MeshStandardMaterial({
-      vertexColors: true, flatShading: false, roughness: storm ? 0.78 : 0.88,
-      roughnessMap: stoneGrain, bumpMap: stoneGrain, bumpScale: 0.28
+      vertexColors: true,
+      flatShading: false,
+      map: rockMap,
+      normalMap: rockNormal,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughness: storm ? 0.91 : 0.97,
+      metalness: 0.0,
+      envMapIntensity: 0.22
     });
     cliffMaterials.set(storm, material);
     shared.add(material);
@@ -197,7 +204,7 @@ function batch(group: THREE.Group, vertexMaterial = matte, ownedGeometry?: Reado
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     }
     if (architecture) applyBakedArchitecturalAO(geo, eaves, child.userData.recess);
-    if (!vertexMaterial.bumpMap) geo.deleteAttribute('uv');
+    if (!vertexMaterial.bumpMap && !vertexMaterial.map && !vertexMaterial.normalMap) geo.deleteAttribute('uv');
     buckets[child.castShadow ? 1 : 0].push(geo);
     group.remove(child);
   }
@@ -1609,7 +1616,7 @@ function bamboo(g: THREE.Group, x: number, z: number, rand: () => number) {
 }
 
 let cliffRockShape: THREE.BufferGeometry | undefined;
-function makeCliffRockShape(detail = 8) {
+function makeCliffRockShape(detail = 4) {
   const source = new THREE.IcosahedronGeometry(0.5, detail);
   source.deleteAttribute('normal');
   source.deleteAttribute('uv');
@@ -1620,16 +1627,31 @@ function makeCliffRockShape(detail = 8) {
     const x = vertices.getX(i);
     const y = vertices.getY(i);
     const z = vertices.getZ(i);
-    const height = y + 0.5;
-    const strata = 1 + 0.07 * Math.sin(height * 32 + x * 7)
-      + 0.14 * Math.sin(x * 12 + z * 8) * Math.cos(y * 9 - z * 10);
-    const taper = 1.15 - height * 0.35;
-    vertices.setXYZ(i, x * strata * taper + 0.12 * height ** 2, y * strata, z * strata * taper);
+    const height = THREE.MathUtils.clamp(y + 0.5, 0, 1);
+    const theta = Math.atan2(z, x);
+    // Broad monumental stone ridges and terraced ledges (thick crags, not spiky pleats).
+    const primaryRidge = 1 - Math.abs(Math.sin(theta * 2.0 + height * 1.15));
+    const secondaryRidge = 1 - Math.abs(Math.sin(theta * 3.5 - height * 1.6 + 0.7));
+    const cleft = Math.abs(Math.cos(theta * 2.5 + x * 3.8 - z * 3.2));
+    // Stepped sedimentary rock terraces (斧劈岩层).
+    const strataLevels = 4.2;
+    const rawStep = height * strataLevels + 0.24 * Math.sin(theta * 2 + x * 4.5);
+    const stepFrac = rawStep - Math.floor(rawStep);
+    const ledgeOut = (stepFrac < 0.38 ? 1 - stepFrac / 0.38 : 0) * 0.075;
+    const radialScale = (0.86 + primaryRidge * 0.15 + secondaryRidge * 0.07 - cleft * 0.07 + ledgeOut)
+      * (1.24 - Math.pow(height, 1.38) * 0.50);
+    const terracedY = (Math.floor(rawStep) + THREE.MathUtils.smoothstep(stepFrac, 0.08, 0.78)) / strataLevels - 0.5;
+    const sculptedY = THREE.MathUtils.lerp(y, terracedY, 0.36) * (0.95 + primaryRidge * 0.09);
+    const cappedY = sculptedY > 0.36 ? 0.36 + (sculptedY - 0.36) * 0.45 : sculptedY;
+    const groundedY = cappedY < -0.44 ? -0.44 + (cappedY + 0.44) * 0.25 : cappedY;
+    const crestShift = 0.09 * height * height;
+    vertices.setXYZ(i, x * radialScale + crestShift, groundedY, z * radialScale - crestShift * 0.4);
   }
-  rockShape.computeVertexNormals();
-  const smoothFaces = rockShape.toNonIndexed();
+  const nonIndexed = rockShape.toNonIndexed();
   rockShape.dispose();
-  return smoothFaces;
+  const chiseled = toCreasedNormals(nonIndexed, Math.PI * 0.23);
+  nonIndexed.dispose();
+  return chiseled;
 }
 
 let hillsideRockShape: THREE.BufferGeometry | undefined;
@@ -1648,19 +1670,26 @@ function hillsideRock() {
 }
 
 function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
-  const [base, seam, rock, ridge] = (ctx.storm ? [0x19232d, 0x344653, 0x263640, 0x4b5c69]
-    : a === 'snow_pass' ? [0x493e3b, 0x74685f, 0x9b886f, 0xe5eef5]
-    : a === 'coast' ? [0x493a35, 0x6f6252, 0xa38c68, 0x94afa5]
-    : a === 'maling' ? [0x48352d, 0x765c44, 0xa78c61, 0x99ad8b]
-    : [0x414938, 0x79654a, 0xbb956b, 0xb3bdb0]).map(color => new THREE.Color(color));
+  const [base, seam, rock, ledgeCap] = (ctx.storm ? [0x202d38, 0x384a58, 0x4b6070, 0x627785]
+    : a === 'snow_pass' ? [0x3d4450, 0x5c6878, 0x7b8899, 0xe2eef7]
+    : a === 'coast' ? [0x4b4238, 0x736656, 0x9c896d, 0x68805d]
+    : a === 'maling' ? [0x4a3d32, 0x72604b, 0x968062, 0x5b764d]
+    : [0x4c473b, 0x786852, 0xa48e6e, 0x5c734b]).map(color => new THREE.Color(color));
+  const pineColors = ctx.storm ? [0x153a31, 0x235144]
+    : a === 'snow_pass' ? [0x2d4843, 0x3e5c55]
+    : [0x2c472f, 0x405d3a];
   cliffRockShape ??= makeCliffRockShape();
   const rockShape = cliffRockShape;
   const ray = new THREE.Raycaster();
   const color = new THREE.Color();
+  const normalMat = new THREE.Matrix3();
+  const worldNormal = new THREE.Vector3();
   // Split into sectors so offscreen mountains can be culled as a group.
   for (let sector = 0; sector < 6; sector++) {
     const rocks = new THREE.Group();
     rocks.name = 'outer-cliff-sector';
+    const cliffFoliage = new THREE.Group();
+    cliffFoliage.name = 'outer-cliff-foliage';
     const faces = new Set<THREE.BufferGeometry>();
     for (let i = 0; i < 7; i++) {
       const angle = (sector + i / 7) * Math.PI / 3;
@@ -1671,38 +1700,76 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
       const width = 5 + ctx.rand() * 4;
       if (!landmark(ctx, x, z, width * 0.56)) continue;
       const height = (a === 'coast' ? 3.4 : 7) + ctx.rand() * 6;
-      const shadow = contactShadow(width * 1.6, width * 1.35);
+      const shadow = contactShadow(width * 1.65, width * 1.4);
       shadow.position.set(x, 0.034, z);
       rocks.add(shadow);
       const radialX = Math.cos(angle);
       const radialZ = Math.sin(angle);
       const cliffMeshes = [
-        part(rocks, rockShape.clone(), 0xffffff, x - radialX * 1.7, height * 0.13, z - radialZ * 1.7,
-          width * 1.14, height * 0.68, width * 0.92, 0.16, -angle - 0.35),
-        part(rocks, rockShape.clone(), 0xffffff, x, height * 0.27, z, width * 1.3, height * 1.18, width, 0.14, -angle),
-        part(rocks, rockShape.clone(), 0xffffff, x - radialX * 0.56, height * 0.48, z - radialZ * 0.56,
-          width, height * 0.98, width * 0.83, 0, -angle + 0.4)
+        part(rocks, rockShape.clone(), 0xffffff, x - radialX * 1.75, height * 0.14, z - radialZ * 1.75,
+          width * 1.18, height * 0.66, width * 0.94, 0.14, -angle - 0.42),
+        part(rocks, rockShape.clone(), 0xffffff, x, height * 0.30, z, width * 1.34, height * 1.24, width * 1.04, 0.10, -angle),
+        part(rocks, rockShape.clone(), 0xffffff, x - radialX * 0.56, height * 0.50, z - radialZ * 0.56,
+          width * 0.96, height * 1.02, width * 0.82, -0.06, -angle + 0.48),
+        // Jagged base talus rock shoulder to break up the cliff-to-meadow seam
+        part(rocks, rockShape.clone(), 0xffffff, x - radialX * (width * 0.48) - radialZ * 1.1, height * 0.08,
+          z - radialZ * (width * 0.48) + radialX * 1.1, width * 0.52, height * 0.34, width * 0.46, 0.18, -angle + 1.1)
       ];
       for (const mesh of cliffMeshes) {
         const geometry = mesh.geometry;
         faces.add(geometry);
         const points = geometry.attributes.position;
+        const normals = geometry.attributes.normal;
         const colors = new Float32Array(points.count * 3);
         const uv = new Float32Array(points.count * 2);
         const point = new THREE.Vector3();
+        normalMat.getNormalMatrix(mesh.matrix);
         for (let v = 0; v < points.count; v++) {
           point.fromBufferAttribute(points, v).applyMatrix4(mesh.matrix);
-          const h = point.y / height + 0.035 * Math.sin(point.x * 1.7 + point.z * 0.8);
-          color.copy(base).lerp(seam, THREE.MathUtils.smoothstep(h, 0.10, 0.28))
-            .lerp(rock, THREE.MathUtils.smoothstep(h, 0.34, 0.45))
-            .lerp(ridge, THREE.MathUtils.smoothstep(h, a === 'snow_pass' ? 0.74 : 0.67, 0.86));
-          color.multiplyScalar(0.95 + 0.05 * Math.sin(h * 69 + Math.sin(point.z * 1.3)));
+          worldNormal.fromBufferAttribute(normals, v).applyMatrix3(normalMat).normalize();
+          const h = THREE.MathUtils.clamp(point.y / height + 0.04 * Math.sin(point.x * 1.3 + point.z * 1.1), 0, 1.25);
+          // Sheer rock faces stay weathered granite/sandstone; upward ledges catch alpine moss or snow!
+          const upward = THREE.MathUtils.smoothstep(worldNormal.y, a === 'snow_pass' ? 0.42 : 0.46, a === 'snow_pass' ? 0.68 : 0.74);
+          const capWeight = upward * THREE.MathUtils.smoothstep(h, a === 'snow_pass' ? 0.22 : 0.26, a === 'snow_pass' ? 0.52 : 0.60);
+          color.copy(base)
+            .lerp(seam, THREE.MathUtils.smoothstep(h, 0.08, 0.26))
+            .lerp(rock, THREE.MathUtils.smoothstep(h, 0.26, 0.56))
+            .lerp(ledgeCap, capWeight);
+          // Grounded footing AO + sedimentary strata contrast without crushing shaded cliff faces to black
+          const footingAO = THREE.MathUtils.lerp(0.74, 1.0, THREE.MathUtils.smoothstep(h, 0.0, 0.22));
+          const strataBand = 0.89 + 0.11 * Math.sin(point.y * 2.7 + Math.sin(point.x * 0.6 + point.z * 0.5) * 1.4);
+          const gullyShade = 0.92 + 0.08 * Math.max(0, worldNormal.y);
+          color.multiplyScalar(footingAO * strataBand * gullyShade);
           color.toArray(colors, v * 3);
-          uv[v * 2] = (point.x * -radialZ + point.z * radialX) * 0.23;
-          uv[v * 2 + 1] = point.y * 0.24 + (point.x * radialX + point.z * radialZ) * 0.12;
+          const along = point.x * -radialZ + point.z * radialX;
+          const depth = point.x * radialX + point.z * radialZ;
+          uv[v * 2] = (Math.abs(worldNormal.y) > 0.7 ? along * 0.26 + depth * 0.18 : along * 0.34);
+          uv[v * 2 + 1] = (Math.abs(worldNormal.y) > 0.7 ? depth * 0.26 : point.y * 0.36 + depth * 0.08);
         }
         geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      }
+      // Scatter miniature gnarled pines on upper ledges & crag shoulders for unmistakable mountain scale
+      if (i % 2 === 0 && height > 4.2) {
+        cliffMeshes.forEach(mesh => mesh.updateMatrixWorld(true));
+        for (let p = 0; p < 2; p++) {
+          const offsetSide = (p === 0 ? -1 : 1) * width * (0.22 + ctx.rand() * 0.16);
+          const px = x - radialX * (width * (0.18 + p * 0.16)) - radialZ * offsetSide;
+          const pz = z - radialZ * (width * (0.18 + p * 0.16)) + radialX * offsetSide;
+          ray.set(new THREE.Vector3(px, height * 1.6, pz), new THREE.Vector3(0, -1, 0));
+          const hit = ray.intersectObjects(cliffMeshes)[0];
+          if (!hit || hit.point.y < 1.1) continue;
+          const s = 0.48 + ctx.rand() * 0.32;
+          beam(cliffFoliage, wood, [px, hit.point.y - 0.18, pz], [px - radialX * 0.18, hit.point.y + s * 0.95, pz - radialZ * 0.18], s * 0.17, true);
+          part(cliffFoliage, rockGeo, canopyMaterial(pineColors[p % pineColors.length]),
+            px - radialX * 0.2, hit.point.y + s * 0.95, pz - radialZ * 0.2, s * 1.35, s * 0.56, s * 1.25, 0, angle + p);
+          part(cliffFoliage, rockGeo, canopyMaterial(pineColors[(p + 1) % pineColors.length]),
+            px - radialX * 0.14, hit.point.y + s * 1.32, pz - radialZ * 0.14, s * 0.92, s * 0.44, s * 0.88, 0, angle - p);
+          if (a === 'snow_pass') {
+            part(cliffFoliage, rockGeo, canopyMaterial(0xe2ecf4),
+              px - radialX * 0.15, hit.point.y + s * 1.48, pz - radialZ * 0.15, s * 0.78, s * 0.22, s * 0.74);
+          }
+        }
       }
       if (a === 'hangu' && i % 3 === 0) {
         const deckY = height * 0.38;
@@ -1731,6 +1798,11 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
       }
     }
     batch(rocks, cliffMaterial(ctx.storm), faces);
+    if (cliffFoliage.children.length > 0) {
+      batch(cliffFoliage);
+      freeze(cliffFoliage);
+      rocks.add(cliffFoliage);
+    }
     freeze(rocks);
     g.add(rocks);
   }

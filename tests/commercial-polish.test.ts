@@ -10,7 +10,7 @@ import { createFireBloomTexture, createReliefTextures, surfaceNormalMap, surface
 import { applyBakedArchitecturalAO } from '../src/game/zhanguoProps3d';
 
 describe('commercial polish regressions', () => {
-  it.each(['stoneBrick', 'roofTile', 'timberWood', 'bronzeMetal', 'flagstone', 'snow'] as const)(
+  it.each(['stoneBrick', 'roofTile', 'timberWood', 'bronzeMetal', 'flagstone', 'snow', 'cliffRock'] as const)(
     'caches a color-space-correct %s albedo and unit-length Sobel normal map',
     kind => {
       const pair = createReliefTextures(kind);
@@ -63,18 +63,18 @@ describe('commercial polish regressions', () => {
     geometry.dispose();
   });
 
-  it('keeps the package, app, service worker and asset queries on 3.0.4', () => {
+  it('keeps the package, app, service worker and asset queries on 3.0.5', () => {
     const read = (file: string) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-    expect(JSON.parse(read('package.json')).version).toBe('3.0.4');
-    expect(JSON.parse(read('package-lock.json')).packages[''].version).toBe('3.0.4');
-    expect(read('index.html')).toContain('<span>v3.0.4</span>');
-    expect(read('public/sw.js')).toContain("CACHE_NAME = 'zhanguo-3d-v3.0.4'");
-    expect(read('src/main.ts')).toContain('zhanguo-3d-v3.0.4-replay');
+    expect(JSON.parse(read('package.json')).version).toBe('3.0.5');
+    expect(JSON.parse(read('package-lock.json')).packages[''].version).toBe('3.0.5');
+    expect(read('index.html')).toContain('<span>v3.0.5</span>');
+    expect(read('public/sw.js')).toContain("CACHE_NAME = 'zhanguo-3d-v3.0.5'");
+    expect(read('src/main.ts')).toContain('zhanguo-3d-v3.0.5-replay');
     for (const file of ['index.html', 'public/sw.js', 'src/style.css', 'src/game/assets3d.ts',
       'src/game/audio.ts', 'src/game/levels.ts', 'src/game/war3dEngine.ts']) {
       const queries = [...read(file).matchAll(/\?v=(\d+\.\d+\.\d+)/g)];
       expect(queries.length).toBeGreaterThan(0);
-      expect(new Set(queries.map(query => query[1]))).toEqual(new Set(['3.0.4']));
+      expect(new Set(queries.map(query => query[1]))).toEqual(new Set(['3.0.5']));
     }
   });
 
@@ -236,7 +236,7 @@ describe('production PWA integrity', () => {
     };
     const caches = {
       open: vi.fn(async () => cache),
-      keys: async () => ['zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3', 'zhanguo-3d-v3.0.4', 'another-app'],
+      keys: async () => ['zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3', 'zhanguo-3d-v3.0.5', 'another-app'],
       delete: vi.fn()
     };
     const fetch = vi.fn(async () => new Response('network shell'));
@@ -260,7 +260,7 @@ describe('production PWA integrity', () => {
     expect(caches.delete.mock.calls.flat()).toEqual([
       'zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3'
     ]);
-    expect(caches.open).toHaveBeenCalledWith('zhanguo-3d-v3.0.4');
+    expect(caches.open).toHaveBeenCalledWith('zhanguo-3d-v3.0.5');
     expect(claim).toHaveBeenCalledOnce();
     function request(url: string, mode = 'same-origin', method = 'GET') {
       let response: Promise<Response> | undefined;
