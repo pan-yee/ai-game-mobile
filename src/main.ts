@@ -10,7 +10,7 @@ import { isAssets3DReady, preload3DAssets } from './game/assets3d.ts';
 import { AudioSystem } from './game/audio.ts';
 import { BATTLE_ROLE_LABELS, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage, getRecommendedPower } from './game/campaigns50.ts';
 import { SIEGE_TACTICS, SIEGE_TACTIC_MAP, type TacticDoctrine } from './game/siegeTactics.ts';
-import { ARMY_BURST_ALLOWANCE, GRAND_SIEGE_COST, RECRUIT_SQUADS, type RecruitSquad } from './game/war3dEngine.ts';
+import { ARMY_BURST_ALLOWANCE, GRAND_SIEGE_COST, RECRUIT_SQUADS, type ManualArmyStance, type RecruitSquad } from './game/war3dEngine.ts';
 import {
   computeAccountPower,
   computeIdleGranaryReward,
@@ -159,6 +159,8 @@ const minimapCanvas = $<HTMLCanvasElement>('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d')!;
 const btnQualityEl = $<HTMLButtonElement>('btn-quality');
 const btnAutoBattleEl = $<HTMLButtonElement>('btn-auto-battle');
+const manualCommandBar = $<HTMLElement>('manual-command-bar');
+const manualStanceButtons = manualCommandBar.querySelectorAll<HTMLButtonElement>('[data-manual-stance]');
 const hudAutoIntentEl = $<HTMLElement>('hud-auto-intent');
 const btnQuickBuildEl = $<HTMLButtonElement>('btn-quick-build');
 const guideBarEl = $<HTMLElement>('guide-bar');
@@ -238,9 +240,11 @@ function ensureScene3D(): War3DScene {
         }
       },
       onGroundTap: (wx, wz) => {
-        engine.notifyManualControl(4.5);
-        engine.hero.moveTargetX = wx;
-        engine.hero.moveTargetZ = wz;
+        engine.issueManualGroundOrder(wx, wz);
+        controlsHintEl.classList.add('hidden');
+      },
+      onSelectCamp: (campId) => {
+        engine.issueManualCampOrder(campId);
         controlsHintEl.classList.add('hidden');
       }
     });
@@ -319,6 +323,16 @@ function drawMinimap(): void {
     minimapCtx.strokeStyle = c.captured ? '#4ef5a8' : '#fff';
     minimapCtx.lineWidth = c.captured ? 2 : 1;
     minimapCtx.strokeRect(pt.x - 4, pt.y - 4, 8, 8);
+    if (!c.destroyed && c.id === engine.manualTargetCampId) {
+      const pulse = (1 + Math.sin(engine.time * 6)) / 2;
+      for (const [color, width] of [['#e82f49', 3.5], ['#ffd66e', 1.2]] as const) {
+        minimapCtx.strokeStyle = color;
+        minimapCtx.lineWidth = width;
+        minimapCtx.beginPath();
+        minimapCtx.arc(pt.x, pt.y, 7 + pulse * 2, 0, Math.PI * 2);
+        minimapCtx.stroke();
+      }
+    }
     if (c.captured) {
       minimapCtx.fillStyle = '#184534';
       minimapCtx.fillRect(pt.x - 1, pt.y - 1, 2, 2);
@@ -369,6 +383,21 @@ function drawMinimap(): void {
     minimapCtx.lineTo(pt.x - 4, pt.y);
     minimapCtx.closePath();
     minimapCtx.fill();
+  }
+
+  if (!engine.autoBattle && engine.manualRallyPoint) {
+    const pt = toMap(engine.manualRallyPoint.x, engine.manualRallyPoint.z);
+    minimapCtx.fillStyle = '#ffdf60';
+    minimapCtx.strokeStyle = '#49280b';
+    minimapCtx.lineWidth = 1.5;
+    minimapCtx.beginPath();
+    minimapCtx.moveTo(pt.x, pt.y - 6);
+    minimapCtx.lineTo(pt.x + 6, pt.y);
+    minimapCtx.lineTo(pt.x, pt.y + 6);
+    minimapCtx.lineTo(pt.x - 6, pt.y);
+    minimapCtx.closePath();
+    minimapCtx.fill();
+    minimapCtx.stroke();
   }
 
   // Hero position (bright white-gold ring)
@@ -911,10 +940,19 @@ function syncBattleHud(): void {
 
   // Autonomous Commander HUD state & Foolproof 1-Tap Quick Build/Upgrade button
   btnAutoBattleEl.classList.toggle('active', engine.autoBattle);
-  btnAutoBattleEl.textContent = engine.autoBattle ? '🤖 巡战' : '🖐️ 手动';
+  btnAutoBattleEl.textContent = engine.autoBattle ? '🤖 自动作战' : '🎖️ 手动指挥';
+  btnAutoBattleEl.title = engine.autoBattle
+    ? '当前为默认自动作战，点击一键切为手动亲自指挥'
+    : '当前为手动亲自指挥，点击一键切回自动作战';
+  btnAutoBattleEl.setAttribute('aria-pressed', String(engine.autoBattle));
+  document.body.classList.toggle('manual-mode', !engine.autoBattle);
+  manualCommandBar.classList.toggle('hidden', engine.autoBattle);
+  for (const button of manualStanceButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.manualStance === engine.manualStance));
+  }
   hudAutoIntentEl.textContent = engine.autoBattle
     ? `🤖 自动升级中 · ${engine.autoIntentText}`
-    : '🖐️ 手动操马模式（点击顶部可重开巡战）';
+    : engine.autoIntentText;
 
   const rec = engine.getBestBuildRecommendation();
   if (rec) {
@@ -1882,12 +1920,9 @@ minimapCanvas.addEventListener('pointerdown', (e) => {
   const worldZ = nz * 48 - 24;
   if (Math.hypot(worldX, worldZ) < 11) {
     engine.focusCameraHome();
-    syncBattleHud();
   }
-  engine.notifyManualControl(5.0);
-  engine.hero.moveTargetX = Math.max(-22, Math.min(22, worldX));
-  engine.hero.moveTargetZ = Math.max(-22, Math.min(22, worldZ));
-  audio.play('march');
+  engine.issueManualGroundOrder(worldX, worldZ);
+  syncBattleHud();
 });
 
 $<HTMLButtonElement>('btn-next-wave').addEventListener('click', () => {
@@ -1904,6 +1939,19 @@ btnAutoBattleEl.addEventListener('click', () => {
   engine.toggleAutoBattle();
   syncBattleHud();
 });
+
+$<HTMLButtonElement>('btn-return-auto').addEventListener('click', () => {
+  engine.setAutoBattle(true);
+  syncBattleHud();
+  btnAutoBattleEl.focus();
+});
+
+for (const button of manualStanceButtons) {
+  button.addEventListener('click', () => {
+    engine.setManualStance(button.dataset.manualStance as ManualArmyStance);
+    syncBattleHud();
+  });
+}
 
 $<HTMLButtonElement>('btn-speed').addEventListener('click', (e) => {
   engine.speedMult = engine.speedMult === 1 ? 2 : 1;
@@ -2073,12 +2121,40 @@ declare global {
       toggleCounterAttack: () => boolean;
       toggleElevationGrid: () => boolean;
       getPads: () => BuildPad[];
+      setAutoBattle: War3DEngine['setAutoBattle'];
+      setManualStance: War3DEngine['setManualStance'];
+      issueManualGroundOrder: War3DEngine['issueManualGroundOrder'];
+      issueManualCampOrder: War3DEngine['issueManualCampOrder'];
+      getManualCommandState: () => Pick<War3DEngine, 'autoBattle' | 'manualStance' | 'manualRallyPoint' | 'manualTargetCampId'>;
     };
   }
 }
 
 window.__OHMYGAME_PLAYTEST__ = {
   snapshot: () => engine.snapshot(),
+  setAutoBattle: (enabled) => {
+    engine.setAutoBattle(enabled);
+    syncBattleHud();
+  },
+  setManualStance: (stance) => {
+    engine.setManualStance(stance);
+    syncBattleHud();
+  },
+  issueManualGroundOrder: (x, z) => {
+    engine.issueManualGroundOrder(x, z);
+    syncBattleHud();
+  },
+  issueManualCampOrder: (campId) => {
+    const accepted = engine.issueManualCampOrder(campId);
+    syncBattleHud();
+    return accepted;
+  },
+  getManualCommandState: () => ({
+    autoBattle: engine.autoBattle,
+    manualStance: engine.manualStance,
+    manualRallyPoint: engine.manualRallyPoint && { ...engine.manualRallyPoint },
+    manualTargetCampId: engine.manualTargetCampId
+  }),
   getCameraFocusState: () => ({
     siegeFocusCampId: engine.siegeFocusCampId,
     siegeCaptureHoldTimer: engine.siegeCaptureHoldTimer,

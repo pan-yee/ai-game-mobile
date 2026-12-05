@@ -28,6 +28,7 @@ import type { HeroWeaponId } from './weapons';
 export interface Scene3DHandlers {
   onSelectPad: (padId: string | null) => void;
   onGroundTap: (worldX: number, worldZ: number) => void;
+  onSelectCamp: (campId: string) => void;
 }
 
 const CAM_OFFSET = new THREE.Vector3(16, 19, 16);
@@ -86,9 +87,9 @@ interface CampVisual {
   hoistTimer: number;
   defendersGroup: THREE.Object3D | null;
   nameEl: HTMLSpanElement;
-  barTrack: HTMLDivElement;
+  barTrack: HTMLSpanElement;
   labelObj: CSS2DObject;
-  hpBarEl: HTMLDivElement;
+  hpBarEl: HTMLSpanElement;
   lastHpPct: number;
 }
 
@@ -207,6 +208,8 @@ export class War3DScene {
   private hemi!: THREE.HemisphereLight;
   private sun!: THREE.DirectionalLight;
   private terrainGroup = new THREE.Group();
+  private manualRallyMarker = new THREE.Group();
+  private manualCampRing = new THREE.Group();
 
   // Performance: throttle shadow map recompute on mobile (2x faster GPU frame time!)
   private shadowEvery = MOBILE ? 2 : 1;
@@ -318,6 +321,7 @@ export class War3DScene {
     this.buildCoinPool();
     this.buildRangeRing();
     this.buildAutoRouteVisuals();
+    this.buildManualMarkers();
     this.rebuildWorldHooks();
     this.bindInput();
     this.resize();
@@ -992,13 +996,17 @@ export class War3DScene {
       freezeStatic(dirt);
       group.add(dirt);
 
-      const campEl = document.createElement('div');
+      const campEl = document.createElement('button');
+      campEl.type = 'button';
       campEl.className = 'world-camp-tag';
+      campEl.addEventListener('click', () => {
+        if (!camp.destroyed) this.handlers.onSelectCamp(camp.id);
+      });
       const hpTextEl = document.createElement('span');
       hpTextEl.textContent = `⛺ ${camp.name}`;
-      const barTrack = document.createElement('div');
+      const barTrack = document.createElement('span');
       barTrack.className = 'wct-track';
-      const hpBarEl = document.createElement('div');
+      const hpBarEl = document.createElement('span');
       hpBarEl.className = 'wct-fill';
       hpBarEl.style.background = `#${camp.color.toString(16).padStart(6, '0')}`;
       barTrack.appendChild(hpBarEl);
@@ -1018,6 +1026,49 @@ export class War3DScene {
         defendersGroup: intactGroup.getObjectByName('enemy-defenders') ?? null,
         nameEl: hpTextEl, barTrack, labelObj, hpBarEl, lastHpPct: 100
       });
+    }
+  }
+
+  private buildManualMarkers(): void {
+    const gold = new THREE.MeshBasicMaterial({ color: '#ffd866', toneMapped: false, side: THREE.DoubleSide });
+    const crimson = new THREE.MeshBasicMaterial({ color: '#e92f50', toneMapped: false, side: THREE.DoubleSide });
+    const ring = (inner: number, outer: number, material: THREE.MeshBasicMaterial, y: number) => {
+      const mesh = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 64), material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = y;
+      return mesh;
+    };
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 2.7, 8), gold);
+    pole.position.y = 1.35;
+    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.14), gold);
+    finial.position.y = 2.74;
+    const pennant = new THREE.Shape();
+    pennant.moveTo(0, 0);
+    pennant.lineTo(1.35, 0.28);
+    pennant.lineTo(0, 0.7);
+    pennant.closePath();
+    const flag = new THREE.Mesh(new THREE.ShapeGeometry(pennant), gold);
+    flag.position.set(0, 1.89, 0);
+    this.manualRallyMarker.add(ring(1.26, 1.43, gold, 0.16), pole, finial, flag);
+    this.manualCampRing.add(ring(4.1, 4.42, crimson, 0.17), ring(4.42, 4.53, gold, 0.17));
+    this.manualRallyMarker.visible = this.manualCampRing.visible = false;
+    this.scene.add(this.manualRallyMarker, this.manualCampRing);
+  }
+
+  private syncManualMarkers(t: number): void {
+    const rally = this.engine.manualRallyPoint;
+    this.manualRallyMarker.visible = !this.engine.autoBattle && rally !== null;
+    if (rally && this.manualRallyMarker.visible) {
+      this.manualRallyMarker.position.set(rally.x, 0, rally.z);
+      this.manualRallyMarker.rotation.y = this.camera.rotation.y;
+      this.manualRallyMarker.children[0].scale.setScalar(1 + Math.sin(t * 5) * 0.12);
+    }
+    const target = this.engine.camps.find(c => c.id === this.engine.manualTargetCampId && !c.destroyed);
+    this.manualCampRing.visible = target !== undefined;
+    if (target) {
+      this.manualCampRing.position.set(target.x, 0, target.z);
+      const pulse = 1 + Math.sin(t * 6) * 0.06;
+      this.manualCampRing.scale.set(pulse, 1, pulse);
     }
   }
 
@@ -1342,6 +1393,7 @@ export class War3DScene {
         vis.nameEl.textContent = camp.captured ? `🚩 已攻占·悬「${this.engine.playerFactionChar}」旗 (+税入)` : `⛺ ${camp.name}`;
         vis.labelObj.position.set(0, camp.captured ? 3.3 : 4.35, camp.captured ? 2.75 : 0);
         vis.labelObj.element.classList.toggle('occupied', camp.captured);
+        (vis.labelObj.element as HTMLButtonElement).disabled = camp.captured;
         vis.barTrack.hidden = camp.captured;
       }
       for (const flag of camp.captured ? vis.occupationFlags : vis.flags) {
@@ -1371,6 +1423,7 @@ export class War3DScene {
     this.syncVfx();
     this.syncChests(t);
     this.syncAutoRoute(t);
+    this.syncManualMarkers(t);
     this.updateJuice(animDt);
     this.updateWeather(animDt, t);
 

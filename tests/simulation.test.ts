@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ALLUSIONS_100, BOND_INFO } from '../src/game/allusions100.ts';
 import { CAMPAIGNS_10, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage } from '../src/game/campaigns10.ts';
 import { getRecommendedPower } from '../src/game/campaigns50.ts';
@@ -535,6 +535,139 @@ describe('War3DEngine + @wardspire/core Simulation', () => {
     }
     const totalLevelsAfter = engine.pads.reduce((sum, p) => sum + p.level, 0);
     expect(totalLevelsAfter).toBeGreaterThan(totalLevelsBefore + 1);
+  });
+});
+
+describe('Manual Commander', () => {
+  function advance(engine: War3DEngine, ticks: number): void {
+    for (let i = 0; i < ticks; i++) engine.step(0.05);
+  }
+
+  function newRun() {
+    const meta = structuredClone(DEFAULT_META);
+    const engine = new War3DEngine(meta);
+    engine.gold = 500;
+    engine.prepTimer = 60;
+    return { engine, meta };
+  }
+
+  it('starts every run in auto mode with no manual orders', () => {
+    const { engine, meta } = newRun();
+    expect(engine.autoBattle).toBe(true);
+    engine.setAutoBattle(false);
+    engine.issueManualCampOrder(engine.camps[0].id);
+    engine.startNewRun('baiqi', meta);
+    expect(engine).toMatchObject({
+      autoBattle: true, manualStance: 'follow', manualRallyPoint: null, manualTargetCampId: null
+    });
+  });
+
+  it('stops a running siege plan, stand-to-build, spending and automatic casts', () => {
+    const { engine, meta } = newRun();
+    engine.startNewRun('baiqi', meta, 12);
+    engine.gold = 500;
+    engine.autoUpgrade = false;
+    engine.triggerNextWaveNow();
+    advance(engine, 200);
+    expect(engine.waveActive).toBe(true);
+    engine.ended = engine.awaitingDraft = false;
+    engine.gold = 500;
+    expect(engine.leadArmyToSiege(false)).toBe(true);
+    expect(engine.autoPlanWaypoints.length).toBeGreaterThan(0);
+    expect(engine.toggleAutoBattle()).toBe(false);
+    engine.setAutoBattle(false); // Idempotent
+    expect(engine).toMatchObject({ autoPlanWaypoints: [], manualOverrideTimer: 0, manualStance: 'follow' });
+    expect(engine.hero).toMatchObject({ moveTargetX: null, moveTargetZ: null });
+
+    const build = vi.spyOn(engine, 'buildOrUpgradePad');
+    const expand = vi.spyOn(engine, 'upgradeCityProsperity');
+    const recruit = vi.spyOn(engine, 'recruitSquad');
+    const ultimate = vi.spyOn(engine, 'castHeroUltimate');
+    const stratagem = vi.spyOn(engine, 'castStratagem');
+    const tactic = vi.spyOn(engine, 'castTactic');
+    const grandSiege = vi.spyOn(engine, 'launchGrandSiege');
+    engine.autoUpgrade = true;
+    engine.gold = 500;
+    engine.heroRage = 100;
+    const { x, z } = engine.pads.find(pad => !pad.kind)!;
+    Object.assign(engine.hero, { x, z });
+    advance(engine, 80);
+    expect(engine.hero).toMatchObject({ x, z });
+    expect(engine.heroRage).toBe(100);
+    for (const action of [build, expand, recruit, ultimate, stratagem, tactic, grandSiege]) {
+      expect(action).not.toHaveBeenCalled();
+    }
+  });
+
+  it('marches the hero and recruited troops to a spread rally formation', () => {
+    const { engine } = newRun();
+    engine.setAutoBattle(false);
+    expect(engine.recruitSquad('vanguard')).toBe(true);
+    engine.issueManualGroundOrder(8, -6);
+    expect(engine).toMatchObject({ manualStance: 'rally', manualRallyPoint: { x: 8, z: -6 } });
+    expect(engine.hero).toMatchObject({ moveTargetX: 8, moveTargetZ: -6 });
+    advance(engine, 100);
+    expect(Math.hypot(engine.hero.x - 8, engine.hero.z + 6)).toBeLessThan(0.7);
+    for (const troop of engine.allies) {
+      expect(Math.hypot(troop.x - 8, troop.z + 6)).toBeLessThan(2.5);
+    }
+    expect(new Set(engine.allies.map(troop => troop.x.toFixed(1))).size).toBe(5);
+  });
+
+  it('clamps ground taps and preserves the temporary steering override in auto mode', () => {
+    const { engine } = newRun();
+    engine.issueManualGroundOrder(80, 80);
+    expect(engine).toMatchObject({ autoBattle: true, manualOverrideTimer: 4.5, manualRallyPoint: null });
+    expect(engine.hero).toMatchObject({ moveTargetX: 22, moveTargetZ: 22 });
+  });
+
+  it('focuses an exact enemy city from a camp order or nearby ground tap and clears it on capture', () => {
+    const { engine } = newRun();
+    engine.setAutoBattle(false);
+    engine.recruitSquad('vanguard');
+    const camp = engine.camps[1];
+    expect(engine.issueManualCampOrder('unknown')).toBe(false);
+    expect(engine.issueManualCampOrder(camp.id)).toBe(true);
+    expect(engine).toMatchObject({
+      manualStance: 'assault', manualTargetCampId: camp.id, siegeFocusCampId: camp.id, counterAttackMode: true
+    });
+    expect(engine.allies.every(troop => troop.siegeCamp === camp.id)).toBe(true);
+    engine.setManualStance('follow');
+    engine.issueManualGroundOrder(camp.x, camp.z);
+    expect(engine.manualTargetCampId).toBe(camp.id);
+    camp.hp = 1;
+    advance(engine, 120);
+    expect(camp.captured).toBe(true);
+    expect(engine.manualTargetCampId).toBeNull();
+    expect(engine.issueManualCampOrder(camp.id)).toBe(false);
+  });
+
+  it('changes stances and clears manual orders when autonomous play resumes', () => {
+    const { engine } = newRun();
+    engine.recruitSquad('vanguard');
+    engine.setManualStance('follow');
+    expect(engine).toMatchObject({ autoBattle: false, manualStance: 'follow', counterAttackMode: false });
+    engine.setManualStance('defend');
+    expect(engine).toMatchObject({ manualStance: 'defend', siegeFocusCampId: null });
+    advance(engine, 100);
+    for (const troop of engine.allies) {
+      expect(Math.hypot(troop.x, troop.z)).toBeGreaterThan(7.7);
+      expect(Math.hypot(troop.x, troop.z)).toBeLessThan(10.3);
+    }
+    engine.setManualStance('assault');
+    expect(engine).toMatchObject({ manualStance: 'assault', counterAttackMode: true });
+    expect(engine.manualTargetCampId).toBeTruthy();
+    engine.setAutoBattle(true);
+    expect(engine).toMatchObject({ autoBattle: true, manualTargetCampId: null, manualRallyPoint: null });
+    engine.setAutoBattle(false);
+    engine.issueManualGroundOrder(8, -6);
+    expect(engine.manualRallyPoint).not.toBeNull();
+    engine.setAutoBattle(true);
+    expect(engine.manualRallyPoint).toBeNull();
+    const { x, z } = engine.hero;
+    advance(engine, 70);
+    expect(Math.hypot(engine.hero.x - x, engine.hero.z - z)).toBeGreaterThan(0.7);
+    expect(engine.stats.towersBuilt).toBeGreaterThan(0);
   });
 });
 

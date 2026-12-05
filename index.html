@@ -164,8 +164,8 @@
           </div>
 
           <div class="hud-right">
-            <button id="btn-auto-battle" class="hud-icon-btn active" type="button" title="开关主公自主战斗与自动规划路线">
-              🤖 巡战
+            <button id="btn-auto-battle" class="hud-icon-btn active" type="button" aria-pressed="true" title="当前为默认自动作战，点击一键切为手动亲自指挥">
+              🤖 自动作战
             </button>
             <button id="btn-toggle-grid" class="hud-icon-btn" type="button" title="显示 Wardspire 24×24 高程网格">
               ⛰️ 高程
@@ -269,6 +269,12 @@
               <button id="btn-city-prosperity" type="button">🏛️ 扩建王城</button>
             </div>
           </section>
+          <div id="manual-command-bar" class="hidden" role="group" aria-label="手动指挥">
+            <button type="button" data-manual-stance="follow" aria-pressed="true">🚩 随我冲锋</button>
+            <button type="button" data-manual-stance="defend" aria-pressed="false">🛡️ 固守本城</button>
+            <button type="button" data-manual-stance="assault" aria-pressed="false">⚔️ 全军破城</button>
+            <button type="button" id="btn-return-auto">🤖 切回自动</button>
+          </div>
           <div class="dock-top-row">
             <button id="btn-expand" class="btn-mini-pill" type="button" aria-controls="expand-drawer" aria-expanded="false">🏛️ 扩军发展</button>
             <button id="btn-quick-build" class="btn-quick-build" type="button" title="傻瓜式一键在最优位置建塔或升级">

@@ -1078,6 +1078,16 @@ body,
   white-space: nowrap;
 }
 
+.world-camp-tag:not(:disabled) {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.world-camp-tag:not(:disabled):is(:hover, :focus-visible) {
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+}
+
 .wct-track {
   width: 68px;
   height: 6px;
@@ -1087,6 +1097,7 @@ body,
 }
 
 .wct-fill {
+  display: block;
   height: 100%;
   width: 100%;
   transition: width 0.15s ease;
@@ -1212,6 +1223,21 @@ body,
   border-color: var(--gold);
   background: rgba(245, 206, 107, 0.25);
   color: var(--gold-bright);
+}
+
+#btn-auto-battle {
+  border-color: #ffb64e;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #701e2c, #983c1f);
+  color: #fff4cd;
+  box-shadow: 0 0 8px #fd721b70;
+  white-space: nowrap;
+}
+
+#btn-auto-battle.active {
+  border-color: #ebd37a;
+  background: linear-gradient(135deg, #12503e, #26704b);
+  box-shadow: 0 0 8px #73e5a860;
 }
 
 .hud-sub-strip {
@@ -1561,6 +1587,43 @@ body,
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+#manual-command-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid #a36b43;
+  border-radius: 10px;
+  background: #241a16f5;
+}
+
+#manual-command-bar button {
+  min-height: 30px;
+  padding: 4px 6px;
+  border: 1px solid #956145;
+  border-radius: 7px;
+  background: #40291f;
+  color: #ffedcd;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#manual-command-bar button[aria-pressed="true"] {
+  border-color: #ffd169;
+  background: #793323;
+}
+
+#manual-command-bar #btn-return-auto {
+  border-color: #80bf96;
+  border-radius: 999px;
+  background: #194c39;
 }
 
 .btn-counter {
@@ -2477,6 +2540,11 @@ body,
     width: auto;
     transform: none;
   }
+}
+
+@media (max-width: 760px) and (min-height: 481px) {
+  body.manual-mode #joystick-zone { bottom: 198px; }
+  body.manual-mode #pad-drawer { bottom: 194px; }
 }
 
 @media (max-height: 480px) {

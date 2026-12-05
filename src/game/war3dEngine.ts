@@ -40,6 +40,9 @@ const FIXED_DT = 1 / TICKS_PER_SECOND;
 export type GeneralId = 'baiqi' | 'sunbin' | 'limu';
 
 export type BattleMode = 'campaign' | 'daily' | 'endless';
+export type ManualArmyStance = 'follow' | 'defend' | 'assault' | 'rally';
+
+const MANUAL_INTENT = '🎖️ 手动指挥 · 点地集结 / 点敌城集火';
 
 export interface TreasureChest3D {
   id: number;
@@ -551,6 +554,9 @@ export class War3DEngine {
 
   // Autonomous Commander, Auto-Upgrade Steward & Path-Planning AI (ON by default!)
   autoBattle = true;
+  manualStance: ManualArmyStance = 'follow';
+  manualRallyPoint: { x: number; z: number } | null = null;
+  manualTargetCampId: string | null = null;
   autoUpgrade = true;
   manualOverrideTimer = 0;
   autoIntentText = '巡城备战 · 搜集刀币';
@@ -748,6 +754,10 @@ export class War3DEngine {
     this.killCombo = 0;
     this.killComboTimer = 0;
     this.activeBoss = null;
+    this.autoBattle = true;
+    this.manualStance = 'follow';
+    this.manualRallyPoint = null;
+    this.manualTargetCampId = null;
     this.manualOverrideTimer = 0;
     this.autoIntentText = '智能规划：搜集刀币与抢筑高台';
     this.autoPlanWaypoints = [];
@@ -1022,6 +1032,10 @@ export class War3DEngine {
   }
 
   toggleCounterAttack(): boolean {
+    if (!this.autoBattle) {
+      this.setManualStance(this.counterAttackMode ? 'defend' : 'assault');
+      return this.counterAttackMode;
+    }
     this.counterAttackMode = !this.counterAttackMode;
     if (!this.counterAttackMode) this.focusCameraHome();
     if (!this.counterAttackMode && this.ledSiege) {
@@ -1042,23 +1056,113 @@ export class War3DEngine {
   }
 
   toggleAutoBattle(): boolean {
-    this.autoBattle = !this.autoBattle;
+    this.setAutoBattle(!this.autoBattle);
+    return this.autoBattle;
+  }
+
+  setAutoBattle(enabled: boolean): void {
+    if (this.autoBattle === enabled) return;
+    this.autoBattle = enabled;
     this.manualOverrideTimer = 0;
-    if (!this.autoBattle) {
-      this.autoPlanWaypoints = [];
-      this.autoIntentText = '手动操马模式';
-    } else {
+    this.autoPlanWaypoints = [];
+    this.autoTargetPadId = this.autoTargetPadKind = null;
+    this.ledSiege = this.counterAttackMode = false;
+    this.hero.moveTargetX = this.hero.moveTargetZ = null;
+    this.manualStance = 'follow';
+    this.manualRallyPoint = null;
+    this.manualTargetCampId = null;
+    for (const troop of this.allies) troop.siegeCamp = undefined;
+    this.focusCameraHome();
+    if (enabled) {
       this.autoDecisionCd = 0;
       this.autoIntentText = '智能巡战已接管';
+    } else {
+      this.autoIntentText = MANUAL_INTENT;
+      for (const pad of this.pads) pad.standProgress = 0;
     }
     this.callbacks.onSfx?.('ui');
     this.callbacks.onToast?.(
-      this.autoBattle ? '智能巡战' : '手动模式',
-      this.autoBattle
-        ? '🤖 主公已开启自主战斗与路线规划（随时摇杆/点击可瞬时接管）'
-        : '🖐️ 已切换为纯手动控制模式'
+      enabled ? '自动作战' : '手动指挥',
+      enabled ? '🤖 已恢复自主路线与作战' : MANUAL_INTENT
     );
-    return this.autoBattle;
+  }
+
+  setManualStance(stance: ManualArmyStance): void {
+    this.setAutoBattle(false);
+    this.manualStance = stance;
+    if (stance === 'assault') {
+      const camp = this.camps.find(c => c.id === this.manualTargetCampId && !c.destroyed)
+        ?? this.nearestEnemyCity(this.hero.x, this.hero.z);
+      if (camp && this.issueManualCampOrder(camp.id)) return;
+      this.manualTargetCampId = null;
+      this.manualRallyPoint = null;
+      this.counterAttackMode = true;
+      this.callbacks.onToast?.('全军破城', '当前没有可进攻的敌城');
+    } else {
+      this.manualRallyPoint = stance === 'rally' ? this.manualRallyPoint ?? { x: this.hero.x, z: this.hero.z } : null;
+      this.manualTargetCampId = null;
+      this.counterAttackMode = this.ledSiege = false;
+      this.hero.moveTargetX = this.hero.moveTargetZ = null;
+      for (const troop of this.allies) troop.siegeCamp = undefined;
+      this.focusCameraHome();
+      this.callbacks.onToast?.('手动指挥', stance === 'defend'
+        ? '🛡️ 固守本城：全军回防王城！'
+        : stance === 'rally' ? '🚩 全军前往集结点！' : '🚩 随我冲锋：全军护卫主公！');
+    }
+    this.callbacks.onSfx?.('march');
+  }
+
+  issueManualGroundOrder(x: number, z: number): void {
+    x = clamp(x, -22, 22);
+    z = clamp(z, -22, 22);
+    const camp = this.nearestEnemyCity(x, z);
+    if (camp && Math.hypot(camp.x - x, camp.z - z) <= 4.6) {
+      this.issueManualCampOrder(camp.id);
+      return;
+    }
+    if (this.autoBattle) {
+      this.notifyManualControl();
+    } else {
+      this.manualStance = 'rally';
+      this.manualRallyPoint = { x, z };
+      this.manualTargetCampId = null;
+      this.counterAttackMode = this.ledSiege = false;
+      for (const troop of this.allies) troop.siegeCamp = undefined;
+      this.focusCameraHome();
+      this.callbacks.onToast?.('手动指挥', '🚩 全军前往集结点！');
+    }
+    this.hero.moveTargetX = x;
+    this.hero.moveTargetZ = z;
+    this.callbacks.onSfx?.('march');
+  }
+
+  issueManualCampOrder(campId: string): boolean {
+    const camp = this.camps.find(c => c.id === campId && !c.destroyed);
+    if (!camp) return false;
+    if (this.autoBattle) this.notifyManualControl();
+    this.manualTargetCampId = camp.id;
+    this.manualStance = 'assault';
+    this.manualRallyPoint = null;
+    this.counterAttackMode = true;
+    for (const troop of this.allies) {
+      if (troop.hp > 0) this.assignManualSiegeTroop(troop, camp);
+    }
+    const approach = this.fortressGate(camp, 3.8);
+    this.hero.moveTargetX = approach.x;
+    this.hero.moveTargetZ = approach.z;
+    if (!this.autoBattle) {
+      this.siegeCaptureHoldTimer = 0;
+      this.focusCameraOnCamp(camp.id);
+    }
+    this.callbacks.onSfx?.('horn');
+    this.callbacks.onToast?.('手动指挥', `🎯 全军集火：总攻「${camp.name}」！`);
+    return true;
+  }
+
+  private assignManualSiegeTroop(troop: AllyUnit, camp: EnemyCamp): void {
+    troop.siegeCamp = camp.id;
+    troop.siegeWaypoint = this.siegeRoad(camp).length - 1;
+    troop.siegeMarchDelay = 0;
   }
 
   notifyManualControl(duration = 4.5): void {
@@ -1185,9 +1289,10 @@ export class War3DEngine {
 
   private targetHeroSiege(camp: EnemyCamp): void {
     const point = this.fortressGate(camp, 3.8);
-    this.autoPlanWaypoints = this.buildSafeRoute(point.x, point.z);
-    this.hero.moveTargetX = this.autoPlanWaypoints[0].x;
-    this.hero.moveTargetZ = this.autoPlanWaypoints[0].z;
+    this.autoPlanWaypoints = this.autoBattle ? this.buildSafeRoute(point.x, point.z) : [];
+    const destination = this.autoPlanWaypoints[0] ?? point;
+    this.hero.moveTargetX = destination.x;
+    this.hero.moveTargetZ = destination.z;
     this.autoTargetPadId = this.autoTargetPadKind = null;
     this.autoIntentText = `亲率先锋：直取「${camp.name}」`;
   }
@@ -1203,6 +1308,11 @@ export class War3DEngine {
     }
     this.manualOverrideTimer = 0;
     this.targetHeroSiege(camp);
+    if (!this.autoBattle) {
+      this.manualStance = 'assault';
+      this.manualRallyPoint = null;
+      this.manualTargetCampId = camp.id;
+    }
     for (const troop of this.allies) {
       if (troop.hp <= 0 || troop.siegeCamp === camp.id) continue;
       troop.siegeCamp = camp.id;
@@ -1293,6 +1403,7 @@ export class War3DEngine {
     const camp = this.camps.find(c => !c.destroyed);
     if (!camp || !this.launchGrandSiegeAt(camp)) return false;
     if (focusCamera) {
+      if (!this.autoBattle) return this.issueManualCampOrder(camp.id);
       this.siegeCaptureHoldTimer = 0;
       this.focusCameraOnCamp(camp.id);
     }
@@ -1914,6 +2025,7 @@ export class War3DEngine {
     if (camp.hp <= 0) {
       camp.destroyed = true;
       camp.captured = true;
+      if (this.manualTargetCampId === camp.id) this.manualTargetCampId = null;
       if (this.siegeFocusCampId === camp.id) this.siegeCaptureHoldTimer = 3.2;
       camp.garrisonTimer = 9;
       this.gold += 35;
@@ -2127,14 +2239,15 @@ export class War3DEngine {
     if (Math.hypot(vx, vz) > 0.05) {
       this.hero.moveTargetX = null;
       this.hero.moveTargetZ = null;
-      this.manualOverrideTimer = 4.5;
-      this.autoPlanWaypoints = [];
-      this.autoIntentText = '手动操马中…';
+      if (this.autoBattle) {
+        this.notifyManualControl();
+        this.autoIntentText = '手动操马中…';
+      }
     } else {
       if (this.manualOverrideTimer > 0) {
         this.manualOverrideTimer = Math.max(0, this.manualOverrideTimer - dt);
       }
-      if (this.manualOverrideTimer <= 0) {
+      if (this.autoBattle && this.manualOverrideTimer <= 0) {
         const siegeTarget = this.ledSiege && this.counterAttackMode ? this.nearestEnemyCity(this.hero.x, this.hero.z) : undefined;
         if (siegeTarget) {
           this.autoDecisionCd -= dt;
@@ -2142,7 +2255,7 @@ export class War3DEngine {
             this.autoDecisionCd = 0.35;
             this.targetHeroSiege(siegeTarget);
           }
-        } else if (this.autoBattle) {
+        } else {
           this.updateAutoCommander(dt);
         }
       }
@@ -2154,7 +2267,7 @@ export class War3DEngine {
         if (d < 0.65) {
           this.hero.moveTargetX = null;
           this.hero.moveTargetZ = null;
-          if (this.autoPlanWaypoints.length > 1) {
+          if (this.autoBattle && this.autoPlanWaypoints.length > 1) {
             this.autoPlanWaypoints.shift();
             this.hero.moveTargetX = this.autoPlanWaypoints[0].x;
             this.hero.moveTargetZ = this.autoPlanWaypoints[0].z;
@@ -2196,7 +2309,7 @@ export class War3DEngine {
           ? this.autoTargetPadKind
           : undefined;
       const cost = this.getPadCost(pad, preferredKind);
-      if (d < 2.35 && cost !== null && this.gold >= cost) {
+      if (this.autoBattle && d < 2.35 && cost !== null && this.gold >= cost) {
         pad.standProgress = Math.min(1, pad.standProgress + dt * 1.65);
         if (pad.standProgress >= 1) {
           this.buildOrUpgradePad(pad.id, preferredKind);
@@ -2896,6 +3009,13 @@ export class War3DEngine {
   }
 
   private updateAllies(dt: number): void {
+    const manual = !this.autoBattle;
+    const orderedCamp = this.camps.find(c => c.id === this.manualTargetCampId && !c.destroyed);
+    if (!orderedCamp) this.manualTargetCampId = null;
+    let assaultCamp = manual && this.manualStance === 'assault'
+      ? orderedCamp ?? this.nearestEnemyCity(this.hero.x, this.hero.z) : undefined;
+    const defending = manual && this.manualStance === 'defend';
+    const anchor = defending ? { x: 0, z: 0 } : this.manualRallyPoint ?? this.hero;
     for (let i = this.allies.length - 1; i >= 0; i--) {
       const a = this.allies[i];
       if (a.hp <= 0) {
@@ -2912,7 +3032,13 @@ export class War3DEngine {
         }
       }
 
-      if (a.siegeCamp) {
+      if (assaultCamp?.destroyed) assaultCamp = this.nearestEnemyCity(this.hero.x, this.hero.z);
+      if (assaultCamp) {
+        if (a.siegeCamp !== assaultCamp.id) this.assignManualSiegeTroop(a, assaultCamp);
+        this.moveSiegeAlly(a, dt);
+        continue;
+      }
+      if (!manual && a.siegeCamp) {
         this.moveSiegeAlly(a, dt);
         continue;
       }
@@ -2921,10 +3047,11 @@ export class War3DEngine {
       let targetX = 0;
       let targetZ = 0;
       let nearestEnemy: EnemyUnit | null = null;
-      let bestD = this.counterAttackMode ? 8 : 16;
+      let bestD = manual ? Infinity : this.counterAttackMode ? 8 : 16;
 
       for (const e of this.enemies) {
         if (e.hp <= 0 || e.charmTimer > 0) continue;
+        if (manual && Math.hypot(e.x - anchor.x, e.z - anchor.z) > (defending ? 11 : 7.5)) continue;
         const d = Math.hypot(e.x - a.x, e.z - a.z);
         if (d < bestD) {
           bestD = d;
@@ -2951,6 +3078,21 @@ export class War3DEngine {
           }
           continue;
         }
+      } else if (manual) {
+        if (defending) {
+          const angle = i * Math.PI * (3 - Math.sqrt(5));
+          const radius = 8 + (i % 3);
+          targetX = Math.cos(angle) * radius;
+          targetZ = Math.sin(angle) * radius;
+        } else {
+          const row = Math.floor(i / 5);
+          const columns = Math.min(5, this.allies.length - row * 5);
+          const halfWidth = (columns - 1) * 0.55;
+          const halfDepth = (Math.ceil(this.allies.length / 5) - 1) * 0.55;
+          targetX = clamp(anchor.x, -22 + halfWidth, 22 - halfWidth) - halfWidth + (i % 5) * 1.1;
+          targetZ = clamp(anchor.z, -22 + halfDepth, 22 - halfDepth) - halfDepth + row * 1.1;
+        }
+        if (Math.hypot(targetX - a.x, targetZ - a.z) < 0.25) continue;
       } else if (this.counterAttackMode) {
         const camp = this.camps
           .filter((c) => !c.destroyed)
@@ -2984,8 +3126,9 @@ export class War3DEngine {
       if (a.unitClass === 'cavalry') {
         a.chargeDistance = nearestEnemy || this.counterAttackMode ? (a.chargeDistance ?? 0) + a.speed * dt : 0;
       }
-      a.x = clamp(a.x + (dx / d) * a.speed * dt, -22, 22);
-      a.z = clamp(a.z + (dz / d) * a.speed * dt, -22, 22);
+      const travel = manual ? Math.min(a.speed * dt, d) : a.speed * dt;
+      a.x = clamp(a.x + (dx / d) * travel, -22, 22);
+      a.z = clamp(a.z + (dz / d) * travel, -22, 22);
       a.yaw = Math.atan2(dx, dz);
     }
   }
