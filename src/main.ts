@@ -26,6 +26,8 @@ import {
   type PullResult
 } from './game/retention.ts';
 import type { War3DScene } from './game/scene3d.ts';
+import { DialogueManager, type DialogueLine } from './game/dialogue.ts';
+import { LEVEL_SCRIPTS } from './game/levels.ts';
 import {
   ACHIEVEMENTS,
   canClaimDaily,
@@ -211,8 +213,40 @@ let guideStep = 0; // 0 = inactive, 1..4 = active steps
 // ==================== ENGINE & 3D SCENE ====================
 let scene3d: War3DScene | null = null;
 let pendingBattleResult: number | undefined;
+const dialogue = new DialogueManager();
+const dialogueBanner = $<HTMLElement>('dialogue-banner');
+let renderedDialogue: DialogueLine | undefined;
+
+function renderDialogue(): void {
+  const line = dialogue.activeLine;
+  if (line === renderedDialogue) return;
+  renderedDialogue = line;
+  dialogueBanner.classList.toggle('hidden', !line);
+  if (!line) return;
+  dialogueBanner.dataset.tone = line.tone ?? 'ally';
+  $<HTMLImageElement>('dialogue-portrait').src = line.portrait;
+  $('dialogue-speaker').textContent = line.speaker;
+  $('dialogue-title').textContent = line.title;
+  $('dialogue-text').textContent = line.text;
+}
+
+$('dialogue-advance').addEventListener('click', () => {
+  dialogue.advance();
+  renderDialogue();
+});
+$('dialogue-skip').addEventListener('click', () => {
+  dialogue.skip();
+  renderDialogue();
+});
 
 const engine = new War3DEngine(meta, {
+  onDialogue: (trigger, lines) => {
+    if (!inBattle) return;
+    if (trigger !== 'wave_alert') dialogue.clear();
+    dialogue.enqueue(lines);
+    renderDialogue();
+  },
+  onOilBlast: (x, z) => scene3d?.spawnOilBlastPopup(x, z),
   onSfx: (sfx) => audio.play(sfx),
   onToast: (tag, msg) => showToast(tag, msg),
   onBossSpawn: (bossName, maxHp) => {
@@ -289,6 +323,7 @@ function ensureScene3D(Scene: typeof War3DScene): War3DScene {
   if (!scene3d) {
     scene3d = new Scene(threeStage, engine, {
       onSelectPad: (padId) => {
+        standingSelection = false;
         engine.selectedPadId = padId;
         if (padId) {
           controlsHintEl.classList.add('hidden');
@@ -742,11 +777,16 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
 
   window.clearTimeout(pendingBattleResult);
   pendingBattleResult = undefined;
+  dialogue.clear();
+  renderDialogue();
   engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
   engine.setAutoBattle(!meta.settings.rememberBattleMode || meta.settings.preferredAutoBattle);
   keysDown.clear();
   resetJoystick();
   lastPurchaseClick.clear();
+  standingPadId = null;
+  standingSelection = false;
+  lastPadDrawerKey = '';
   $('btn-speed').textContent = '1x';
   $('btn-speed').classList.remove('active');
   showToast('战场目标', BATTLE_OBJECTIVES[engine.stage.battleRole]);
@@ -754,12 +794,9 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
   pendingPowerWarning = computeAccountPower(meta) < recommendedPower * 0.75 ? recommendedPower : undefined;
   setExpandDrawer(false);
   battleWeaponBadge.textContent = HERO_WEAPON_MAP[engine.heroWeaponId].icon + ' ' + HERO_WEAPON_MAP[engine.heroWeaponId].name;
-  hudStagePill.textContent =
-    activeMode === 'daily'
-      ? `🗓️ 今日奇局 · ${engine.stage.name}`
-      : activeMode === 'endless'
-        ? `♾️ 无尽烽火 · ${engine.stage.name}`
-        : `第${engine.stage.id}关 · ${engine.stage.name} · ${BATTLE_ROLE_LABELS[engine.stage.battleRole]}`;
+  hudStagePill.textContent = activeMode === 'daily' ? '今日奇局'
+    : activeMode === 'endless' ? '无尽烽火' : '第' + engine.stage.id + '关';
+  hudStagePill.title = engine.stage.name + ' · ' + BATTLE_ROLE_LABELS[engine.stage.battleRole];
   const gProf = GENERAL_PROFILES[selectedGeneral];
   ultIconEl.textContent = gProf.ultimateIcon;
   ultNameEl.textContent = gProf.ultimateName;
@@ -784,6 +821,9 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
 function returnToLobby(): void {
   clearDraftAutoTimer();
   inBattle = false;
+  scene3d?.clearOilBarrelVisuals();
+  dialogue.clear();
+  renderDialogue();
   window.clearTimeout(pendingBattleResult);
   pendingBattleResult = undefined;
   ultCutin.classList.remove('playing');
@@ -800,6 +840,8 @@ function returnToLobby(): void {
 }
 
 // ==================== BATTLE HUD & DOCK ====================
+let standingPadId: string | null = null;
+let standingSelection = false;
 let lastPadDrawerKey = '';
 
 function renderBattleStratagemDock(): void {
@@ -922,6 +964,32 @@ function syncFortressHud(): void {
   }
 }
 
+function syncStandingPad(): void {
+  let underfoot: string | null = null;
+  let distance = 1.15;
+  for (const pad of engine.pads) {
+    if (pad.kind) continue;
+    const d = Math.hypot(engine.hero.x - pad.x, engine.hero.z - pad.z);
+    if (d < distance) {
+      distance = d;
+      underfoot = pad.id;
+    }
+  }
+  if (underfoot === standingPadId) return;
+  standingPadId = underfoot;
+  if (standingSelection) {
+    engine.selectedPadId = null;
+    standingSelection = false;
+    padDrawerEl.classList.add('hidden');
+  }
+  if (underfoot && !engine.selectedPadId && !engine.paused && !engine.ended && !engine.awaitingDraft
+      && armoryPopover.classList.contains('hidden') && expandDrawer.classList.contains('hidden')) {
+    standingSelection = true;
+    engine.selectedPadId = underfoot;
+    renderPadDrawer();
+  }
+}
+
 function renderPadDrawer(): void {
   const pad = engine.pads.find((p) => p.id === engine.selectedPadId);
   if (!pad) {
@@ -931,6 +999,7 @@ function renderPadDrawer(): void {
   setExpandDrawer(false);
   setArmoryPopover(false);
   padDrawerEl.classList.remove('hidden');
+  lastPadDrawerKey = padDrawerKey(pad);
 
   const curTitle = pad.kind
     ? `${pad.name} · ${PAD_CONFIGS[pad.kind].name} Lv.${pad.level}`
@@ -938,11 +1007,11 @@ function renderPadDrawer(): void {
   padDrawerTitle.textContent = curTitle;
 
   if (pad.elevation >= 3) {
-    padDrawerElev.textContent = `⛰️ Wardspire 高地 z=${pad.elevation} · 射程+28% 伤害+30%`;
+    padDrawerElev.textContent = `⛰️ 高地 · 射程+28% 伤害+30%`;
   } else if (pad.elevation === 2) {
-    padDrawerElev.textContent = `🧱 要冲高台 z=${pad.elevation} · 射程+14% 伤害+15%`;
+    padDrawerElev.textContent = `🧱 高台 · 射程+14% 伤害+15%`;
   } else {
-    padDrawerElev.textContent = `🌾 平原阵地 z=${pad.elevation} · 适合屯田/兵营`;
+    padDrawerElev.textContent = `🌾 平原 · 适合屯田与兵营`;
   }
 
   padDrawerActions.innerHTML = '';
@@ -962,7 +1031,7 @@ function renderPadDrawer(): void {
         <div class="pb-desc">${cfg.desc}</div>
       `;
     } else {
-      const canAfford = engine.gold >= cost;
+      const canAfford = engine.gold >= cost && !engine.ended && !engine.paused && !engine.awaitingDraft;
       btn.disabled = !canAfford;
       const actionLabel = pad.kind ? `升至 Lv.${pad.level + 1}` : cfg.shortName;
       btn.innerHTML = `
@@ -991,6 +1060,16 @@ function renderPadDrawer(): void {
   }
 }
 
+function padDrawerKey(pad: (typeof engine.pads)[number]): string {
+  const locked = engine.ended || engine.paused || engine.awaitingDraft;
+  const options = pad.kind ? [pad.kind] : pad.allowedKinds;
+  const affordable = options.map(kind => {
+    const cost = engine.getPadCost(pad, kind);
+    return cost !== null && engine.gold >= cost;
+  });
+  return [pad.id, pad.kind, pad.level, locked, ...affordable].join(':');
+}
+
 function syncBattleHud(): void {
   syncFortressHud();
   btnCameraFocus.classList.toggle('hidden', engine.siegeFocusCampId === null);
@@ -1005,10 +1084,13 @@ function syncBattleHud(): void {
   hudCampsEl.textContent = `${aliveCamps}/${engine.camps.length}`;
 
   if (engine.waveActive) {
-    hudWaveLabel.textContent = `🔥 第 ${engine.wave} 波 · 敌军 ${engine.enemies.length}`;
+    hudWaveLabel.textContent = "第" + engine.wave + "波";
+    btnNextWave.classList.add('hidden');
+  } else if (!engine.hasUpcomingWave) {
+    hudWaveLabel.textContent = '敌阵已退 · 夺取敌营';
     btnNextWave.classList.add('hidden');
   } else {
-    hudWaveLabel.textContent = `⏳ 第 ${engine.wave + 1} 波备战 ${Math.ceil(Math.max(0, engine.prepTimer))}s`;
+    hudWaveLabel.textContent = "第" + (engine.wave + 1) + "波 · " + Math.ceil(Math.max(0, engine.prepTimer)) + "s";
     btnNextWave.classList.remove('hidden');
   }
 
@@ -1054,10 +1136,11 @@ function syncBattleHud(): void {
 
   // Autonomous Commander HUD state & Foolproof 1-Tap Quick Build/Upgrade button
   btnAutoBattleEl.classList.toggle('active', engine.autoBattle);
-  btnAutoBattleEl.textContent = engine.autoBattle ? '🤖 自动作战' : '🎖️ 手动指挥';
+  btnAutoBattleEl.textContent = engine.autoBattle ? '🤖' : '🎖️';
   btnAutoBattleEl.title = engine.autoBattle
     ? '当前为默认自动作战，点击一键切为手动亲自指挥'
     : '当前为手动亲自指挥，点击一键切回自动作战';
+  btnAutoBattleEl.setAttribute('aria-label', engine.autoBattle ? '自动作战' : '手动指挥');
   btnAutoBattleEl.setAttribute('aria-pressed', String(engine.autoBattle));
   document.body.classList.toggle('manual-mode', !engine.autoBattle);
   manualCommandBar.classList.toggle('hidden', engine.autoBattle);
@@ -1070,7 +1153,7 @@ function syncBattleHud(): void {
 
   const rec = engine.getBestBuildRecommendation();
   if (rec) {
-    const canAfford = engine.gold >= rec.cost && !engine.ended;
+    const canAfford = engine.gold >= rec.cost && !engine.ended && !engine.paused && !engine.awaitingDraft;
     btnQuickBuildEl.disabled = !canAfford;
     $('quick-build-label').textContent = `⚡ ${rec.shortLabel} ${rec.cost}🪙`;
     btnQuickBuildEl.title = `${rec.shortLabel} · ${rec.cost}🪙`;
@@ -1085,11 +1168,13 @@ function syncBattleHud(): void {
 
   const siegeButton = $<HTMLButtonElement>('btn-grand-siege');
   const siegeCapBlocked = engine.isGrandSiegeCapBlocked();
-  siegeButton.disabled = !siegeCapBlocked && !engine.canLaunchGrandSiege();
+  const siegeReady = engine.canLaunchGrandSiege();
+  siegeButton.disabled = !siegeCapBlocked && !siegeReady;
   siegeButton.classList.toggle('warn', siegeCapBlocked);
+  siegeButton.classList.toggle('ready', siegeReady);
   siegeButton.textContent = siegeCapBlocked ? '🪖 兵满·先扩城'
     : engine.grandSiegeCd > 0 ? `📯 攻城 ${Math.ceil(engine.grandSiegeCd)}s`
-      : `📯 召攻城大军 · ${GRAND_SIEGE_COST}`;
+      : `📯 攻城大军 · ${GRAND_SIEGE_COST}`;
 
   // Stratagem cooldowns & affordability
   const buttons = stratagemSlotsEl.querySelectorAll<HTMLButtonElement>('.strat-btn');
@@ -1136,7 +1221,7 @@ function syncBattleHud(): void {
   // Keep Pad drawer cost affordability fresh if open
   if (engine.selectedPadId) {
     const pad = engine.pads.find((p) => p.id === engine.selectedPadId);
-    const key = pad ? `${pad.id}_${pad.kind}_${pad.level}_${engine.gold}` : '';
+    const key = pad ? padDrawerKey(pad) : '';
     if (key !== lastPadDrawerKey) {
       lastPadDrawerKey = key;
       renderPadDrawer();
@@ -1522,9 +1607,9 @@ function showGuideStep(step: number): void {
       '👆 战场傻瓜式操作：主公会自动打怪建塔，你随时可点【⚡ 一键建/升】秒筑高台，怒气满点【Q 无双】清屏！';
     btnGuideNextEl.textContent = '下一步 ▸';
   } else if (step === 4) {
-    targetId = 'btn-counter-attack';
+    targetId = armoryPopover.classList.contains('hidden') ? 'btn-armory-pop' : 'btn-counter-attack';
     guideTextEl.textContent =
-      '👆 最后一招：点【⚔️ 调兵总攻】率锐士推平敌营即大捷！右下角【三十六计】火烧敌阵爽度拉满！';
+      '👆 打开【🎒 军备】，用【⚔️ 调兵总攻】率锐士推平敌营。下方计策可支援进攻！';
     btnGuideNextEl.textContent = '完成引导 ✓';
   }
 
@@ -1802,6 +1887,11 @@ function openRanksModal(): void {
 function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: number, stars = 0): void {
   const banner = $<HTMLElement>('result-banner');
   const sub = $<HTMLElement>('result-sub');
+  const quote = $('result-narrative-quote');
+  const script = LEVEL_SCRIPTS[engine.stage.id];
+  const line = victory ? script.victory : script.defeat;
+  quote.classList.toggle('hidden', engine.mode !== 'campaign');
+  quote.textContent = `${line.speaker}：「${line.text}」`;
   const starStr = victory ? ` ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}` : '';
   banner.textContent = victory
     ? `🏆 第${engine.stage.id}关大捷 · ${engine.stage.name}${starStr}`
@@ -2258,6 +2348,7 @@ armoryButton.addEventListener('click', () => {
     padDrawerEl.classList.add('hidden');
   }
   setArmoryPopover(open);
+  if (guideStep === 4) showGuideStep(4);
 });
 const armoryActions = {
   'btn-armory-allusions': openAllusionsModal,
@@ -2333,7 +2424,10 @@ for (const button of recruitButtons) {
 }
 prosperityButton.addEventListener('click', () => purchaseClick('prosperity', upgradeCityProsperity));
 document.querySelectorAll<HTMLButtonElement>('[data-tactic-tab]').forEach(button =>
-  button.addEventListener('click', () => setTacticTab(button.dataset.tacticTab as TacticTab)));
+  button.addEventListener('click', () => {
+    setTacticTab(button.dataset.tacticTab as TacticTab);
+    setArmoryPopover(false);
+  }));
 $<HTMLButtonElement>('btn-battle-swap-strat').addEventListener('click', () => {
   if (tacticTab === 'stratagem') {
     openStratagemsModal();
@@ -2438,8 +2532,11 @@ function tick(now: number): void {
 
   audio.updateBattleIntensity(inBattle && !engine.ended && (engine.activeBoss !== null || engine.grandSiegeMusicTimer > 0), dt);
   if (inBattle) {
+    dialogue.update(dt, engine.paused || engine.awaitingDraft);
     engine.stepFrame(dt);
-    scene3d?.render();
+    renderDialogue();
+    syncStandingPad();
+    scene3d?.render(padDrawerEl);
     hudAcc += dt;
     if (hudAcc >= 0.1) {
       hudAcc = 0;
@@ -2548,7 +2645,8 @@ window.__OHMYGAME_PLAYTEST__ = {
     const steps = Math.max(1, Math.round(ms / 50));
     for (let i = 0; i < steps; i++) engine.step(0.05);
     if (inBattle) {
-      scene3d?.render();
+      syncStandingPad();
+      scene3d?.render(padDrawerEl);
       syncBattleHud();
     }
   },

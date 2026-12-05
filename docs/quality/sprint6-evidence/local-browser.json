@@ -1,0 +1,1442 @@
+{
+  "origin": "http://127.0.0.1:4173/",
+  "capturedAt": "2026-12-05T10:54:43.705Z",
+  "checks": {
+    "Vulkan": {
+      "passed": true,
+      "details": "ANGLE (NVIDIA, Vulkan 1.4.325 (NVIDIA NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59)), NVIDIA)"
+    },
+    "trusted audio unlock": {
+      "passed": true,
+      "details": {
+        "paused": false,
+        "time": 0.803084,
+        "volume": 0.18785000000000002,
+        "context": "running",
+        "trusted": true
+      }
+    },
+    "mute and BGM resume": {
+      "passed": true,
+      "details": {
+        "muted": {
+          "paused": true,
+          "time": 0.880305,
+          "volume": 0.18785000000000002,
+          "context": "running",
+          "trusted": true
+        },
+        "resumed": {
+          "paused": false,
+          "time": 0.933138,
+          "volume": 0.18785000000000002,
+          "context": "running",
+          "trusted": true
+        }
+      }
+    },
+    "settings focus trap and Escape": {
+      "passed": true,
+      "details": {
+        "initial": "btn-close-settings",
+        "reverse": "A",
+        "forward": "btn-close-settings",
+        "focusCycle": [
+          "btn-close-settings",
+          "btn-settings-resume",
+          "btn-settings-restart",
+          "btn-settings-lobby",
+          "SUMMARY",
+          "A",
+          "btn-close-settings"
+        ],
+        "restored": "btn-pause"
+      }
+    },
+    "real BGM volume slider": {
+      "passed": true,
+      "details": {
+        "zero": {
+          "paused": false,
+          "time": 1.018065,
+          "volume": 0,
+          "context": "running",
+          "trusted": true
+        },
+        "full": {
+          "paused": false,
+          "time": 1.020973,
+          "volume": 0.28900000000000003,
+          "context": "running",
+          "trusted": true
+        }
+      }
+    },
+    "camera toggle aria-pressed": {
+      "passed": true,
+      "details": {
+        "before": "false",
+        "after": "true"
+      }
+    },
+    "battle hotkey routing": {
+      "passed": true,
+      "details": [
+        "btn-pause",
+        "btn-auto-battle",
+        "btn-grand-siege",
+        "btn-counter-attack"
+      ]
+    },
+    "auto toggle aria-pressed": {
+      "passed": true,
+      "details": {
+        "before": "true",
+        "after": "false"
+      }
+    },
+    "five biome captures": {
+      "passed": true,
+      "details": [
+        {
+          "stage": 1,
+          "level": 1,
+          "zoomBefore": 0.7200000044740774,
+          "zoomAfter": 1.550400741935584,
+          "biome": "关中春原",
+          "stats": {
+            "geometries": 167,
+            "textures": 22,
+            "programs": 29,
+            "labels": 21,
+            "chapter": 1,
+            "weather": "motes"
+          }
+        },
+        {
+          "stage": 11,
+          "level": 11,
+          "zoomBefore": 0.7200055237199033,
+          "zoomAfter": 1.4955435023123287,
+          "biome": "马陵金秋",
+          "stats": {
+            "geometries": 301,
+            "textures": 28,
+            "programs": 31,
+            "labels": 29,
+            "chapter": 2,
+            "weather": "leaves"
+          }
+        },
+        {
+          "stage": 23,
+          "level": 23,
+          "zoomBefore": 0.7200026035437648,
+          "zoomAfter": 1.551839913453132,
+          "biome": "太行雪岭",
+          "stats": {
+            "geometries": 331,
+            "textures": 33,
+            "programs": 32,
+            "labels": 26,
+            "chapter": 3,
+            "weather": "snow"
+          }
+        },
+        {
+          "stage": 33,
+          "level": 33,
+          "zoomBefore": 0.7202349711938519,
+          "zoomAfter": 1.5505372338146912,
+          "biome": "太行雪岭",
+          "stats": {
+            "geometries": 341,
+            "textures": 35,
+            "programs": 32,
+            "labels": 25,
+            "chapter": 4,
+            "weather": "rain"
+          }
+        },
+        {
+          "stage": 50,
+          "level": 50,
+          "zoomBefore": 0.7200021177270167,
+          "zoomAfter": 1.551866126132987,
+          "biome": "咸阳帝都·终战",
+          "stats": {
+            "geometries": 404,
+            "textures": 39,
+            "programs": 32,
+            "labels": 28,
+            "chapter": 5,
+            "weather": "embers"
+          }
+        }
+      ]
+    },
+    "landscape viewport": {
+      "passed": true,
+      "details": {
+        "width": 844,
+        "height": 390,
+        "hud": {
+          "x": 10,
+          "y": 4,
+          "right": 834,
+          "bottom": 59.1875
+        },
+        "manual": {
+          "x": 8,
+          "y": 64,
+          "right": 102.390625,
+          "bottom": 206
+        },
+        "dock": {
+          "x": 270.515625,
+          "y": 306,
+          "right": 838,
+          "bottom": 386
+        },
+        "minimap": {
+          "x": 774,
+          "y": 64,
+          "right": 838,
+          "bottom": 128
+        },
+        "joystick": {
+          "x": 10,
+          "y": 304,
+          "right": 86,
+          "bottom": 380
+        },
+        "overlaps": [],
+        "normal": {
+          "frames": 90,
+          "seenLabels": 6,
+          "hiddenLabels": 7,
+          "seenPills": 2,
+          "collisions": [],
+          "clipped": []
+        },
+        "zoom": {
+          "frames": 90,
+          "seenLabels": 10,
+          "hiddenLabels": 4,
+          "seenPills": 2,
+          "collisions": [],
+          "clipped": []
+        }
+      }
+    },
+    "portrait viewport": {
+      "passed": true,
+      "details": {
+        "normal": {
+          "frames": 90,
+          "seenLabels": 8,
+          "hiddenLabels": 5,
+          "seenPills": 2,
+          "collisions": [],
+          "clipped": []
+        },
+        "zoom": {
+          "frames": 90,
+          "seenLabels": 8,
+          "hiddenLabels": 6,
+          "seenPills": 2,
+          "collisions": [],
+          "clipped": []
+        }
+      }
+    },
+    "60-second soak": {
+      "passed": true,
+      "details": {
+        "steadyFrames": 8737,
+        "mixedFrames": 8752,
+        "switches": [
+          {
+            "stage": 11,
+            "wallMs": 10229.700000000012,
+            "started": 92359.40000003576,
+            "frame": 1849,
+            "resourcesBefore": {
+              "programsLinked": 83,
+              "canvasNoiseWrites": 9
+            },
+            "resetMs": 28.19999998807907,
+            "level": 11,
+            "resourcesAfterFirstRender": {
+              "programsLinked": 83,
+              "canvasNoiseWrites": 9
+            },
+            "nextFrameMs": 37.59999999999127,
+            "worstFirst500ms": 500
+          },
+          {
+            "stage": 23,
+            "wallMs": 20001.20000000001,
+            "started": 102127,
+            "frame": 2665,
+            "resourcesBefore": {
+              "programsLinked": 91,
+              "canvasNoiseWrites": 9
+            },
+            "resetMs": 21,
+            "level": 23,
+            "resourcesAfterFirstRender": {
+              "programsLinked": 91,
+              "canvasNoiseWrites": 9
+            },
+            "nextFrameMs": 25,
+            "worstFirst500ms": 25
+          },
+          {
+            "stage": 33,
+            "wallMs": 30001.800000000003,
+            "started": 112129.10000002384,
+            "frame": 3806,
+            "resourcesBefore": {
+              "programsLinked": 101,
+              "canvasNoiseWrites": 9
+            },
+            "resetMs": 23,
+            "level": 33,
+            "resourcesAfterFirstRender": {
+              "programsLinked": 101,
+              "canvasNoiseWrites": 9
+            },
+            "nextFrameMs": 29.10000000000582,
+            "worstFirst500ms": 29.10000000000582
+          },
+          {
+            "stage": 50,
+            "wallMs": 40002.3,
+            "started": 122129,
+            "frame": 5500,
+            "resourcesBefore": {
+              "programsLinked": 116,
+              "canvasNoiseWrites": 9
+            },
+            "resetMs": 26.700000047683716,
+            "level": 50,
+            "resourcesAfterFirstRender": {
+              "programsLinked": 116,
+              "canvasNoiseWrites": 9
+            },
+            "nextFrameMs": 29.10000000000582,
+            "worstFirst500ms": 29.10000000000582
+          },
+          {
+            "stage": 1,
+            "wallMs": 50002.899999999994,
+            "started": 132130,
+            "frame": 7114,
+            "resourcesBefore": {
+              "programsLinked": 131,
+              "canvasNoiseWrites": 9
+            },
+            "resetMs": 16.200000047683716,
+            "level": 1,
+            "resourcesAfterFirstRender": {
+              "programsLinked": 131,
+              "canvasNoiseWrites": 9
+            },
+            "nextFrameMs": 20.70000000001164,
+            "worstFirst500ms": 499.9000000000233
+          }
+        ]
+      }
+    },
+    "retained JS heap budget": {
+      "passed": true,
+      "details": {
+        "growthBytes": -2274624,
+        "allowanceBytes": 12582912
+      }
+    },
+    "controlled offline battle": {
+      "passed": true,
+      "details": {
+        "worker": "http://127.0.0.1:4173/sw.js",
+        "offline": true,
+        "navigationWorker": true,
+        "phase": "battle",
+        "geometries": 150
+      }
+    },
+    "compositor control": {
+      "passed": true,
+      "details": {
+        "frames": 2360,
+        "longestFrameMs": 174.9000000000001,
+        "gapsOver100Ms": 1,
+        "elapsedMs": 10002.9
+      }
+    },
+    "uncaught exceptions": {
+      "passed": true,
+      "details": 0
+    }
+  },
+  "exceptions": [],
+  "frameLimiterDisabled": false,
+  "browser": "Edg/158.0.4370.61",
+  "renderer": "ANGLE (NVIDIA, Vulkan 1.4.325 (NVIDIA NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59)), NVIDIA)",
+  "soak": {
+    "steady": {
+      "timeline": [
+        {
+          "wallMs": 0,
+          "tick": 2,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 56203857
+        },
+        {
+          "wallMs": 1000.2000000000007,
+          "tick": 23,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 58330713
+        },
+        {
+          "wallMs": 2000.2000000000007,
+          "tick": 43,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 57593142
+        },
+        {
+          "wallMs": 3000.2000000000007,
+          "tick": 63,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 58275950
+        },
+        {
+          "wallMs": 4000.2999999999993,
+          "tick": 83,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62226020
+        },
+        {
+          "wallMs": 5000.299999999999,
+          "tick": 103,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 61974014
+        },
+        {
+          "wallMs": 6000.4000000000015,
+          "tick": 122,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66020697
+        },
+        {
+          "wallMs": 7258.700000000001,
+          "tick": 126,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 61537093
+        },
+        {
+          "wallMs": 8258.900000000001,
+          "tick": 145,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64853428
+        },
+        {
+          "wallMs": 9258.900000000001,
+          "tick": 162,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64457519
+        },
+        {
+          "wallMs": 10259,
+          "tick": 182,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63550155
+        },
+        {
+          "wallMs": 11259,
+          "tick": 199,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63296611
+        },
+        {
+          "wallMs": 12259,
+          "tick": 205,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62331936
+        },
+        {
+          "wallMs": 13259.099999999999,
+          "tick": 225,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64428659
+        },
+        {
+          "wallMs": 14259.199999999997,
+          "tick": 245,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 67047566
+        },
+        {
+          "wallMs": 15521.699999999997,
+          "tick": 261,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66410841
+        },
+        {
+          "wallMs": 16521.800000000003,
+          "tick": 272,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63974637
+        },
+        {
+          "wallMs": 17521.9,
+          "tick": 283,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 65065954
+        },
+        {
+          "wallMs": 18522,
+          "tick": 303,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66599586
+        },
+        {
+          "wallMs": 19526.199999999997,
+          "tick": 323,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66499516
+        },
+        {
+          "wallMs": 20813.6,
+          "tick": 341,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68110075
+        },
+        {
+          "wallMs": 21813.800000000003,
+          "tick": 361,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74166718
+        },
+        {
+          "wallMs": 22813.800000000003,
+          "tick": 381,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68879319
+        },
+        {
+          "wallMs": 24234.6,
+          "tick": 391,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64537870
+        },
+        {
+          "wallMs": 25234.800000000003,
+          "tick": 411,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 73813910
+        },
+        {
+          "wallMs": 26276.4,
+          "tick": 423,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 77867401
+        },
+        {
+          "wallMs": 27276.5,
+          "tick": 443,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 65662839
+        },
+        {
+          "wallMs": 28280.800000000003,
+          "tick": 451,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68422458
+        },
+        {
+          "wallMs": 29285.1,
+          "tick": 459,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 77024476
+        },
+        {
+          "wallMs": 30285.1,
+          "tick": 469,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68189600
+        },
+        {
+          "wallMs": 31285.199999999997,
+          "tick": 489,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74189226
+        },
+        {
+          "wallMs": 32455.9,
+          "tick": 503,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 76876238
+        },
+        {
+          "wallMs": 33456.1,
+          "tick": 511,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 77258904
+        },
+        {
+          "wallMs": 34456.2,
+          "tick": 527,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 75781422
+        },
+        {
+          "wallMs": 35456.2,
+          "tick": 547,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74368858
+        },
+        {
+          "wallMs": 36456.2,
+          "tick": 567,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74489480
+        },
+        {
+          "wallMs": 37460.5,
+          "tick": 578,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74627092
+        },
+        {
+          "wallMs": 38822.9,
+          "tick": 597,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68837518
+        },
+        {
+          "wallMs": 39823.1,
+          "tick": 609,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 67311306
+        },
+        {
+          "wallMs": 41173.1,
+          "tick": 618,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 73040024
+        },
+        {
+          "wallMs": 42173.2,
+          "tick": 630,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 75201524
+        },
+        {
+          "wallMs": 43177.5,
+          "tick": 650,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 80091404
+        },
+        {
+          "wallMs": 44177.5,
+          "tick": 670,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 69135306
+        },
+        {
+          "wallMs": 45177.600000000006,
+          "tick": 690,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 78407220
+        },
+        {
+          "wallMs": 46460.899999999994,
+          "tick": 698,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 70438928
+        },
+        {
+          "wallMs": 47465.2,
+          "tick": 710,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 76183620
+        },
+        {
+          "wallMs": 48465.3,
+          "tick": 721,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 78779908
+        },
+        {
+          "wallMs": 49465.399999999994,
+          "tick": 741,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 72133926
+        },
+        {
+          "wallMs": 50802.8,
+          "tick": 750,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 69518034
+        },
+        {
+          "wallMs": 51803,
+          "tick": 764,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 79964147
+        },
+        {
+          "wallMs": 52807.2,
+          "tick": 774,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 80891849
+        },
+        {
+          "wallMs": 53807.3,
+          "tick": 785,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 73016525
+        },
+        {
+          "wallMs": 55282.2,
+          "tick": 804,
+          "phase": "battle",
+          "wave": 2,
+          "usedJSHeapSize": 79987931
+        },
+        {
+          "wallMs": 56282.399999999994,
+          "tick": 819,
+          "phase": "battle",
+          "wave": 2,
+          "usedJSHeapSize": 75394453
+        },
+        {
+          "wallMs": 57282.399999999994,
+          "tick": 829,
+          "phase": "battle",
+          "wave": 2,
+          "usedJSHeapSize": 84475361
+        },
+        {
+          "wallMs": 58282.5,
+          "tick": 849,
+          "phase": "battle",
+          "wave": 2,
+          "usedJSHeapSize": 71148776
+        },
+        {
+          "wallMs": 59520,
+          "tick": 865,
+          "phase": "battle",
+          "wave": 2,
+          "usedJSHeapSize": 94568368
+        }
+      ],
+      "switches": [],
+      "longTasks": [],
+      "timeOrigin": 21718,
+      "resourceStart": {
+        "programsLinked": 39,
+        "canvasNoiseWrites": 9
+      },
+      "resourceEnd": {
+        "programsLinked": 68,
+        "canvasNoiseWrites": 9
+      },
+      "frames": 8737,
+      "elapsedMs": 60253.3,
+      "longestFrameMs": 512.4000000000015,
+      "worstFrameAtMs": 7258.700000000001,
+      "avgFPS": 145.00450597726626,
+      "low1PercentFPS": 5.159898209280777,
+      "p95FrameMs": 8.400000000001455,
+      "calls": {
+        "mean": 557.404143298615,
+        "max": 846
+      },
+      "triangles": {
+        "mean": 208508.5400022891,
+        "max": 261738
+      }
+    },
+    "mixed": {
+      "timeline": [
+        {
+          "wallMs": 0,
+          "tick": 0,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 72595295
+        },
+        {
+          "wallMs": 1000.1000000000058,
+          "tick": 20,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74149547
+        },
+        {
+          "wallMs": 2000.1000000000058,
+          "tick": 40,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62130756
+        },
+        {
+          "wallMs": 3004.4000000000087,
+          "tick": 61,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 60820772
+        },
+        {
+          "wallMs": 4004.4000000000087,
+          "tick": 81,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63339344
+        },
+        {
+          "wallMs": 5004.5,
+          "tick": 101,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63017888
+        },
+        {
+          "wallMs": 6004.5,
+          "tick": 117,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 67024548
+        },
+        {
+          "wallMs": 7050.300000000003,
+          "tick": 129,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66827704
+        },
+        {
+          "wallMs": 8050.5,
+          "tick": 136,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62136302
+        },
+        {
+          "wallMs": 9050.600000000006,
+          "tick": 147,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63621969
+        },
+        {
+          "wallMs": 10229.700000000012,
+          "tick": 162,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66151921
+        },
+        {
+          "wallMs": 11229.900000000009,
+          "tick": 11,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 71721950
+        },
+        {
+          "wallMs": 12571.400000000009,
+          "tick": 20,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66766937
+        },
+        {
+          "wallMs": 13571.600000000006,
+          "tick": 31,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63319417
+        },
+        {
+          "wallMs": 15021.600000000006,
+          "tick": 43,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66710557
+        },
+        {
+          "wallMs": 16021.800000000003,
+          "tick": 54,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66023490
+        },
+        {
+          "wallMs": 17350.90000000001,
+          "tick": 63,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66721650
+        },
+        {
+          "wallMs": 18351.100000000006,
+          "tick": 75,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 69248532
+        },
+        {
+          "wallMs": 19767.800000000003,
+          "tick": 86,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 68880228
+        },
+        {
+          "wallMs": 20767.90000000001,
+          "tick": 15,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64945152
+        },
+        {
+          "wallMs": 22097.100000000006,
+          "tick": 24,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63800484
+        },
+        {
+          "wallMs": 23097.20000000001,
+          "tick": 36,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64554837
+        },
+        {
+          "wallMs": 24555.5,
+          "tick": 47,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63108036
+        },
+        {
+          "wallMs": 25555.70000000001,
+          "tick": 59,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 73084814
+        },
+        {
+          "wallMs": 26851.40000000001,
+          "tick": 67,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74017548
+        },
+        {
+          "wallMs": 27851.600000000006,
+          "tick": 87,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 72217636
+        },
+        {
+          "wallMs": 28851.600000000006,
+          "tick": 98,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 77497336
+        },
+        {
+          "wallMs": 29851.70000000001,
+          "tick": 110,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 67525152
+        },
+        {
+          "wallMs": 30851.800000000003,
+          "tick": 16,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 62324197
+        },
+        {
+          "wallMs": 32180.90000000001,
+          "tick": 25,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74159013
+        },
+        {
+          "wallMs": 33181.100000000006,
+          "tick": 45,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 61387358
+        },
+        {
+          "wallMs": 34181.100000000006,
+          "tick": 57,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 75362435
+        },
+        {
+          "wallMs": 35181.20000000001,
+          "tick": 68,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 72697136
+        },
+        {
+          "wallMs": 36181.3,
+          "tick": 88,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 87331549
+        },
+        {
+          "wallMs": 37181.3,
+          "tick": 108,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66399172
+        },
+        {
+          "wallMs": 38181.3,
+          "tick": 119,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 81958216
+        },
+        {
+          "wallMs": 39181.40000000001,
+          "tick": 139,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 73682090
+        },
+        {
+          "wallMs": 40181.5,
+          "tick": 3,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 93924686
+        },
+        {
+          "wallMs": 41518.90000000001,
+          "tick": 21,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 73440332
+        },
+        {
+          "wallMs": 42519.100000000006,
+          "tick": 32,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 80427205
+        },
+        {
+          "wallMs": 43519.100000000006,
+          "tick": 52,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 71390833
+        },
+        {
+          "wallMs": 44869.100000000006,
+          "tick": 62,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 76047345
+        },
+        {
+          "wallMs": 45869.3,
+          "tick": 73,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64111923
+        },
+        {
+          "wallMs": 46869.3,
+          "tick": 93,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 74113851
+        },
+        {
+          "wallMs": 47869.40000000001,
+          "tick": 113,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 79405251
+        },
+        {
+          "wallMs": 48869.40000000001,
+          "tick": 133,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 88285313
+        },
+        {
+          "wallMs": 49869.5,
+          "tick": 153,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 66649611
+        },
+        {
+          "wallMs": 50869.5,
+          "tick": 8,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 82754478
+        },
+        {
+          "wallMs": 52119.5,
+          "tick": 24,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 75039926
+        },
+        {
+          "wallMs": 53119.600000000006,
+          "tick": 44,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 61728364
+        },
+        {
+          "wallMs": 54119.70000000001,
+          "tick": 64,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 63001192
+        },
+        {
+          "wallMs": 55119.80000000002,
+          "tick": 84,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 85039638
+        },
+        {
+          "wallMs": 56119.899999999994,
+          "tick": 104,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 64147838
+        },
+        {
+          "wallMs": 57119.899999999994,
+          "tick": 115,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 70568897
+        },
+        {
+          "wallMs": 58453.20000000001,
+          "tick": 124,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 65116977
+        },
+        {
+          "wallMs": 59453.399999999994,
+          "tick": 144,
+          "phase": "battle",
+          "wave": 1,
+          "usedJSHeapSize": 76695100
+        }
+      ],
+      "switches": [
+        {
+          "stage": 11,
+          "wallMs": 10229.700000000012,
+          "started": 92359.40000003576,
+          "frame": 1849,
+          "resourcesBefore": {
+            "programsLinked": 83,
+            "canvasNoiseWrites": 9
+          },
+          "resetMs": 28.19999998807907,
+          "level": 11,
+          "resourcesAfterFirstRender": {
+            "programsLinked": 83,
+            "canvasNoiseWrites": 9
+          },
+          "nextFrameMs": 37.59999999999127,
+          "worstFirst500ms": 500
+        },
+        {
+          "stage": 23,
+          "wallMs": 20001.20000000001,
+          "started": 102127,
+          "frame": 2665,
+          "resourcesBefore": {
+            "programsLinked": 91,
+            "canvasNoiseWrites": 9
+          },
+          "resetMs": 21,
+          "level": 23,
+          "resourcesAfterFirstRender": {
+            "programsLinked": 91,
+            "canvasNoiseWrites": 9
+          },
+          "nextFrameMs": 25,
+          "worstFirst500ms": 25
+        },
+        {
+          "stage": 33,
+          "wallMs": 30001.800000000003,
+          "started": 112129.10000002384,
+          "frame": 3806,
+          "resourcesBefore": {
+            "programsLinked": 101,
+            "canvasNoiseWrites": 9
+          },
+          "resetMs": 23,
+          "level": 33,
+          "resourcesAfterFirstRender": {
+            "programsLinked": 101,
+            "canvasNoiseWrites": 9
+          },
+          "nextFrameMs": 29.10000000000582,
+          "worstFirst500ms": 29.10000000000582
+        },
+        {
+          "stage": 50,
+          "wallMs": 40002.3,
+          "started": 122129,
+          "frame": 5500,
+          "resourcesBefore": {
+            "programsLinked": 116,
+            "canvasNoiseWrites": 9
+          },
+          "resetMs": 26.700000047683716,
+          "level": 50,
+          "resourcesAfterFirstRender": {
+            "programsLinked": 116,
+            "canvasNoiseWrites": 9
+          },
+          "nextFrameMs": 29.10000000000582,
+          "worstFirst500ms": 29.10000000000582
+        },
+        {
+          "stage": 1,
+          "wallMs": 50002.899999999994,
+          "started": 132130,
+          "frame": 7114,
+          "resourcesBefore": {
+            "programsLinked": 131,
+            "canvasNoiseWrites": 9
+          },
+          "resetMs": 16.200000047683716,
+          "level": 1,
+          "resourcesAfterFirstRender": {
+            "programsLinked": 131,
+            "canvasNoiseWrites": 9
+          },
+          "nextFrameMs": 20.70000000001164,
+          "worstFirst500ms": 499.9000000000233
+        }
+      ],
+      "longTasks": [],
+      "timeOrigin": 82121.4,
+      "resourceStart": {
+        "programsLinked": 68,
+        "canvasNoiseWrites": 9
+      },
+      "resourceEnd": {
+        "programsLinked": 141,
+        "canvasNoiseWrites": 9
+      },
+      "frames": 8752,
+      "elapsedMs": 60070,
+      "longestFrameMs": 508.20000000001164,
+      "worstFrameAtMs": 7808.700000000012,
+      "avgFPS": 145.69668719826868,
+      "low1PercentFPS": 4.127521657762789,
+      "p95FrameMs": 8.30000000000291,
+      "calls": {
+        "mean": 374.2042961608775,
+        "max": 503
+      },
+      "triangles": {
+        "mean": 180869.62865630712,
+        "max": 266070
+      }
+    },
+    "startHeap": {
+      "before": 62299035,
+      "after": 56097524,
+      "cdp": 12364116
+    },
+    "warmHeap": {
+      "before": 96853164,
+      "after": 69624308,
+      "cdp": 15679708
+    },
+    "endHeap": {
+      "before": 61941820,
+      "after": 58082564,
+      "cdp": 13405084
+    },
+    "startState": {
+      "engine": "Wardspire Core + CoinKeep 3D Pack",
+      "mode": "endless",
+      "phase": "battle",
+      "levelId": 1,
+      "stageName": "函谷初试",
+      "biome": "关中春原",
+      "general": "baiqi",
+      "tick": 1,
+      "wave": 1,
+      "endlessMutator": null,
+      "forgeLevel": 0,
+      "armyFeastTimer": 0,
+      "baiqiBloodlustStacks": 0,
+      "sunbinCastCount": 0,
+      "keepShieldEnergy": 0,
+      "caravansCount": 0,
+      "gold": 52,
+      "keepHp": 1000,
+      "keepMaxHp": 1000,
+      "enemiesCount": 0,
+      "wardspireEntities": 0,
+      "alliesCount": 0,
+      "towersBuilt": 1,
+      "campsAlive": 2,
+      "campsTotal": 2,
+      "heroRage": 55,
+      "feverActive": false,
+      "chestsOnField": 2,
+      "killCombo": 0,
+      "autoBattle": true,
+      "autoIntent": "奇遇规划：疾驰劈开黄金宝箱！",
+      "autoPlanWaypoints": 2,
+      "activeBoss": null,
+      "activeAllusions": 0,
+      "discoveredAllusions": 3,
+      "stats": {
+        "elapsed": 0.05,
+        "ticks": 1,
+        "wave": 1,
+        "enemiesSlain": 0,
+        "campsDestroyed": 0,
+        "towersBuilt": 1,
+        "coinsCollected": 0,
+        "stratagemsUsed": 0,
+        "allusionsPicked": 0
+      }
+    },
+    "endState": {
+      "engine": "Wardspire Core + CoinKeep 3D Pack",
+      "mode": "endless",
+      "phase": "battle",
+      "levelId": 1,
+      "stageName": "函谷初试",
+      "biome": "关中春原",
+      "general": "baiqi",
+      "tick": 872,
+      "wave": 2,
+      "endlessMutator": null,
+      "forgeLevel": 0,
+      "armyFeastTimer": 0,
+      "baiqiBloodlustStacks": 9,
+      "sunbinCastCount": 0,
+      "keepShieldEnergy": 7.768135593220339,
+      "caravansCount": 0,
+      "gold": 263,
+      "keepHp": 1716,
+      "keepMaxHp": 1750,
+      "enemiesCount": 0,
+      "wardspireEntities": 0,
+      "alliesCount": 75,
+      "towersBuilt": 30,
+      "campsAlive": 0,
+      "campsTotal": 2,
+      "heroRage": 100,
+      "feverActive": false,
+      "chestsOnField": 0,
+      "killCombo": 1,
+      "autoBattle": true,
+      "autoIntent": "经济规划：驰骋收割 18 枚黄金刀币",
+      "autoPlanWaypoints": 2,
+      "activeBoss": null,
+      "activeAllusions": 1,
+      "discoveredAllusions": 4,
+      "stats": {
+        "elapsed": 43.59999999999966,
+        "ticks": 872,
+        "wave": 2,
+        "enemiesSlain": 9,
+        "campsDestroyed": 6,
+        "towersBuilt": 30,
+        "coinsCollected": 603,
+        "stratagemsUsed": 0,
+        "allusionsPicked": 1
+      }
+    }
+  }
+}

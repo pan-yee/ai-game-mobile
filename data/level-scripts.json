@@ -1,0 +1,66 @@
+{
+  "1": {
+    "name": "函谷险关 · 拒敌于外",
+    "subtitle": "魏韩两路试探函谷关，高台架弩，火破重甲。",
+    "preBattle": [
+      ["baiqi", "魏韩联军扣关。函谷一线，寸土不可失。"],
+      ["advisor", "先据高台架弩，待敌叠阵，再举火焚之。"]
+    ],
+    "waves": [
+      { "formation": [["road_north", "infantry"], ["road_east", "infantry"], ["road_north", "infantry"], ["road_east", "archer"]] },
+      { "formation": [["road_north", "heavy"], ["road_east", "infantry"], ["road_north", "infantry"], ["road_east", "heavy"]] },
+      { "formation": [["road_east", "cavalry"], ["road_north", "infantry"], ["road_east", "cavalry"], ["road_north", "archer"]], "alert": ["advisor", "东道尘急，轻骑绕关！留一队护住侧翼。"] },
+      { "formation": [["road_north", "heavy"], ["road_east", "heavy"], ["road_north", "infantry"], ["road_east", "ram"]], "bossRoads": ["road_north"], "alert": ["enemy", "重甲开道！今日必破函谷。"] }
+    ],
+    "victory": ["baiqi", "函谷既固，关中得安。此险足以拒诸侯。"],
+    "defeat": ["advisor", "关隘虽险，失高台则难守。先筑高弩，留火计破盾阵。"]
+  },
+  "2": {
+    "name": "长平岔道 · 断粮截击",
+    "subtitle": "两军争夺长平粮道，守住岔口，截断南路辎重。",
+    "eraYear": "前260年",
+    "bossName": "赵将·赵括",
+    "camps": {
+      "road_north": { "name": "赵军北哨营", "factionShort": "赵", "color": 3903193 },
+      "road_east": { "name": "赵军岔口伏骑营", "factionShort": "赵", "color": 3903193 },
+      "road_south": { "name": "赵军南路辎重营", "factionShort": "赵", "color": 3903193 }
+    },
+    "preBattle": [
+      ["baiqi", "长平两军相持，胜负系于粮道。前军佯守，偏师取其辎重。"],
+      ["advisor", "北哨可诱，南路宜截。岔口须留一队，以防中道突骑。"]
+    ],
+    "waves": [
+      { "formation": [["road_north", "infantry"], ["road_south", "infantry"], ["road_north", "archer"], ["road_south", "infantry"]] },
+      { "formation": [["road_north", "heavy"], ["road_south", "cavalry"], ["road_north", "infantry"], ["road_south", "archer"]] },
+      { "formation": [["road_east", "cavalry"], ["road_north", "infantry"], ["road_east", "cavalry"], ["road_south", "infantry"]], "alert": ["advisor", "中道伏骑已出！收拢前军，截其归路。"] },
+      { "formation": [["road_north", "heavy"], ["road_south", "heavy"], ["road_north", "ram"], ["road_south", "bannerman"]] },
+      { "formation": [["road_north", "heavy"], ["road_south", "cavalry"], ["road_north", "bannerman"], ["road_south", "ram"]], "bossRoads": ["road_north", "road_south"], "alert": ["enemy", "两道合围！夺回粮道，方有生路。"] }
+    ],
+    "victory": ["baiqi", "辎重既断，敌阵自乱。长平一战，粮道先决胜负。"],
+    "defeat": ["advisor", "孤军追北哨，反失岔口。留兵守中道，再遣骑断南粮。"]
+  },
+  "3": {
+    "name": "古渡水寨 · 火攻连环",
+    "subtitle": "敌军争渡，火油分伏于桥头与道口，聚敌而燃。",
+    "preBattle": [
+      ["sunbin", "桥窄敌必聚。伏火油于桥头，候其并进。"],
+      ["advisor", "轻点火油桶。待敌聚桥头，一火可燃数桶。"]
+    ],
+    "waves": [
+      { "formation": [["road_north", "infantry"], ["road_east", "archer"], ["road_south", "infantry"], ["road_north", "cavalry"]] },
+      { "formation": [["road_north", "heavy"], ["road_south", "infantry"], ["road_north", "infantry"], ["road_east", "archer"]], "alert": ["advisor", "桥头敌卒已聚，火油可发！"] },
+      { "formation": [["road_north", "cavalry"], ["road_east", "chariot"], ["road_north", "archer"], ["road_south", "infantry"]] },
+      { "formation": [["road_north", "heavy"], ["road_east", "bannerman"], ["road_north", "ram"], ["road_south", "heavy"]] },
+      { "formation": [["road_north", "heavy"], ["road_east", "chariot"], ["road_south", "ram"], ["road_north", "bannerman"]], "bossRoads": ["road_north"], "alert": ["enemy", "水陆并进！前锋夺桥，车阵攻寨！"] }
+    ],
+    "barrels": [
+      { "id": "oil-ford-north", "x": -9, "z": -18.5 },
+      { "id": "oil-bridge-head", "x": -4, "z": -17.5 },
+      { "id": "oil-bridge-tail", "x": -4, "z": -11.5 },
+      { "id": "oil-road-bend", "x": 1.8, "z": -7.1 },
+      { "id": "oil-east-road", "x": 6, "z": 0.8 }
+    ],
+    "victory": ["sunbin", "一火起而诸伏俱发，古渡遂定。善战者，因地而用势。"],
+    "defeat": ["advisor", "火发太早，后队得渡。弩兵守桥尾，俟敌聚桥头再点火。"]
+  }
+}

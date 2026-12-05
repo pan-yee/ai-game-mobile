@@ -1,0 +1,32 @@
+{
+  "testedAt": "2026-12-05T10:38:55.852Z",
+  "node": "v26.14.0",
+  "edge": "Edg/158.0.4370.61",
+  "base": "http://127.0.0.1:49888/",
+  "requests": [
+    {
+      "path": "/",
+      "status": 200,
+      "mime": "text/html; charset=utf-8",
+      "bytes": 34538
+    },
+    {
+      "path": "/manifest.webmanifest",
+      "status": 200,
+      "mime": "application/manifest+json",
+      "bytes": 401
+    },
+    {
+      "path": "/assets/bgm-warring-states.mp3",
+      "status": 200,
+      "mime": "audio/mpeg",
+      "bytes": 480443
+    }
+  ],
+  "appWindowOpened": true,
+  "pageTitle": "战国烽火录 3D · 三十六计百典守城",
+  "closedWith": "Edge DevTools Target.closeTarget (app window)",
+  "exitCode": 0,
+  "signal": null,
+  "reachableAfterClose": false
+}

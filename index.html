@@ -11,7 +11,7 @@
     <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <title>战国烽火录 3D · 三十六计百典守城</title>
-    <link rel="preload" as="image" href="./assets/hero-banner.webp?v=3.0.1" />
+    <link rel="preload" as="image" href="./assets/hero-banner.webp?v=3.0.2" />
   </head>
   <body>
     <div id="app">
@@ -164,7 +164,10 @@
         <div class="battle-top-stack">
           <header class="battle-hud-top">
             <div class="hud-left">
-              <span id="hud-stage-pill" class="hud-stage-pill">第1关 · 函谷初试</span>
+              <span id="hud-stage-pill" class="hud-stage-pill">第1关</span>
+              <div class="hud-wave-group">
+                <span id="hud-wave-label" class="hud-wave-pill">第1波 · 8s</span>
+              </div>
               <div class="keep-hp-box" title="王城耐久">
                 <span class="hp-icon">🏯</span>
                 <div class="hp-track">
@@ -175,43 +178,21 @@
               <div class="hud-stat gold" title="黄金刀币">
                 🪙 <strong id="hud-gold">46</strong>
               </div>
-              <div class="hud-stat camps" title="剩余敌国前哨营寨（全毁即大胜）">
-                ⛺ 敌营 <strong id="hud-camps">3/3</strong>
-              </div>
-              <div class="hud-wave-group">
-                <span id="hud-wave-label" class="hud-wave-pill">⏳ 备战 8s</span>
-                <button id="btn-next-wave" class="hud-rush-btn" type="button">⚡ 立刻来敌</button>
-              </div>
             </div>
 
             <div class="hud-controls">
-              <div class="hud-utilities">
+              <div class="hud-right">
                 <button id="btn-auto-battle" class="hud-icon-btn active" type="button" aria-pressed="true" title="当前为默认自动作战，点击一键切为手动亲自指挥">
                   🤖 自动作战
                 </button>
-                <button id="btn-toggle-grid" class="hud-icon-btn" type="button" title="显示 Wardspire 24×24 高程网格">
-                  ⛰️ 高程
-                </button>
-                <button id="btn-quality" class="hud-icon-btn" type="button" title="切换高清/省电画质">
-                  ✨高清
-                </button>
-                <button id="btn-camera-mode" class="hud-icon-btn" type="button" aria-pressed="false" title="切换透视与等距视角">📽️ 透视</button>
-              </div>
-              <div class="hud-right">
                 <button id="btn-speed" class="hud-icon-btn" type="button" title="切换倍速">1x</button>
                 <button id="btn-pause" class="hud-icon-btn" type="button" title="暂停" aria-label="暂停" aria-controls="modal-settings">⏸</button>
-                <button id="btn-mute" class="hud-icon-btn" type="button" title="开关声音">🔊</button>
-                <button id="btn-back-lobby" class="hud-icon-btn" type="button" title="返回主营" aria-label="返回主营">🏠</button>
                 <button id="btn-battle-settings" class="hud-icon-btn" type="button" title="战斗菜单" aria-label="战斗菜单" aria-controls="modal-settings">☰</button>
               </div>
             </div>
             <div class="hud-sub-strip">
               <div class="hud-status-row">
                 <button id="btn-camera-focus" class="camera-focus-pill hidden" type="button" aria-label="🎥 攻城城楼视角 · 点此回看本城">🎥 <span class="camera-focus-detail">攻城城楼视角 · 点此</span>回看本城</button>
-                <div id="hud-fortress-state" class="fortress-state"></div>
-                <div id="hud-auto-intent" class="auto-intent-pill">🤖 智能规划：搜集刀币与抢筑高台</div>
-                <div id="hud-endless-mutator" class="hud-mutator hidden"></div>
-                <div id="hud-bonds" class="hud-bonds-inline"></div>
               </div>
             </div>
           </header>
@@ -291,6 +272,17 @@
 
         <!-- Bottom Right Tactical Command Dock -->
         <div class="battle-dock">
+          <section id="dialogue-banner" class="hidden" aria-label="战场对白">
+            <button id="dialogue-advance" type="button" aria-label="下一句">
+              <img id="dialogue-portrait" width="44" height="44" alt="">
+              <span class="dialogue-copy" aria-live="polite">
+                <span id="dialogue-speaker"></span>
+                <span id="dialogue-title"></span>
+                <span id="dialogue-text"></span>
+              </span>
+            </button>
+            <button id="dialogue-skip" type="button">跳过</button>
+          </section>
           <section id="expand-drawer" class="pad-drawer expand-drawer hidden" aria-label="扩军发展">
             <div class="pad-drawer-head">
               <strong id="expand-city-level"></strong>
@@ -313,35 +305,58 @@
             <button type="button" id="btn-return-auto">🤖 切回自动</button>
           </div>
           <div id="armory-popover" class="hidden" role="group" aria-label="军备">
-            <button class="btn-mini-pill" id="btn-armory-allusions" type="button">📚 百典图鉴</button>
-            <button class="btn-mini-pill" id="btn-armory-stratagems" type="button">📜 更换计策</button>
-            <button class="btn-mini-pill" id="btn-armory-weapon" type="button">⚔️ 切换神兵</button>
-            <button class="btn-mini-pill" id="btn-armory-grid" type="button" aria-pressed="false">⛰️ 高程</button>
-            <button class="btn-mini-pill" id="btn-armory-quality" type="button">✨高清</button>
+            <div class="armory-actions">
+              <button id="btn-expand" class="btn-mini-pill" type="button" aria-controls="expand-drawer" aria-expanded="false"><span class="dock-long">🏛️ 扩军发展</span><span class="dock-compact">扩军</span></button>
+              <button id="btn-counter-attack" class="btn-counter" type="button">
+                <span id="counter-attack-label" class="dock-long">⚔️ 调兵总攻</span><span id="counter-attack-compact" class="dock-compact">调兵</span>
+              </button>
+              <button id="btn-battle-allusions" class="btn-mini-pill" type="button">
+                📚 典故(<span id="hud-allusion-count">0</span>)
+              </button>
+              <button id="btn-battle-swap-strat" class="btn-mini-pill" type="button">
+                📜 换计
+              </button>
+              <button id="btn-battle-weapon" type="button" class="guide-link battle-weapon-badge" aria-label="切换主公神兵">神兵</button>
+              <button id="btn-toggle-grid" class="hud-icon-btn" type="button" title="显示 Wardspire 24×24 高程网格">
+                ⛰️ 高程
+              </button>
+              <button id="btn-quality" class="hud-icon-btn" type="button" title="切换高清/省电画质">
+                ✨高清
+              </button>
+              <button id="btn-camera-mode" class="hud-icon-btn" type="button" aria-pressed="false" title="切换透视与等距视角">📽️ 透视</button>
+              <button id="btn-mute" class="hud-icon-btn" type="button" title="开关声音">🔊</button>
+              <button id="btn-back-lobby" class="hud-icon-btn" type="button" title="返回主营" aria-label="返回主营">🏠</button>
+            </div>
+            <nav class="tactic-tabs" aria-label="计策类别">
+              <button class="tactic-tab" type="button" data-tactic-tab="siege">⚔️ 攻城计</button>
+              <button class="tactic-tab" type="button" data-tactic-tab="defense">🛡️ 守城计</button>
+              <button class="tactic-tab" type="button" data-tactic-tab="stratagem">📜 36计</button>
+            </nav>
+            <div class="armory-telemetry">
+              <div class="hud-stat camps" title="剩余敌国前哨营寨（全毁即大胜）">
+                ⛺ 敌营 <strong id="hud-camps">3/3</strong>
+              </div>
+              <button id="btn-next-wave" class="hud-rush-btn" type="button">⚡ 立刻来敌</button>
+              <div id="hud-fortress-state" class="fortress-state"></div>
+              <div id="hud-auto-intent" class="auto-intent-pill">🤖 智能规划：搜集刀币与抢筑高台</div>
+              <div id="hud-endless-mutator" class="hud-mutator hidden"></div>
+              <div id="hud-bonds" class="hud-bonds-inline"></div>
+            </div>
+            <div hidden>
+              <button class="btn-mini-pill" id="btn-armory-allusions" type="button">📚 百典图鉴</button>
+              <button class="btn-mini-pill" id="btn-armory-stratagems" type="button">📜 更换计策</button>
+              <button class="btn-mini-pill" id="btn-armory-weapon" type="button">⚔️ 切换神兵</button>
+              <button class="btn-mini-pill" id="btn-armory-grid" type="button" aria-pressed="false">⛰️ 高程</button>
+              <button class="btn-mini-pill" id="btn-armory-quality" type="button">✨高清</button>
+            </div>
           </div>
           <div class="dock-top-row">
-            <button id="btn-expand" class="btn-mini-pill" type="button" aria-controls="expand-drawer" aria-expanded="false"><span class="dock-long">🏛️ 扩军发展</span><span class="dock-compact">扩军</span></button>
             <button id="btn-quick-build" class="btn-quick-build" type="button" title="傻瓜式一键在最优位置建塔或升级">
               <span id="quick-build-label" class="dock-long">⚡ 一键建/升</span><span class="dock-compact">一键建/升</span>
             </button>
             <button id="btn-grand-siege" class="btn-grand-siege" type="button">📯 召攻城大军 · 36</button>
-            <button id="btn-counter-attack" class="btn-counter" type="button">
-              <span id="counter-attack-label" class="dock-long">⚔️ 调兵总攻</span><span id="counter-attack-compact" class="dock-compact">调兵</span>
-            </button>
-            <button id="btn-battle-allusions" class="btn-mini-pill" type="button">
-              📚 典故(<span id="hud-allusion-count">0</span>)
-            </button>
-            <button id="btn-battle-swap-strat" class="btn-mini-pill" type="button">
-              📜 换计
-            </button>
-            <button id="btn-battle-weapon" type="button" class="guide-link battle-weapon-badge" aria-label="切换主公神兵">神兵</button>
             <button id="btn-armory-pop" class="btn-mini-pill" type="button" aria-controls="armory-popover" aria-expanded="false">🎒 军备</button>
           </div>
-          <nav class="tactic-tabs" aria-label="计策类别">
-            <button class="tactic-tab" type="button" data-tactic-tab="siege">⚔️ 攻城计</button>
-            <button class="tactic-tab" type="button" data-tactic-tab="defense">🛡️ 守城计</button>
-            <button class="tactic-tab" type="button" data-tactic-tab="stratagem">📜 36计</button>
-          </nav>
           <div class="dock-bottom-row">
             <button id="btn-hero-ult" class="hero-ult-btn" type="button" title="快捷键 Q 施放主公无双大招">
               <span class="sb-key">Q</span>
@@ -471,7 +486,7 @@
             <label>伤害数字 <input type="checkbox" id="showDamageNumbers"></label>
             <label>记住作战模式 <input type="checkbox" id="rememberBattleMode"></label>
           </details>
-          <footer class="settings-footer"><span>v3.0.1</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
+          <footer class="settings-footer"><span>v3.0.2</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
         </div>
       </div>
       <div id="modal-save-transfer" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-transfer-title">
@@ -493,6 +508,7 @@
         <div class="modal-card result-card">
           <div class="result-banner" id="result-banner">大捷 · 荡平六国敌营</div>
           <p class="result-sub" id="result-sub">王城岿然不动，三军凯旋而归！</p>
+          <blockquote id="result-narrative-quote" class="hidden"></blockquote>
           <div id="result-stats" class="result-stats"></div>
           <div class="result-actions">
             <button id="btn-next-stage" class="btn-primary-hero hidden" type="button">🚩 挑战下一关</button>

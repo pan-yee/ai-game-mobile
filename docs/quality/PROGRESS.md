@@ -1,4 +1,24 @@
-# Sprint 4 progress
+# Sprint 7 progress
+
+- Extended one continuous Bai Qi stock route to all 50 campaign stages and added fresh Chapter 1 routes for Sun Bin and Li Mu.
+- Used earned jade at the standard shop price to complete the final chapter after a no-upgrade failure on Stage 47.
+- Reproduced the long frame gap and traced it to browser GPU-thread EGL presentation. The runtime renderer remains unchanged.
+- Built v3.0.2 and the Windows portable package. Verified an actual service worker upgrade across both production versions on one localhost origin.
+
+[Issues](ISSUES.md) | [Tests](TEST_REPORT.md) | [Performance](PERFORMANCE_REPORT.md) | [Release gates](RELEASE_CHECKLIST.md)
+
+# Sprint 5 progress
+
+Windows release-branch verification, 2026-12-05.
+
+- Extended stock campaign coverage to Stages 1-10 with recorded stage times, account rewards and tick-by-tick economy and navigation checks.
+- Added a headless Edge studio harness for both fresh production preview and the public Cloudflare Pages deployment. It records trusted input, AudioSystem transitions, visual captures, frame pacing, Three.js render counters, memory and controlled offline reload.
+- Built the Windows portable package with a loopback-only Node server, Edge app window, batch entry point, instructions and license notices. The package output is ignored by Git.
+- Audited every dist path and the canonical root against the public endpoint. Deployment changes and physical-device signoff remain pending.
+
+[Issues](ISSUES.md) | [Tests](TEST_REPORT.md) | [Release checklist](RELEASE_CHECKLIST.md)
+
+## Sprint 4 progress
 
 Completed 2026-12-05 on `release/commercial-polish-v1`.
 

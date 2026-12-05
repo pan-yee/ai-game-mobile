@@ -1,0 +1,48 @@
+{
+  "origin": "http://127.0.0.1:64320/",
+  "capturedAt": "2026-12-05T12:45:35.698Z",
+  "checks": {
+    "cross-version service worker upgrade": {
+      "passed": true,
+      "details": {
+        "before": [
+          "zhanguo-3d-v3.0.1",
+          "sprint7-unrelated"
+        ],
+        "waiting": [
+          "zhanguo-3d-v3.0.1",
+          "sprint7-unrelated",
+          "zhanguo-3d-v3.0.2"
+        ],
+        "after": [
+          "sprint7-unrelated",
+          "zhanguo-3d-v3.0.2"
+        ],
+        "preserved": true,
+        "version": "v3.0.2",
+        "offline": true,
+        "workerNavigation": true,
+        "phase": "battle",
+        "geometries": 148
+      }
+    }
+  },
+  "exceptions": [],
+  "foreground": false,
+  "unthrottled": false,
+  "frameLimiterDisabled": false,
+  "browser": "Edg/158.0.4370.61",
+  "upgradeLifecycle": {
+    "before": [
+      "zhanguo-3d-v3.0.1",
+      "sprint7-unrelated"
+    ],
+    "waiting": [
+      "zhanguo-3d-v3.0.1",
+      "sprint7-unrelated",
+      "zhanguo-3d-v3.0.2"
+    ],
+    "candidate": "4",
+    "state": "activated"
+  }
+}

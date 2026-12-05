@@ -99,7 +99,7 @@ export function weatherTexture(mode: WeatherMode) {
       streak.addColorStop(0, 'rgba(255,255,255,0)');
       streak.addColorStop(1, 'rgba(255,255,255,0.92)');
       ctx.strokeStyle = streak;
-      ctx.lineWidth = 10;
+      ctx.lineWidth = 17;
       ctx.beginPath();
       ctx.moveTo(86, 16);
       ctx.lineTo(166, 240);
@@ -150,13 +150,18 @@ export function surfaceTexture(kind: Surface) {
               10 * Math.max(0, Math.sin(TAU * (v + u + 0.13 * organic))) ** 14;
             warm = 4;
             break;
-          case 'roofTileTex':
-            value += 24 * Math.sin(TAU * u * 12) -
-              (mod(v * 8 + (Math.floor(u * 12) % 2) * 0.2, 1) < 0.09 ? 24 : 0);
+          case 'roofTileTex': {
+            const rib = mod(u * 24, 1);
+            const seam = mod(v * 8 + Math.floor(u * 24) % 2 * 0.18, 1);
+            value += 25 * Math.sin(Math.PI * rib) - (rib < 0.13 ? 27 : 0) - (seam < 0.075 ? 17 : 0);
             break;
-          case 'waterWaveTex':
-            value = 199 + 51 * Math.max(0, Math.sin(TAU * (u * 3 + v * 2 + 0.21 * Math.sin(TAU * v * 3)))) ** 7 + organic * 7;
+          }
+          case 'waterWaveTex': {
+            const ripple = Math.sin(TAU * (u * 3 + v * 2 + 0.21 * Math.sin(TAU * v * 3)));
+            const crossing = Math.sin(TAU * (u * 2 - v * 5 + 0.13 * Math.sin(TAU * u)));
+            value = 211 + 26 * Math.max(0, ripple) ** 7 + 10 * crossing + organic * 6;
             break;
+          }
           case 'groundGrainTex': value += noise * 18 + organic * 5; break;
         }
         const offset = 4 * (y * SIZE + x);
@@ -219,9 +224,12 @@ export function spriteTexture(kind: SpriteMap) {
 }
 
 export function preloadProceduralTextures() {
+  createFlagstonePlazaTexture();
+  createMeadowGrassTexture();
+  createContactAOTexture();
   for (const surface of surfaces) surfaceTexture(surface);
+  for (const mode of ['motes', 'leaves', 'snow', 'rain', 'embers'] as const) weatherTexture(mode);
   spriteTexture('glowHaloTex');
-  spriteTexture('shadowBlobTex');
 }
 
 export function animateWaterTexture(t: number) {
@@ -236,6 +244,7 @@ export function glowHalo(size: number) {
   });
   const sprite = new THREE.Sprite(glowMaterial);
   sprite.scale.set(size, size, 1);
+  sprite.userData.sharedResources = true;
   return sprite;
 }
 

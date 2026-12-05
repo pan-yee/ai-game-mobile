@@ -164,7 +164,7 @@ try {
       icons: await Promise.all(files.map(async path => [path, (await fetch(path)).status])),
       worker: navigator.serviceWorker.controller?.scriptURL,
       caches: await caches.keys(),
-      shell: (await (await caches.open('zhanguo-3d-v3.0.1')).keys())
+      shell: (await (await caches.open('zhanguo-3d-v3.0.2')).keys())
         .map(request => new URL(request.url).pathname)
     };
   })()`);
@@ -173,7 +173,7 @@ try {
   assert.equal(pwa.name, '\u6218\u56fd\u70fd\u706b\u5f55 3D');
   assert(pwa.icons.every(([, status]) => status === 200));
   assert(pwa.worker?.endsWith('/sw.js'));
-  assert(pwa.caches.includes('zhanguo-3d-v3.0.1'));
+  assert(pwa.caches.includes('zhanguo-3d-v3.0.2'));
   for (const chunk of ['index-', 'scene3d-', 'three-', 'three-addons-', 'three-webgl-']) {
     assert(pwa.shell.some(path => path.includes('/assets/' + chunk) && path.endsWith('.js')));
   }
@@ -185,9 +185,9 @@ try {
   const mediaFiles = ['general-baiqi.webp', 'general-sunbin.webp', 'general-limu.webp',
     'hero-banner.webp', 'bgm-warring-states.mp3'];
   const media = await evaluate(`(async () => {
-    const cache = await caches.open('zhanguo-3d-v3.0.1');
+    const cache = await caches.open('zhanguo-3d-v3.0.2');
     return Promise.all(${JSON.stringify(mediaFiles)}.map(async file => {
-      const response = await cache.match('./assets/' + file + '?v=3.0.1');
+      const response = await cache.match('./assets/' + file + '?v=3.0.2');
       const bytes = await response.arrayBuffer();
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
         byte => byte.toString(16).padStart(2, '0')).join('');
@@ -276,7 +276,7 @@ try {
   await capture('lobby-390x844');
 
   const playback = await evaluate(`(async () => {
-    const audio = new Audio('./assets/bgm-warring-states.mp3?v=3.0.1');
+    const audio = new Audio('./assets/bgm-warring-states.mp3?v=3.0.2');
     audio.loop = true;
     audio.muted = true;
     try {
@@ -305,7 +305,7 @@ try {
     hook.step(50);
     return {
       rendered: hook.getRenderStats()?.geometries > 0,
-      model: (await fetch('./assets/zhanguo-pack.zgz?v=3.0.1')).status,
+      model: (await fetch('./assets/zhanguo-pack.zgz?v=3.0.2')).status,
       navigation: performance.getEntriesByType('navigation')[0].workerStart > 0
     };
   })()`);

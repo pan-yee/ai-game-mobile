@@ -1,0 +1,93 @@
+import handcraftedData from '../../data/level-scripts.json';
+import { BASE_CAMPAIGNS, type CampaignCampSpec, type CampaignStage } from './campaignTemplates.ts';
+import type { DialogueLine } from './dialogue.ts';
+import type { EnemyArchetype } from './war3dEngine.ts';
+
+type Voice = 'baiqi' | 'sunbin' | 'advisor' | 'enemy';
+type LineSpec = readonly [Voice, string];
+
+interface WaveScript {
+  formation: readonly (readonly [roadId: string, unit: Exclude<EnemyArchetype, 'boss'>])[];
+  bossRoads?: readonly string[];
+  alert?: LineSpec;
+}
+
+interface BarrelPlacement {
+  id: string;
+  x: number;
+  z: number;
+}
+
+interface HandcraftedLevel extends Partial<Pick<CampaignStage, 'eraYear' | 'bossName'>> {
+  name: string;
+  subtitle: string;
+  camps?: Readonly<Partial<Record<string, Pick<CampaignCampSpec, 'name' | 'factionShort' | 'color'>>>>;
+  preBattle: readonly LineSpec[];
+  waves: readonly WaveScript[];
+  barrels?: readonly BarrelPlacement[];
+  victory: LineSpec;
+  defeat: LineSpec;
+}
+
+export interface LevelNarrativeConfig {
+  pre_battle: readonly DialogueLine[];
+  wave_alert: Readonly<Partial<Record<number, DialogueLine>>>;
+  keep_alert: DialogueLine;
+  victory: DialogueLine;
+  defeat: DialogueLine;
+  waves: readonly WaveScript[];
+  barrels: readonly BarrelPlacement[];
+}
+
+const handcrafted = handcraftedData as unknown as Readonly<Partial<Record<number, HandcraftedLevel>>>;
+const tacticalAdvice = {
+  defend: '先架高弩扼住官道，再遣兵拔营。',
+  siege: '集冲车沿大道进兵，先破最薄一营。',
+  grand_battle: '留一队守城，余部合兵攻敌一翼。'
+} satisfies Record<CampaignStage['battleRole'], string>;
+
+export function applyLevelSetting(stage: CampaignStage): CampaignStage {
+  const script = handcrafted[stage.id];
+  if (!script) return stage;
+  return {
+    ...stage,
+    name: script.name,
+    subtitle: script.subtitle,
+    eraYear: script.eraYear ?? stage.eraYear,
+    bossName: script.bossName ?? stage.bossName,
+    camps: script.camps ? stage.camps.map(camp => ({ ...camp, ...script.camps?.[camp.roadId] })) : stage.camps
+  };
+}
+
+function buildLevelScript(stage: CampaignStage): LevelNarrativeConfig {
+  const script = handcrafted[stage.id];
+  const { name } = stage;
+  const voices = {
+    baiqi: { speaker: '白起', title: '秦军主将', portrait: './assets/general-baiqi.webp', tone: 'ally' },
+    sunbin: { speaker: '孙膑', title: '齐军军师', portrait: './assets/general-sunbin.webp', tone: 'ally' },
+    advisor: { speaker: '军师', title: '中军参谋', portrait: './assets/dialogue-banner-seal.svg', tone: 'advisor' },
+    enemy: { speaker: stage.bossName, title: '敌军统帅', portrait: './assets/dialogue-banner-seal.svg', tone: 'enemy' }
+  } satisfies Record<Voice, Omit<DialogueLine, 'text'>>;
+  const line = ([voice, text]: LineSpec): DialogueLine => ({ ...voices[voice], text });
+  const waves = script?.waves ?? [];
+  const waveAlerts: Partial<Record<number, DialogueLine>> = {};
+  for (const [index, wave] of waves.entries()) {
+    if (wave.alert) waveAlerts[index + 1] = line(wave.alert);
+  }
+  if (!script) waveAlerts[stage.id >= 8 ? 2 : 3] = line(['enemy', `诸军听令！合兵一处，夺下${name}！`]);
+  return {
+    pre_battle: (script?.preBattle ?? [
+      ['advisor', `${stage.eraYear}，${name}烽烟骤起。敌将${stage.bossName}已列阵。`],
+      ['advisor', tacticalAdvice[stage.battleRole]]
+    ] satisfies LineSpec[]).map(line),
+    wave_alert: waveAlerts,
+    keep_alert: line(['advisor', '城垣将倾！速召游骑回援，先斩攻城军。']),
+    victory: line(script?.victory ?? ['advisor', `${name}一役既定，敌旌尽卷。此战当载入军书。`]),
+    defeat: line(script?.defeat ?? ['advisor', `${name}失守。整军再至，${tacticalAdvice[stage.battleRole]}`]),
+    waves,
+    barrels: script?.barrels ?? []
+  };
+}
+
+export const LEVEL_SCRIPTS: Readonly<Record<number, LevelNarrativeConfig>> =
+  Object.fromEntries(BASE_CAMPAIGNS.map(stage => [stage.id, buildLevelScript(applyLevelSetting(stage))]));

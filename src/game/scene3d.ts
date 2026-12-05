@@ -20,8 +20,8 @@ import { hasGoldenRankInsignia } from './ranks20';
 import {
   buildFireOx, buildHeroWeapon, buildMountedWarringGeneral, buildTaxCaravan3D, buildHillBastion, buildWarringUnit, factionGlyph,
   buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep,
-  buildWarringSceneTerrain, clearScenePropGroup, updateAnimatedSceneProps,
-  type AnimatedSceneProp, type UnitRig
+  buildWarringSceneTerrain, buildOilBarrel3D, clearScenePropGroup, updateAnimatedSceneProps,
+  type AnimatedSceneProp, type UnitRig, type VisualArchetype
 } from './zhanguoProps3d.ts';
 
 import {
@@ -119,8 +119,6 @@ interface CampVisual {
   occupationFlags: THREE.Object3D[];
   hoistTimer: number;
   defendersGroup: THREE.Object3D | null;
-  nameEl: HTMLSpanElement;
-  barTrack: HTMLSpanElement;
   labelObj: CSS2DObject;
   hpBarEl: HTMLSpanElement;
   lastHpPct: number;
@@ -173,13 +171,20 @@ const CHAPTER_LOOKS = [
   { fog: '#c7d8e8', sun: '#fff1d8', key: 2.55, sky: '#d4e6f9', fill: 1.15, ground: '#344842', meadow: '#9ba267', forest: '#676f48', plaza: '#e6cfa9', road: '#d4c6a4', weather: 'motes', particle: '#ffe5a7', size: 0.17 },
   { fog: '#d4c3ad', sun: '#ffebd0', key: 2.50, sky: '#dce7f4', fill: 1.10, ground: '#4a4038', meadow: '#a69666', forest: '#7a6148', plaza: '#d9bc9f', road: '#ccb092', weather: 'leaves', particle: '#ed9b42', size: 0.34 },
   { fog: '#cde0f0', sun: '#e8f3ff', key: 2.45, sky: '#e2f0ff', fill: 1.25, ground: '#465870', meadow: '#d1e0eb', forest: '#a8bacb', plaza: '#e0eaf0', road: '#b8c8d6', weather: 'snow', particle: '#f4fbff', size: 0.28 },
-  { fog: '#3a4e68', sun: '#cbe0ff', key: 1.85, sky: '#bdd4f4', fill: 0.96, ground: '#2a3748', meadow: '#5e7688', forest: '#425568', plaza: '#8699aa', road: '#72889a', weather: 'rain', particle: '#b5d5ec', size: 0.92 },
+  { fog: '#3a4e68', sun: '#cbe0ff', key: 1.85, sky: '#bdd4f4', fill: 0.96, ground: '#2a3748', meadow: '#435a52', forest: '#263e39', plaza: '#4e6170', road: '#536574', weather: 'rain', particle: '#c5dff5', size: 1.12 },
   { fog: '#d9c2a8', sun: '#ffeed0', key: 2.65, sky: '#e2e9f6', fill: 1.12, ground: '#4b3b36', meadow: '#a89467', forest: '#6e654b', plaza: '#e8c88e', road: '#d7b588', weather: 'embers', particle: '#ff9a55', size: 0.22 }
 ] as const;
 
-function groundMaterial(color: string, relief: number, soil = true): THREE.MeshStandardMaterial {
+const terrainMaterials = new Map<string, THREE.MeshStandardMaterial>();
+const roadRimMaterial = new THREE.MeshStandardMaterial({ roughness: 1 });
+
+interface ScreenRect { left: number; right: number; top: number; bottom: number }
+
+function groundMaterial(layer: string, relief: number, soil = true): THREE.MeshStandardMaterial {
+  const cached = terrainMaterials.get(layer);
+  if (cached) return cached;
   const map = soil ? createMeadowGrassTexture() : createFlagstonePlazaTexture();
-  const material = new THREE.MeshStandardMaterial({ color, map, bumpMap: map, bumpScale: 0.032, roughness: 0.91 });
+  const material = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.032, roughness: 0.91 });
   material.customProgramCacheKey = () => soil ? 'terrain-gravel' : 'terrain-paving';
   material.onBeforeCompile = shader => {
     shader.uniforms.terrainRelief = { value: relief };
@@ -223,20 +228,22 @@ function groundMaterial(color: string, relief: number, soil = true): THREE.MeshS
       `
     );
   };
+  terrainMaterials.set(layer, material);
   return material;
 }
 
-function makeDashedPadTexture(strokeHex: string, fillRgba: string): THREE.CanvasTexture {
+function makePadBorderTexture(strokeHex: string, fillRgba: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = fillRgba;
-  ctx.fillRect(14, 14, 228, 228);
+  ctx.beginPath();
+  ctx.roundRect(18, 18, 220, 220, 23);
+  ctx.fill();
   ctx.strokeStyle = strokeHex;
-  ctx.lineWidth = 10;
-  ctx.setLineDash([22, 14]);
-  ctx.strokeRect(18, 18, 220, 220);
+  ctx.lineWidth = 6;
+  ctx.stroke();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -249,9 +256,11 @@ export class War3DScene {
 
   private renderer: THREE.WebGLRenderer;
   private labelRenderer: CSS2DRenderer;
-  private labelHud: HTMLElement | null;
-  private labelBounds = { top: 14, width: 0, height: 0, nextMeasure: 0 };
-  private labelSizes = new WeakMap<HTMLElement, { halfWidth: number; halfHeight: number }>();
+  private readonly labelObstacles: Element[];
+  private viewport = { width: 0, height: 0, pixelRatio: 0 };
+  private drawerPosition = new THREE.Vector3();
+  private labelBounds = { left: 0, top: 0, width: 0, height: 0, nextMeasure: 0, obstacles: [] as ScreenRect[] };
+  private labelSizes = new WeakMap<HTMLElement, { width: number; height: number; text: string; className: string }>();
   private scene: THREE.Scene;
   private camera: THREE.OrthographicCamera;
   private perspectiveCamera = new THREE.PerspectiveCamera(42, 1, 0.5, 220);
@@ -277,6 +286,8 @@ export class War3DScene {
   private hemi!: THREE.HemisphereLight;
   private sun!: THREE.DirectionalLight;
   private terrainGroup = new THREE.Group();
+  private readonly terrainCache = new Map<number, { group: THREE.Group; props: AnimatedSceneProp[] }>();
+  private readonly keepCache = new Map<VisualArchetype, { group: THREE.Group; flags: THREE.Object3D[]; props: AnimatedSceneProp[] }>();
   private manualRallyMarker = new THREE.Group();
   private manualCampRing = new THREE.Group();
   private manualPulse: War3DEngine['manualOrderPulse'] = null;
@@ -293,10 +304,11 @@ export class War3DScene {
   private flashedMeshes = new Map<THREE.Mesh, THREE.Material>();
 
   // Performance: throttle shadow map recompute on mobile (2x faster GPU frame time!)
-  private shadowEvery = MOBILE ? 2 : 1;
+  private shadowEvery = 2;
   private frameNo = 0;
 
   private raycaster = new THREE.Raycaster();
+  private readonly barrelVisuals = new Map<string, ReturnType<typeof buildOilBarrel3D>>();
   private pointer = new THREE.Vector2();
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -334,12 +346,17 @@ export class War3DScene {
   private allyVisuals = new Map<number, AllyVisual>();
   private projMeshes = new Map<number, THREE.Object3D>();
   private oxMeshes = new Map<number, MovingUnitVisual>();
-  private vfxMeshes = new Map<number, THREE.Mesh>();
+  private vfxMeshes = new Map<number, THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>>();
+  private readonly vfxPool: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
+  private readonly ringVfxGeometry = new THREE.RingGeometry(0.6, 1.0, 20);
+  private readonly burstVfxGeometry = new THREE.IcosahedronGeometry(0.75, 1);
+  private readonly projectileMaterials = new Map<number, THREE.MeshBasicMaterial>();
   private chestMeshes = new Map<number, THREE.Group>();
 
   // Pooled dust & floating text popups (zero GC churn!)
   private dustGeo = new THREE.IcosahedronGeometry(0.18, 0);
   private dustPuffs: DustPuff[] = [];
+  private readonly dustPool: THREE.Mesh[] = [];
   private popups: FloatPopup[] = [];
 
   // Single InstancedMesh for gleaming CoinKeep gold coins
@@ -358,7 +375,7 @@ export class War3DScene {
   showElevationGrid = false;
 
   // Dynamic per-biome 3D weather particles (1 single GPU draw call!)
-  private weatherPoints: THREE.Points | null = null;
+  private weatherPoints: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
   private weatherMode: WeatherMode = 'motes';
   private graphicsQuality: GraphicsQuality = 'high';
   private readonly commandRing = new THREE.Group();
@@ -372,7 +389,12 @@ export class War3DScene {
   private keepFire?: THREE.Object3D;
 
   private get chapter() {
-    return Math.min(5, Math.ceil(this.engine.stage.id / 10));
+    return this.engine.stage.chapter;
+  }
+
+  private get visualArchetype(): VisualArchetype {
+    const { sceneArchetype } = this.engine.stage;
+    return this.chapter === 4 && sceneArchetype === 'snow_pass' ? 'storm_pass' : sceneArchetype;
   }
 
   private weaponModel?: THREE.Group;
@@ -381,7 +403,9 @@ export class War3DScene {
   constructor(container: HTMLElement, engine: War3DEngine, handlers: Scene3DHandlers) {
     preloadProceduralTextures();
     this.container = container;
-    this.labelHud = container.parentElement?.querySelector<HTMLElement>('.battle-hud-top') ?? null;
+    this.labelObstacles = Array.from(container.parentElement?.querySelectorAll(
+      '.battle-hud-top, .hud-sub-strip, .battle-dock, #manual-command-bar, #minimap-wrap, #guide-bar, #battle-toast, #joystick-zone'
+    ) ?? []);
     this.engine = engine;
     this.handlers = handlers;
 
@@ -396,22 +420,21 @@ export class War3DScene {
       powerPreference: 'high-performance'
     });
     // Render at crisp Retina resolution (up to 2x DPR on both mobile and desktop) for sharp edges & textures.
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type = MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
     container.appendChild(this.renderer.domElement);
 
     this.labelRenderer = new CSS2DRenderer();
     this.labelRenderer.domElement.className = 'world-labels-layer';
     container.appendChild(this.labelRenderer.domElement);
 
-    this.padTexGold = makeDashedPadTexture('#fff2b2', 'rgba(255, 224, 118, 0.22)');
-    this.padTexGreen = makeDashedPadTexture('#eef9e6', 'rgba(255, 255, 255, 0.14)');
-    this.padTexActive = makeDashedPadTexture('#ffffff', 'rgba(255, 232, 130, 0.38)');
+    this.padTexGold = makePadBorderTexture('#dfaa58', 'rgba(202, 146, 68, 0.04)');
+    this.padTexGreen = makePadBorderTexture('#80c5a1', 'rgba(96, 175, 138, 0.06)');
+    this.padTexActive = makePadBorderTexture('#ffffff', 'rgba(255, 232, 130, 0.38)');
 
     this.scene.add(this.terrainGroup);
     this.setupLights();
@@ -427,11 +450,11 @@ export class War3DScene {
 
   // ==================== 1. BRIGHT SUNLIT COINKEEP LIGHTING ====================
   private setupLights(): void {
-    this.hemi = new THREE.HemisphereLight('#c8dcf2', '#2c3a37', 1.05);
+    this.hemi = new THREE.HemisphereLight('#b6d6ff', '#455047', 0.95);
     this.scene.add(this.hemi);
 
-    this.sun = new THREE.DirectionalLight('#ffe0b2', 2.65);
-    this.sun.position.set(31, 23, 21);
+    this.sun = new THREE.DirectionalLight('#ffe0b2', 2.8);
+    this.sun.position.set(-23, 20, 17);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048);
     const sc = this.sun.shadow.camera;
@@ -441,23 +464,61 @@ export class War3DScene {
     sc.bottom = -24;
     sc.near = 2;
     sc.far = 84;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.bias = -0.00035;
+    this.sun.shadow.normalBias = 0.025;
     this.scene.add(this.sun, this.sun.target, ...this.brazierLights);
   }
 
   // ==================== 2. LUSH MEADOW, EXACT WARDSPIRE ROADS & INSTANCED FOREST ====================
   private buildMeadowAndNature(): void {
-    clearScenePropGroup(this.terrainGroup);
-    const { theme, sceneArchetype } = this.engine.stage;
+    const { theme } = this.engine.stage;
+    const sceneArchetype = this.visualArchetype;
     const look = CHAPTER_LOOKS[this.chapter - 1];
     this.applyChapterFog();
-    this.scene.background = new THREE.Color(look.fog);
+    (this.scene.background as THREE.Color).set(look.fog);
     this.hemi.color.set(look.sky);
     this.hemi.groundColor.set(look.ground);
     this.hemi.intensity = look.fill;
     this.sun.color.set(look.sun);
     this.sun.intensity = look.key;
+
+    const meadow = groundMaterial('meadow', 0.18);
+    const forest = groundMaterial('forest', 0.12);
+    const courtRim = groundMaterial('court-rim', 0.12);
+    const plaza = groundMaterial('plaza', 0.12, false);
+    const roadMat = groundMaterial('road', 0.12, false);
+    const roadRimMat = roadRimMaterial;
+    meadow.color.set(look.meadow);
+    forest.color.set(look.forest);
+    courtRim.color.set(this.chapter === 4 ? '#42545a' : theme.courtRimColor);
+    plaza.color.set(look.plaza);
+    plaza.roughness = this.chapter === 4 ? 0.58 : 0.91;
+    roadMat.color.set(look.road);
+    roadRimMat.color.set(this.chapter === 4 ? '#435761' : theme.roadRimColor);
+
+    const level = this.engine.levelId;
+    const cached = this.terrainCache.get(level);
+    this.terrainGroup.removeFromParent();
+    if (cached) {
+      this.terrainCache.delete(level);
+      this.terrainCache.set(level, cached);
+      this.terrainGroup = cached.group;
+      this.scene.add(this.terrainGroup);
+      this.animatedSceneProps.push(...cached.props);
+      return;
+    }
+    this.terrainGroup = new THREE.Group();
+    this.scene.add(this.terrainGroup);
+    const props: AnimatedSceneProp[] = [];
+    this.terrainCache.set(level, { group: this.terrainGroup, props });
+    // Keep one recent five-chapter circuit resident and bound GPU memory on longer runs.
+    if (this.terrainCache.size > 5) {
+      const oldest = this.terrainCache.entries().next().value;
+      if (oldest) {
+        this.terrainCache.delete(oldest[0]);
+        clearScenePropGroup(oldest[1].group);
+      }
+    }
 
     const blobPts = (radius: number, jitter: number, seed: number, n = 32) => {
       const pts: THREE.Vector2[] = [];
@@ -470,8 +531,9 @@ export class War3DScene {
       return pts;
     };
 
-    const flatLayer = (geo: THREE.BufferGeometry, color: string, y: number, soil = true) => {
-      const m = new THREE.Mesh(geo, groundMaterial(color, 0.12, soil));
+    const flatLayer = (geo: THREE.BufferGeometry, material: THREE.Material, y: number) => {
+      const m = new THREE.Mesh(geo, material);
+      m.userData.sharedMaterial = true;
       m.rotation.x = -Math.PI / 2;
       m.position.y = y;
       m.receiveShadow = true;
@@ -482,8 +544,9 @@ export class War3DScene {
     // Main sunlit stage terrain
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(110, 110),
-      groundMaterial(look.meadow, 0.18)
+      meadow
     );
+    ground.userData.sharedMaterial = true;
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     freezeStatic(ground);
@@ -498,16 +561,14 @@ export class War3DScene {
       new THREE.Vector2(-half, half)
     ]);
     forestFloor.holes.push(new THREE.Path(blobPts(22.5, 0.85, 2.4 + this.engine.levelId * 0.7, 36)));
-    flatLayer(new THREE.ShapeGeometry(forestFloor), look.forest, 0.004);
+    flatLayer(new THREE.ShapeGeometry(forestFloor), forest, 0.004);
 
     // Warm sunlit royal courtyard + earth trim rim
     const cSeed = 1.7 + this.engine.levelId * 0.5;
-    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.6, 0.42, cSeed))), theme.courtRimColor, 0.01);
-    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.1, 0.42, cSeed))), look.plaza, 0.016, false);
+    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.6, 0.42, cSeed))), courtRim, 0.01);
+    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.1, 0.42, cSeed))), plaza, 0.016);
 
     // Crisp roads traced EXACTLY along @wardspire/core Path waypoints!
-    const roadMat = groundMaterial(look.road, 0.12, false);
-    const roadRimMat = new THREE.MeshStandardMaterial({ color: theme.roadRimColor, roughness: 1 });
     const discRimGeo = new THREE.CylinderGeometry(1.55, 1.55, 0.02, 14);
     const discRoadGeo = new THREE.CylinderGeometry(1.28, 1.28, 0.02, 14);
     const roadRims: THREE.BufferGeometry[] = [];
@@ -543,11 +604,9 @@ export class War3DScene {
     discRoadGeo.dispose();
     const roadLayers = [[roadRims, roadRimMat], [roadSurfaces, roadMat]] as const;
     for (const [parts, material] of roadLayers) {
-      if (!parts.length) {
-        material.dispose();
-        continue;
-      }
+      if (!parts.length) continue;
       const mesh = new THREE.Mesh(mergeGeometries(parts), material);
+      mesh.userData.sharedMaterial = true;
       parts.forEach(part => part.dispose());
       mesh.receiveShadow = true;
       freezeStatic(mesh);
@@ -587,7 +646,9 @@ export class War3DScene {
     // Instanced 3D Grass / Snow / Autumn Blades colored by stage biome!
     const bladeGeo = new THREE.ConeGeometry(0.06, 0.3, 3);
     bladeGeo.translate(0, 0.15, 0);
-    const grassColors = theme.grassColors.map(c => new THREE.Color(c).lerp(new THREE.Color(look.meadow), 0.74));
+    const grassTint = new THREE.Color(look.meadow);
+    const grassColors = (this.chapter === 4 ? [0x203e36, 0x345347, 0x28483e] : theme.grassColors)
+      .map(c => new THREE.Color(c).lerp(grassTint, 0.74));
     const tufts = MOBILE ? 600 : 900;
     const perTuft = 3;
     const blades = new THREE.InstancedMesh(
@@ -624,35 +685,37 @@ export class War3DScene {
       waterNav: this.engine.waterNav,
       terrainGroup: this.terrainGroup, isClearOfKeySpots, rand,
       roads: Array.from(this.engine.pathsById.values(), path => path.waypoints.map(p => gridToWorld(p.x, p.y))),
-      pads: this.engine.pads, camps: this.engine.camps, animatedSceneProps: this.animatedSceneProps
+      pads: this.engine.pads, camps: this.engine.camps, animatedSceneProps: props, storm: this.chapter === 4
     });
-    this.buildElevationGridOverlay();
+    this.animatedSceneProps.push(...props);
   }
 
   private buildElevationGridOverlay(): void {
     clearScenePropGroup(this.gridOverlayGroup);
     this.gridOverlayGroup.visible = this.showElevationGrid;
     const elevColors = [0x2a97bd, 0x5ca447, 0xd8a842, 0xe85a2e];
+    const cells: { x: number; z: number }[][] = [[], [], [], []];
     for (let gy = 0; gy < GRID_SIZE; gy++) {
       for (let gx = 0; gx < GRID_SIZE; gx++) {
         const cell = this.engine.grid.cellAt({ x: gx, y: gy });
-        if (!cell) continue;
-        const w = gridToWorld(gx, gy);
-        const tile = new THREE.Mesh(
-          new THREE.PlaneGeometry(CELL_WORLD * 0.88, CELL_WORLD * 0.88),
-          new THREE.MeshBasicMaterial({
-            color: elevColors[Math.min(3, cell.z)],
-            transparent: true,
-            opacity: cell.z >= 3 ? 0.55 : 0.25,
-            side: THREE.DoubleSide
-          })
-        );
-        tile.rotation.x = -Math.PI / 2;
-        tile.position.set(w.x, 0.06, w.z);
-        freezeStatic(tile);
-        this.gridOverlayGroup.add(tile);
+        if (cell) cells[Math.min(3, cell.z)].push(gridToWorld(gx, gy));
       }
     }
+    cells.forEach((positions, elevation) => {
+      if (!positions.length) return;
+      const tiles = new THREE.InstancedMesh(
+        new THREE.PlaneGeometry(CELL_WORLD * 0.88, CELL_WORLD * 0.88),
+        new THREE.MeshBasicMaterial({
+          color: elevColors[elevation], transparent: true,
+          opacity: elevation === 3 ? 0.55 : 0.25, side: THREE.DoubleSide
+        }),
+        positions.length
+      );
+      this.tmpMat.makeRotationX(-Math.PI / 2);
+      positions.forEach(({ x, z }, i) => tiles.setMatrixAt(i, this.tmpMat.setPosition(x, 0.06, z)));
+      freezeStatic(tiles);
+      this.gridOverlayGroup.add(tiles);
+    });
     if (!this.gridOverlayGroup.parent) {
       this.scene.add(this.gridOverlayGroup);
     }
@@ -938,7 +1001,7 @@ export class War3DScene {
       fire.getWorldPosition(light.position);
       light.position.y += 0.45;
       const flicker = 1 + 0.12 * Math.sin(t * 12 + i) + 0.07 * Math.sin(t * 19);
-      light.intensity = flicker * (this.chapter === 4 ? 25 : 13);
+      light.intensity = flicker * (this.chapter === 4 ? 42 : 13);
     }
   }
 
@@ -1019,57 +1082,67 @@ export class War3DScene {
     );
   }
 
+  spawnOilBlastPopup(x: number, z: number): void {
+    this.spawnPopup(x, 2, z, '💥 火油连环爆燃！', 'crit');
+  }
+
   setGraphicsQuality(mode: GraphicsQuality): void {
     this.graphicsQuality = mode;
     const pr = mode === 'eco' ? Math.min(window.devicePixelRatio || 1, 1.25) : Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(pr);
-    this.shadowEvery = mode === 'eco' ? 4 : MOBILE ? 2 : 1;
-    this.weatherPoints?.geometry.setDrawRange(0, mode === 'eco' ? 56 : Infinity);
+    this.shadowEvery = mode === 'eco' ? 4 : 2;
+    this.setWeatherDrawRange();
     this.resize();
   }
 
-  private buildWeatherParticles(): void {
-    if (this.weatherPoints) {
-      this.scene.remove(this.weatherPoints);
-      this.weatherPoints.geometry.dispose();
-      (this.weatherPoints.material as THREE.Material).dispose();
-      this.weatherPoints = null;
-    }
+  private setWeatherDrawRange(): void {
+    const rain = this.weatherMode === 'rain';
+    const count = this.graphicsQuality === 'eco' ? (rain ? 112 : 56) : rain
+      ? (MOBILE ? 288 : 420) : (MOBILE ? 128 : 168);
+    this.weatherPoints?.geometry.setDrawRange(0, count);
+  }
 
+  private buildWeatherParticles(): void {
     const look = CHAPTER_LOOKS[this.chapter - 1];
     this.weatherMode = look.weather;
-    const count = MOBILE ? 128 : 168;
-    const pos = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-    const tint = new THREE.Color(look.particle);
-    for (let i = 0; i < count; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 52;
-      pos[i * 3 + 1] = 0.5 + Math.random() * 14;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * 52;
-      const color = tint.clone().multiplyScalar(0.64 + Math.random() * 0.36);
-      if (look.weather === 'embers' && i % 4 === 0) color.set('#ad9e8f');
-      color.toArray(colors, i * 3);
+    const capacity = MOBILE ? 288 : 420;
+    if (!this.weatherPoints) {
+      const geometry = new THREE.BufferGeometry();
+      for (const name of ['position', 'color']) {
+        geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(capacity * 3), 3)
+          .setUsage(THREE.DynamicDrawUsage));
+      }
+      const material = new THREE.PointsMaterial({
+        vertexColors: true, transparent: true, alphaTest: 0.02, depthWrite: false
+      });
+      this.weatherPoints = new THREE.Points(geometry, material);
+      this.weatherPoints.frustumCulled = false;
+      this.scene.add(this.weatherPoints);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.setDrawRange(0, this.graphicsQuality === 'eco' ? 56 : Infinity);
-    const mat = new THREE.PointsMaterial({
-      map: weatherTexture(look.weather),
-      size: look.size,
-      vertexColors: true,
-      transparent: true,
-      opacity: look.weather === 'snow' ? 0.90 : 0.76,
-      alphaTest: 0.02,
-      depthWrite: false
-    });
-    this.weatherPoints = new THREE.Points(geo, mat);
-    this.weatherPoints.frustumCulled = false;
-    this.scene.add(this.weatherPoints);
+    const { geometry, material } = this.weatherPoints;
+    const positions = geometry.getAttribute('position') as THREE.BufferAttribute;
+    const colors = geometry.getAttribute('color') as THREE.BufferAttribute;
+    const tint = new THREE.Color(look.particle);
+    const color = new THREE.Color();
+    for (let i = 0; i < capacity; i++) {
+      positions.setXYZ(i, (Math.random() - 0.5) * 52, 0.5 + Math.random() * 14, (Math.random() - 0.5) * 52);
+      color.copy(tint).multiplyScalar(0.64 + Math.random() * 0.36);
+      if (look.weather === 'embers' && i % 4 === 0) color.set('#ad9e8f');
+      colors.setXYZ(i, color.r, color.g, color.b);
+    }
+    positions.needsUpdate = colors.needsUpdate = true;
+    this.setWeatherDrawRange();
+    material.map = weatherTexture(look.weather);
+    material.size = look.size;
+    material.opacity = look.weather === 'rain' ? 0.86 : look.weather === 'snow' ? 0.90 : 0.76;
   }
 
   private updateWeather(dt: number, t: number): void {
     if (!this.weatherPoints) return;
+    if (this.weatherMode === 'rain') {
+      // Points use CSS pixels directly under orthographic projection.
+      this.weatherPoints.material.size = CHAPTER_LOOKS[3].size * (this.cameraMode === 'ortho' ? 12 : 1);
+    }
     const attr = this.weatherPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
     const arr = attr.array as Float32Array;
     const count = Math.min(attr.count, this.weatherPoints.geometry.drawRange.count);
@@ -1119,7 +1192,7 @@ export class War3DScene {
 
   private spawnDust(x: number, z: number): void {
     if (this.dustPuffs.length > 24) return;
-    const m = new THREE.Mesh(
+    const m = this.dustPool.pop() ?? new THREE.Mesh(
       this.dustGeo,
       new THREE.MeshBasicMaterial({
         color: '#e5d4a6',
@@ -1127,6 +1200,8 @@ export class War3DScene {
         opacity: 0.65
       })
     );
+    (m.material as THREE.MeshBasicMaterial).opacity = 0.65;
+    m.scale.setScalar(1);
     m.position.set(x + (Math.random() - 0.5) * 0.35, 0.16, z + (Math.random() - 0.5) * 0.35);
     this.scene.add(m);
     this.dustPuffs.push({
@@ -1152,8 +1227,24 @@ export class War3DScene {
     };
   }
 
+  clearOilBarrelVisuals(): void {
+    for (const { root } of this.barrelVisuals.values()) {
+      root.removeFromParent();
+      clearScenePropGroup(root);
+    }
+    this.barrelVisuals.clear();
+  }
+
   rebuildWorldHooks(): void {
     this.siegeVfx.reset();
+    this.clearOilBarrelVisuals();
+    for (const barrel of this.engine.oilBarrels) {
+      if (barrel.detonated) continue;
+      const visual = buildOilBarrel3D();
+      visual.root.position.set(barrel.x, getBridgeSurfaceHeight(this.engine.waterNav, barrel.x, barrel.z), barrel.z);
+      this.scene.add(visual.root);
+      this.barrelVisuals.set(barrel.id, visual);
+    }
     this.manualPulse = null;
     this.manualChevronOutlines.count = this.manualChevrons.count = 0;
     this.manualRipple.visible = false;
@@ -1177,14 +1268,10 @@ export class War3DScene {
       mesh.removeFromParent();
       clearScenePropGroup(mesh);
     }
-    for (const mesh of this.vfxMeshes.values()) {
-      mesh.removeFromParent();
-      mesh.geometry.dispose();
-      (mesh.material as THREE.Material).dispose();
-    }
+    for (const mesh of this.vfxMeshes.values()) this.releaseVfxMesh(mesh);
     for (const { mesh } of this.dustPuffs) {
       mesh.removeFromParent();
-      (mesh.material as THREE.Material).dispose();
+      this.dustPool.push(mesh);
     }
     for (const { el, obj } of this.popups) {
       el.remove();
@@ -1204,17 +1291,28 @@ export class War3DScene {
     this.camLookTarget.set(0, 0, 1.5);
     this.camYaw = HOME_CAM_YAW;
     this.siegeZoomMult = 1;
-    this.scene.remove(this.keepGroup);
-    clearScenePropGroup(this.keepGroup);
+    this.keepGroup.removeFromParent();
     this.keepFlags.length = 0;
     this.animatedSceneProps.length = 0;
-    const { theme, sceneArchetype } = this.engine.stage;
-    this.keepGroup = buildWarringRoyalKeep(sceneArchetype, this.keepFlags, this.animatedSceneProps);
+    const { theme } = this.engine.stage;
+    const sceneArchetype = this.visualArchetype;
+    let keep = this.keepCache.get(sceneArchetype);
+    if (!keep) {
+      const flags: THREE.Object3D[] = [];
+      const props: AnimatedSceneProp[] = [];
+      keep = { group: buildWarringRoyalKeep(sceneArchetype, flags, props), flags, props };
+      this.keepCache.set(sceneArchetype, keep);
+    }
+    this.keepGroup = keep.group;
+    this.keepFlags.push(...keep.flags);
+    this.animatedSceneProps.push(...keep.props);
     this.keepGroup.scale.setScalar(1.42);
     this.scene.add(this.keepGroup);
     this.keepFire = this.keepGroup.getObjectByName('brazier-fire');
     this.gateFires.length = 0;
     this.buildMeadowAndNature();
+    clearScenePropGroup(this.gridOverlayGroup);
+    if (this.showElevationGrid) this.buildElevationGridOverlay();
     this.buildWeatherParticles();
     this.buildStructureContact();
 
@@ -1244,7 +1342,7 @@ export class War3DScene {
       } else if (pad.elevation === 2) {
         const terrace = new THREE.Mesh(
           new THREE.CylinderGeometry(2.05, 2.3, hillH, 8),
-          new THREE.MeshStandardMaterial({ color: sceneArchetype === 'xianyang' ? '#eee4d4' : theme.hillCapColor, roughness: 0.92 })
+          new THREE.MeshStandardMaterial({ color: this.chapter === 4 ? '#455660' : sceneArchetype === 'xianyang' ? '#eee4d4' : theme.hillCapColor, roughness: 0.92 })
         );
         terrace.position.y = hillH * 0.5;
         terrace.receiveShadow = true;
@@ -1255,7 +1353,7 @@ export class War3DScene {
       const frame = new THREE.Mesh(
         new THREE.PlaneGeometry(2.85, 2.85),
         new THREE.MeshBasicMaterial({
-          map: pad.elevation >= 3 ? this.padTexGold : this.padTexGreen,
+          map: pad.elevation >= 3 ? this.padTexGreen : this.padTexGold,
           transparent: true,
           depthWrite: false
         })
@@ -1288,6 +1386,9 @@ export class War3DScene {
       // Clickable world-space pad tag!
       const labelEl = document.createElement('div');
       labelEl.className = 'world-pad-tag';
+      labelEl.dataset.idle = '';
+      labelEl.dataset.padId = pad.id;
+      this.labelRenderer.domElement.appendChild(labelEl);
       labelEl.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         this.handlers.onSelectPad(pad.id);
@@ -1344,15 +1445,13 @@ export class War3DScene {
       campEl.addEventListener('click', () => {
         if (!camp.destroyed) this.handlers.onSelectCamp(camp.id);
       });
-      const hpTextEl = document.createElement('span');
-      hpTextEl.textContent = `⛺ ${camp.name}`;
+      campEl.setAttribute('aria-label', camp.name);
       const barTrack = document.createElement('span');
       barTrack.className = 'wct-track';
       const hpBarEl = document.createElement('span');
       hpBarEl.className = 'wct-fill';
       hpBarEl.style.background = `#${camp.color.toString(16).padStart(6, '0')}`;
       barTrack.appendChild(hpBarEl);
-      campEl.appendChild(hpTextEl);
       campEl.appendChild(barTrack);
 
       const labelObj = new CSS2DObject(campEl);
@@ -1368,7 +1467,7 @@ export class War3DScene {
         gateSmokeCooldown: 0,
         occupation, occupationFlags, hoistTimer: -1,
         defendersGroup: intactGroup.getObjectByName('enemy-defenders') ?? null,
-        nameEl: hpTextEl, barTrack, labelObj, hpBarEl, lastHpPct: 100
+        labelObj, hpBarEl, lastHpPct: 100
       });
     }
   }
@@ -1525,7 +1624,7 @@ export class War3DScene {
     if (!pad.kind) return;
 
     const level = Math.max(1, Math.min(3, pad.level));
-    const { root, turretHead, items } = buildWarringPadStructure(pad.kind, level, this.engine.stage.sceneArchetype);
+    const { root, turretHead, items } = buildWarringPadStructure(pad.kind, level, this.visualArchetype);
     vis.structure.add(root);
     vis.turretHead = turretHead;
     vis.animatedProps = items;
@@ -1581,12 +1680,44 @@ export class War3DScene {
       if (!this.raycaster.ray.intersectPlane(this.groundPlane, hitPt)) return;
 
       let tappedPad: BuildPad | null = null;
-      let bestD = 2.75;
+      let closestHit = Infinity;
       for (const pad of this.engine.pads) {
-        const d = Math.hypot(pad.x - hitPt.x, pad.z - hitPt.z);
-        if (d < bestD) {
-          bestD = d;
+        const visual = this.padVisuals.get(pad.id);
+        if (!pad.kind || !visual) continue;
+        const hit = this.raycaster.intersectObject(visual.structure, true)[0];
+        if (hit && hit.distance < closestHit) {
+          closestHit = hit.distance;
           tappedPad = pad;
+        }
+      }
+
+      let tappedBarrel: string | undefined;
+      for (const [id, visual] of this.barrelVisuals) {
+        const hit = this.raycaster.intersectObject(visual.body, true)[0];
+        if (hit && hit.distance < closestHit) {
+          closestHit = hit.distance;
+          tappedBarrel = id;
+        }
+      }
+      if (tappedBarrel) {
+        this.engine.detonateOilBarrel(tappedBarrel);
+        return;
+      }
+
+      if (!tappedPad) {
+        const ray = this.raycaster.ray;
+        let bestDistance = 2.75;
+        for (const pad of this.engine.pads) {
+          const height = this.padVisuals.get(pad.id)?.hillH ?? 0;
+          const offset = height / ray.direction.y;
+          const distance = Math.hypot(
+            pad.x - (hitPt.x + ray.direction.x * offset),
+            pad.z - (hitPt.z + ray.direction.z * offset)
+          );
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            tappedPad = pad;
+          }
         }
       }
 
@@ -1611,6 +1742,7 @@ export class War3DScene {
 
   toggleElevationGrid(): boolean {
     this.showElevationGrid = !this.showElevationGrid;
+    if (this.showElevationGrid && !this.gridOverlayGroup.children.length) this.buildElevationGridOverlay();
     this.gridOverlayGroup.visible = this.showElevationGrid;
     return this.showElevationGrid;
   }
@@ -1635,10 +1767,16 @@ export class War3DScene {
   }
 
   resize(): void {
-    const w = Math.max(300, this.container.clientWidth);
-    const h = Math.max(300, this.container.clientHeight);
-    this.renderer.setSize(w, h);
-    this.labelRenderer.setSize(w, h);
+    const width = Math.max(300, this.container.clientWidth);
+    const height = Math.max(300, this.container.clientHeight);
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const previous = this.viewport;
+    if (pixelRatio !== previous.pixelRatio) this.renderer.setPixelRatio(pixelRatio);
+    if (width !== previous.width || height !== previous.height) {
+      this.renderer.setSize(width, height);
+      this.labelRenderer.setSize(width, height);
+    }
+    this.viewport = { width, height, pixelRatio };
     this.labelBounds.nextMeasure = 0;
     this.updateCameraFrustum();
   }
@@ -1648,7 +1786,7 @@ export class War3DScene {
   }
 
   // ==================== 7. 60FPS RENDER LOOP ====================
-  render(): void {
+  render(padDrawer?: HTMLElement): void {
     const now = performance.now();
     const realDt = Math.min(0.05, Math.max(0.001, (now - this.lastRenderTime) / 1000));
     this.lastRenderTime = now;
@@ -1815,7 +1953,7 @@ export class War3DScene {
     );
     activeCamera.lookAt(this.camLookTarget.x, this.cameraMode === 'perspective' ? (focusCamp ? 0.85 : 1.25) : 0, this.camLookTarget.z);
 
-    this.sun.position.set(this.camLookTarget.x + 23, 20, this.camLookTarget.z + 17);
+    this.sun.position.set(this.camLookTarget.x - 23, 20, this.camLookTarget.z + 17);
     this.sun.target.position.set(this.camLookTarget.x, 0, this.camLookTarget.z);
     this.sun.target.updateMatrixWorld();
 
@@ -1850,12 +1988,13 @@ export class War3DScene {
       if (isSelected) selectedPadObj = pad;
 
       const frameMat = vis.frame.material as THREE.MeshBasicMaterial;
-      frameMat.map = isSelected
-        ? this.padTexActive
-        : pad.elevation >= 3
-          ? this.padTexGold
-          : this.padTexGreen;
-      vis.frame.visible = !pad.kind || isSelected || pad.standProgress > 0.02;
+      frameMat.map = isSelected ? this.padTexActive : pad.elevation >= 3 ? this.padTexGreen : this.padTexGold;
+      const affordable = !pad.kind && pad.allowedKinds.some(kind => {
+        const cost = this.engine.getPadCost(pad, kind);
+        return cost !== null && this.engine.gold >= cost;
+      });
+      frameMat.opacity = isSelected ? 0.9 : affordable ? 0.72 : 0.22;
+      vis.frame.visible = !pad.kind || isSelected;
 
       vis.progressFill.visible = pad.standProgress > 0.02;
       if (vis.progressFill.visible) {
@@ -1882,6 +2021,8 @@ export class War3DScene {
       }
       updateAnimatedSceneProps(vis.animatedProps, t);
 
+      vis.labelEl.toggleAttribute('data-idle', !isSelected);
+      if (!isSelected) continue;
       const label = getWorldPadLabel(pad, this.engine);
       vis.labelObj.position.y = vis.hillH + (pad.kind ? 2.6 + pad.level * 0.55 : 0.4);
       setDomText(vis.labelEl, label.text);
@@ -1916,18 +2057,13 @@ export class War3DScene {
         const yaw = vis.intactGroup.rotation.y;
         this.siegeVfx.spawnGateEmbers({ x: camp.x + Math.sin(yaw) * 2.65, z: camp.z + Math.cos(yaw) * 2.65 });
       }
-      vis.labelObj.visible = camp.captured || !camp.destroyed;
+      vis.labelObj.visible = !camp.destroyed;
       vis.intactGroup.scale.y = camp.captured ? 1 : 1 + camp.hitFlash * 0.018;
       if (vis.occupation.visible !== camp.captured) {
         vis.occupation.visible = camp.captured;
         vis.hoistTimer = camp.captured ? 0 : -1;
         for (const flag of vis.flags) flag.visible = !camp.captured;
         if (vis.defendersGroup) vis.defendersGroup.visible = !camp.captured;
-        vis.nameEl.textContent = camp.captured ? `🚩 已攻占·悬「${this.engine.playerFactionChar}」旗 (+税入)` : `⛺ ${camp.name}`;
-        vis.labelObj.position.set(0, camp.captured ? 3.3 : 4.35, camp.captured ? 2.75 : 0);
-        vis.labelObj.element.classList.toggle('occupied', camp.captured);
-        (vis.labelObj.element as HTMLButtonElement).disabled = camp.captured;
-        vis.barTrack.hidden = camp.captured;
       }
       if (camp.captured && this.engine.victory && camp.id === focusId) {
         vis.gate.position.y = -1.9 * Math.sin(Math.PI * Math.min(1, vis.hoistTimer / 0.48));
@@ -1958,6 +2094,21 @@ export class War3DScene {
     this.syncFireOxen();
     this.syncVfx();
     this.syncChests(t);
+    for (const barrel of this.engine.oilBarrels) {
+      const visual = this.barrelVisuals.get(barrel.id);
+      if (!visual) continue;
+      if (barrel.detonated) {
+        visual.root.removeFromParent();
+        clearScenePropGroup(visual.root);
+        this.barrelVisuals.delete(barrel.id);
+        continue;
+      }
+      const pulse = (1 + Math.sin(t * (barrel.fuseTimer === null ? 5 : 21))) * 0.5;
+      visual.ring.material.color.setHex(barrel.fuseTimer === null ? 0xff773e : 0xffcb6b);
+      visual.ring.material.opacity = 0.32 + pulse * 0.4;
+      visual.spark.scale.setScalar(0.75 + pulse * 0.55);
+      visual.spark.rotation.y = t * 5;
+    }
     this.syncAutoRoute(t);
     this.syncManualMarkers(t);
     this.updateJuice(animDt);
@@ -1970,40 +2121,87 @@ export class War3DScene {
       this.flashedMeshes.clear();
     }
     this.syncShouts(now, activeCamera);
-    this.labelRenderer.render(this.scene, activeCamera);
+    // WebGL already updated the world matrices. Only new/moved shout anchors need an update.
+    this.scene.matrixWorldAutoUpdate = false;
+    try {
+      this.labelRenderer.render(this.scene, activeCamera);
+    } finally {
+      this.scene.matrixWorldAutoUpdate = true;
+    }
+    if (padDrawer && selectedPadObj && !padDrawer.classList.contains('hidden')) {
+      const visual = this.padVisuals.get(selectedPadObj.id);
+      if (visual) {
+        const ndc = this.drawerPosition.setFromMatrixPosition(visual.labelObj.matrixWorld).project(activeCamera);
+        const { clientWidth: width, clientHeight: height } = this.container;
+        const x = (ndc.x + 1) * width / 2;
+        const y = (1 - ndc.y) * height / 2;
+        const panelWidth = padDrawer.offsetWidth;
+        const panelHeight = padDrawer.offsetHeight;
+        const side = x + 70 + panelWidth < width - 8 ? x + 70 : x - 70 - panelWidth;
+        const fitsBeside = side >= 8 && side + panelWidth <= width - 8;
+        const left = THREE.MathUtils.clamp(fitsBeside ? side : x - panelWidth / 2, 8, width - panelWidth - 8);
+        const top = THREE.MathUtils.clamp(
+          fitsBeside ? y - panelHeight / 2 : y - panelHeight - 20,
+          78, Math.max(78, height - panelHeight - 112)
+        );
+        padDrawer.style.setProperty('--drawer-left', left + 'px');
+        padDrawer.style.setProperty('--drawer-top', top + 'px');
+      }
+    }
     this.clipWorldLabels(now, activeCamera);
   }
 
   private clipWorldLabels(now: number, camera: THREE.Camera): void {
     const bounds = this.labelBounds;
+    const local = (rect: DOMRect): ScreenRect => ({
+      left: rect.left - bounds.left, right: rect.right - bounds.left,
+      top: rect.top - bounds.top, bottom: rect.bottom - bounds.top
+    });
     const measure = now >= bounds.nextMeasure;
     if (measure) {
-      const stage = this.container.getBoundingClientRect();
-      bounds.top = Math.max(0, (this.labelHud?.getBoundingClientRect().bottom ?? stage.top) - stage.top) + 14;
-      bounds.width = stage.width;
-      bounds.height = stage.height;
-      bounds.nextMeasure = now + 100;
+      const { left, top, width, height } = this.container.getBoundingClientRect();
+      Object.assign(bounds, { left, top, width, height, nextMeasure: now + 100 });
+      bounds.obstacles = this.labelObstacles.flatMap(element => {
+        if (!element.checkVisibility({ visibilityProperty: true })) return [];
+        const box = local(element.getBoundingClientRect());
+        return box.right > box.left && box.bottom > box.top ? [box] : [];
+      });
     }
 
-    const clip = ({ labelObj }: { labelObj: CSS2DObject }) => {
-      const element = labelObj.element;
+    const occupied = bounds.obstacles.slice();
+    const decisions: { element: HTMLElement; hidden: boolean }[] = [];
+    const overlaps = (box: ScreenRect) => occupied.some(other =>
+      box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top);
+    const place = (visual: { labelObj: CSS2DObject } | undefined) => {
+      if (!visual) return;
+      const { labelObj } = visual;
+      const { element, center } = labelObj;
       if (!labelObj.visible || element.style.display === 'none') return;
-
       let size = this.labelSizes.get(element);
-      if (measure || !size) {
-        size = { halfWidth: element.offsetWidth / 2, halfHeight: element.offsetHeight / 2 };
+      const text = element.textContent ?? '';
+      if (!size || size.text !== text || size.className !== element.className || measure) {
+        size = { width: element.offsetWidth, height: element.offsetHeight, text, className: element.className };
         this.labelSizes.set(element, size);
       }
       const ndc = this.tmpPos.setFromMatrixPosition(labelObj.matrixWorld).project(camera);
-      const x = (ndc.x + 1) * Math.max(300, bounds.width) / 2;
-      const y = (1 - ndc.y) * Math.max(300, bounds.height) / 2;
-      const edge = Math.max(18, size.halfWidth);
-      const clipped = y - size.halfHeight < bounds.top || x < edge ||
-        x > bounds.width - edge || y > bounds.height - Math.max(40, size.halfHeight);
-      element.toggleAttribute('data-hud-clipped', clipped);
+      const left = (ndc.x + 1) * Math.max(300, bounds.width) / 2 - size.width * center.x - 2;
+      const top = (1 - ndc.y) * Math.max(300, bounds.height) / 2 - size.height * center.y - 2;
+      const box = { left, top, right: left + size.width + 4, bottom: top + size.height + 4 };
+      const hidden = left < 0 || top < 0 || box.right > bounds.width || box.bottom > bounds.height ||
+        overlaps(box);
+      decisions.push({ element, hidden });
+      if (!hidden) occupied.push(box);
     };
-    this.padVisuals.forEach(clip);
-    this.campVisuals.forEach(clip);
+    for (const visual of this.campVisuals.values()) place(visual);
+    for (let i = this.shoutBubbles.length - 1; i >= 0; i--) {
+      const { label } = this.shoutBubbles[i];
+      if (!label.visible || label.element.style.display === 'none') continue;
+      const box = local(label.element.getBoundingClientRect());
+      const hidden = overlaps(box);
+      decisions.push({ element: label.element, hidden });
+      if (!hidden) occupied.push(box);
+    }
+    for (const { element, hidden } of decisions) element.toggleAttribute('data-hud-clipped', hidden);
   }
 
   private syncCaravans(t: number): void {
@@ -2059,6 +2257,7 @@ export class War3DScene {
       const anchor = enemy ?? this.engine.hero;
       const height = enemy ? 4.0 : this.engine.hero.y + 4.05;
       label.position.set(anchor.x, height + (stacked ? 1.15 : 0), anchor.z);
+      label.updateMatrixWorld();
       const projected = this.tmpPos.copy(label.position).project(camera);
       label.visible = Math.abs(projected.x) < 1.15 && Math.abs(projected.y) < 1.15;
       if (!label.visible) continue;
@@ -2086,7 +2285,7 @@ export class War3DScene {
       p.life += dt;
       if (p.life >= p.maxLife) {
         this.scene.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
+        this.dustPool.push(p.mesh);
         this.dustPuffs.splice(i, 1);
         continue;
       }
@@ -2263,7 +2462,11 @@ export class War3DScene {
       let mesh = this.projMeshes.get(p.id);
       if (!mesh) {
         const effect = new THREE.Group();
-        const color = new THREE.MeshBasicMaterial({ color: p.color, side: THREE.DoubleSide });
+        let color = this.projectileMaterials.get(p.color);
+        if (!color) {
+          color = new THREE.MeshBasicMaterial({ color: p.color, side: THREE.DoubleSide });
+          this.projectileMaterials.set(p.color, color);
+        }
         if (p.kind === 'boulder') {
           const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 0), color);
           effect.add(rock, glowHalo(1.1));
@@ -2289,6 +2492,9 @@ export class War3DScene {
           head.position.z = siege ? 0.68 : 0.43;
           effect.add(shaft, head);
           if (siege) effect.add(glowHalo(1.08));
+        }
+        for (const part of effect.children) {
+          if (part instanceof THREE.Mesh) part.userData.sharedMaterial = true;
         }
         mesh = effect;
         this.projMeshes.set(p.id, mesh);
@@ -2397,34 +2603,32 @@ export class War3DScene {
       alive.add(v.id);
       let mesh = this.vfxMeshes.get(v.id);
       if (!mesh) {
-        const geo =
-          v.kind === 'ring'
-            ? new THREE.RingGeometry(0.6, 1.0, 20)
-            : new THREE.IcosahedronGeometry(0.75, 1);
-        mesh = new THREE.Mesh(
-          geo,
-          new THREE.MeshBasicMaterial({
-            color: v.color,
-            transparent: true,
-            opacity: 0.82,
-            side: THREE.DoubleSide
-          })
+        const ring = v.kind === 'ring';
+        const geometry = ring ? this.ringVfxGeometry : this.burstVfxGeometry;
+        mesh = this.vfxPool.pop() ?? new THREE.Mesh(
+          geometry, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide })
         );
-        if (v.kind === 'ring') mesh.rotation.x = -Math.PI / 2;
+        mesh.geometry = geometry;
+        mesh.material.color.setHex(v.color);
+        mesh.rotation.x = ring ? -Math.PI / 2 : 0;
         this.vfxMeshes.set(v.id, mesh);
         this.scene.add(mesh);
       }
       mesh.position.set(v.x, v.y, v.z);
       mesh.scale.setScalar(0.35 + prog * v.radius);
-      (mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.82 * (1 - prog));
+      mesh.material.opacity = Math.max(0, 0.82 * (1 - prog));
     }
     for (const [id, m] of this.vfxMeshes) {
       if (!alive.has(id)) {
-        this.scene.remove(m);
-        m.geometry.dispose();
-        (m.material as THREE.Material).dispose();
+        this.releaseVfxMesh(m);
         this.vfxMeshes.delete(id);
       }
     }
+  }
+
+  private releaseVfxMesh(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>): void {
+    mesh.removeFromParent();
+    if (this.vfxPool.length < 32) this.vfxPool.push(mesh);
+    else mesh.material.dispose();
   }
 }

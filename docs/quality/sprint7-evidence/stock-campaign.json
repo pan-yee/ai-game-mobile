@@ -1,0 +1,728 @@
+[
+  {
+    "general": "baiqi",
+    "seed": 172,
+    "earnedJade": 57854,
+    "spentJade": 1380,
+    "stages": [
+      {
+        "level": 1,
+        "seconds": 44.55,
+        "startingGold": 52,
+        "remainingGold": 204,
+        "jade": 399,
+        "stars": 3,
+        "keepHp": 1750,
+        "rank": "公士"
+      },
+      {
+        "level": 2,
+        "seconds": 23.55,
+        "startingGold": 50,
+        "remainingGold": 184,
+        "jade": 660,
+        "stars": 3,
+        "keepHp": 1850,
+        "rank": "簪袅"
+      },
+      {
+        "level": 3,
+        "seconds": 19.35,
+        "startingGold": 54,
+        "remainingGold": 88,
+        "jade": 933,
+        "stars": 3,
+        "keepHp": 1750,
+        "rank": "不更"
+      },
+      {
+        "level": 4,
+        "seconds": 25.1,
+        "startingGold": 56,
+        "remainingGold": 57,
+        "jade": 1254,
+        "stars": 3,
+        "keepHp": 1500,
+        "rank": "大夫"
+      },
+      {
+        "level": 5,
+        "seconds": 28.85,
+        "startingGold": 62,
+        "remainingGold": 441,
+        "jade": 1625,
+        "stars": 3,
+        "keepHp": 1750,
+        "rank": "官大夫"
+      },
+      {
+        "level": 6,
+        "seconds": 17.15,
+        "startingGold": 64,
+        "remainingGold": 123,
+        "jade": 2018,
+        "stars": 3,
+        "keepHp": 1555,
+        "rank": "公大夫"
+      },
+      {
+        "level": 7,
+        "seconds": 19.4,
+        "startingGold": 66,
+        "remainingGold": 80,
+        "jade": 2451,
+        "stars": 3,
+        "keepHp": 1486,
+        "rank": "公乘"
+      },
+      {
+        "level": 8,
+        "seconds": 23.35,
+        "startingGold": 72,
+        "remainingGold": 257,
+        "jade": 2937,
+        "stars": 2,
+        "keepHp": 1478,
+        "rank": "公乘"
+      },
+      {
+        "level": 9,
+        "seconds": 24.2,
+        "startingGold": 76,
+        "remainingGold": 307.5,
+        "jade": 3528,
+        "stars": 3,
+        "keepHp": 1734,
+        "rank": "五大夫"
+      },
+      {
+        "level": 10,
+        "seconds": 22.5,
+        "startingGold": 84,
+        "remainingGold": 376,
+        "jade": 4301,
+        "stars": 3,
+        "keepHp": 1666,
+        "rank": "左庶长"
+      },
+      {
+        "level": 11,
+        "seconds": 21.15,
+        "startingGold": 85,
+        "remainingGold": 222,
+        "jade": 5102,
+        "stars": 3,
+        "keepHp": 1621,
+        "rank": "左庶长"
+      },
+      {
+        "level": 12,
+        "seconds": 19.4,
+        "startingGold": 86,
+        "remainingGold": 53,
+        "jade": 5931,
+        "stars": 3,
+        "keepHp": 1732,
+        "rank": "右庶长"
+      },
+      {
+        "level": 13,
+        "seconds": 21.3,
+        "startingGold": 88,
+        "remainingGold": 117,
+        "jade": 6788,
+        "stars": 3,
+        "keepHp": 1436,
+        "rank": "右庶长"
+      },
+      {
+        "level": 14,
+        "seconds": 20.55,
+        "startingGold": 89,
+        "remainingGold": 227,
+        "jade": 7673,
+        "stars": 3,
+        "keepHp": 1622,
+        "rank": "左更"
+      },
+      {
+        "level": 15,
+        "seconds": 18.5,
+        "startingGold": 91,
+        "remainingGold": 159,
+        "jade": 8561,
+        "stars": 2,
+        "keepHp": 1211,
+        "rank": "左更"
+      },
+      {
+        "level": 16,
+        "seconds": 23.25,
+        "startingGold": 92,
+        "remainingGold": 139,
+        "jade": 9502,
+        "stars": 3,
+        "keepHp": 1750,
+        "rank": "左更"
+      },
+      {
+        "level": 17,
+        "seconds": 20.25,
+        "startingGold": 93,
+        "remainingGold": 135,
+        "jade": 10471,
+        "stars": 3,
+        "keepHp": 1725,
+        "rank": "中更"
+      },
+      {
+        "level": 18,
+        "seconds": 20.4,
+        "startingGold": 95,
+        "remainingGold": 183,
+        "jade": 11468,
+        "stars": 3,
+        "keepHp": 1665,
+        "rank": "中更"
+      },
+      {
+        "level": 19,
+        "seconds": 26.05,
+        "startingGold": 96,
+        "remainingGold": 429.5,
+        "jade": 12493,
+        "stars": 3,
+        "keepHp": 1727,
+        "rank": "中更"
+      },
+      {
+        "level": 20,
+        "seconds": 22.35,
+        "startingGold": 98,
+        "remainingGold": 276,
+        "jade": 13546,
+        "stars": 3,
+        "keepHp": 1569,
+        "rank": "右更"
+      },
+      {
+        "level": 21,
+        "seconds": 23.35,
+        "startingGold": 99,
+        "remainingGold": 249,
+        "jade": 14627,
+        "stars": 3,
+        "keepHp": 1587,
+        "rank": "右更"
+      },
+      {
+        "level": 22,
+        "seconds": 23.15,
+        "startingGold": 100,
+        "remainingGold": 143,
+        "jade": 15736,
+        "stars": 3,
+        "keepHp": 1718,
+        "rank": "少上造"
+      },
+      {
+        "level": 23,
+        "seconds": 24.25,
+        "startingGold": 102,
+        "remainingGold": 173,
+        "jade": 16866,
+        "stars": 2,
+        "keepHp": 1474,
+        "rank": "少上造"
+      },
+      {
+        "level": 24,
+        "seconds": 19.8,
+        "startingGold": 103,
+        "remainingGold": 151,
+        "jade": 18006,
+        "stars": 2,
+        "keepHp": 1580,
+        "rank": "少上造"
+      },
+      {
+        "level": 25,
+        "seconds": 26.35,
+        "startingGold": 105,
+        "remainingGold": 194.5,
+        "jade": 19199,
+        "stars": 3,
+        "keepHp": 1750,
+        "rank": "少上造"
+      },
+      {
+        "level": 26,
+        "seconds": 21.5,
+        "startingGold": 106,
+        "remainingGold": 116,
+        "jade": 20420,
+        "stars": 3,
+        "keepHp": 1730,
+        "rank": "大良造"
+      },
+      {
+        "level": 27,
+        "seconds": 24.5,
+        "startingGold": 107,
+        "remainingGold": 137,
+        "jade": 21687,
+        "stars": 3,
+        "keepHp": 1750,
+        "rank": "大良造"
+      },
+      {
+        "level": 28,
+        "seconds": 24.35,
+        "startingGold": 109,
+        "remainingGold": 194,
+        "jade": 22964,
+        "stars": 3,
+        "keepHp": 1750,
+        "rank": "大良造"
+      },
+      {
+        "level": 29,
+        "seconds": 26.85,
+        "startingGold": 110,
+        "remainingGold": 573.5,
+        "jade": 24287,
+        "stars": 3,
+        "keepHp": 1612,
+        "rank": "驷车庶长"
+      },
+      {
+        "level": 30,
+        "seconds": 24.3,
+        "startingGold": 112,
+        "remainingGold": 167,
+        "jade": 25638,
+        "stars": 3,
+        "keepHp": 1562,
+        "rank": "驷车庶长"
+      },
+      {
+        "level": 31,
+        "seconds": 26.25,
+        "startingGold": 113,
+        "remainingGold": 215.5,
+        "jade": 26999,
+        "stars": 3,
+        "keepHp": 1709,
+        "rank": "驷车庶长"
+      },
+      {
+        "level": 32,
+        "seconds": 24.8,
+        "startingGold": 114,
+        "remainingGold": 284,
+        "jade": 28363,
+        "stars": 2,
+        "keepHp": 1491,
+        "rank": "大庶长"
+      },
+      {
+        "level": 33,
+        "seconds": 24.05,
+        "startingGold": 116,
+        "remainingGold": 252,
+        "jade": 29730,
+        "stars": 1,
+        "keepHp": 571,
+        "rank": "大庶长"
+      },
+      {
+        "level": 34,
+        "seconds": 24.4,
+        "startingGold": 117,
+        "remainingGold": 251,
+        "jade": 31175,
+        "stars": 3,
+        "keepHp": 1697,
+        "rank": "大庶长"
+      },
+      {
+        "level": 35,
+        "seconds": 28.15,
+        "startingGold": 119,
+        "remainingGold": 387.5,
+        "jade": 32666,
+        "stars": 3,
+        "keepHp": 1676,
+        "rank": "大庶长"
+      },
+      {
+        "level": 36,
+        "seconds": 28.2,
+        "startingGold": 120,
+        "remainingGold": 403,
+        "jade": 34160,
+        "stars": 2,
+        "keepHp": 1084,
+        "rank": "大庶长"
+      },
+      {
+        "level": 37,
+        "seconds": 30.05,
+        "startingGold": 121,
+        "remainingGold": 557.5,
+        "jade": 35689,
+        "stars": 3,
+        "keepHp": 1662,
+        "rank": "关内侯"
+      },
+      {
+        "level": 38,
+        "seconds": 23.75,
+        "startingGold": 123,
+        "remainingGold": 90,
+        "jade": 37246,
+        "stars": 3,
+        "keepHp": 1590,
+        "rank": "关内侯"
+      },
+      {
+        "level": 39,
+        "seconds": 27.55,
+        "startingGold": 124,
+        "remainingGold": 297.5,
+        "jade": 38799,
+        "stars": 1,
+        "keepHp": 562,
+        "rank": "关内侯"
+      },
+      {
+        "level": 40,
+        "seconds": 28.75,
+        "startingGold": 126,
+        "remainingGold": 571,
+        "jade": 40412,
+        "stars": 3,
+        "keepHp": 1647,
+        "rank": "关内侯"
+      },
+      {
+        "level": 41,
+        "seconds": 29.25,
+        "startingGold": 127,
+        "remainingGold": 596.5,
+        "jade": 42071,
+        "stars": 3,
+        "keepHp": 1560,
+        "rank": "彻侯·武安君"
+      },
+      {
+        "level": 42,
+        "seconds": 26.4,
+        "startingGold": 128,
+        "remainingGold": 382,
+        "jade": 43740,
+        "stars": 3,
+        "keepHp": 1517,
+        "rank": "彻侯·武安君"
+      },
+      {
+        "level": 43,
+        "seconds": 31.65,
+        "startingGold": 130,
+        "remainingGold": 605.5,
+        "jade": 45437,
+        "stars": 3,
+        "keepHp": 1821,
+        "rank": "彻侯·武安君"
+      },
+      {
+        "level": 44,
+        "seconds": 24.5,
+        "startingGold": 131,
+        "remainingGold": 169,
+        "jade": 47112,
+        "stars": 1,
+        "keepHp": 445,
+        "rank": "彻侯·武安君"
+      },
+      {
+        "level": 45,
+        "seconds": 21,
+        "startingGold": 133,
+        "remainingGold": 290,
+        "jade": 48865,
+        "stars": 3,
+        "keepHp": 1750,
+        "rank": "彻侯·武安君"
+      },
+      {
+        "level": 46,
+        "seconds": 28.5,
+        "startingGold": 134,
+        "remainingGold": 512,
+        "jade": 50646,
+        "stars": 3,
+        "keepHp": 1689,
+        "rank": "彻侯·武安君"
+      },
+      {
+        "level": 47,
+        "seconds": 30.5,
+        "startingGold": 135,
+        "remainingGold": 418.5,
+        "jade": 51043,
+        "stars": 1,
+        "keepHp": 1247,
+        "rank": "彻侯·武安君"
+      },
+      {
+        "level": 48,
+        "seconds": 31.6,
+        "startingGold": 137,
+        "remainingGold": 514,
+        "jade": 52848,
+        "stars": 1,
+        "keepHp": 793,
+        "rank": "彻侯·武安君"
+      },
+      {
+        "level": 49,
+        "seconds": 29.05,
+        "startingGold": 138,
+        "remainingGold": 472.5,
+        "jade": 54713,
+        "stars": 3,
+        "keepHp": 2378,
+        "rank": "彻侯·武安君"
+      },
+      {
+        "level": 50,
+        "seconds": 32.35,
+        "startingGold": 140,
+        "remainingGold": 793,
+        "jade": 56624,
+        "stars": 3,
+        "keepHp": 2310,
+        "rank": "彻侯·武安君"
+      }
+    ]
+  },
+  {
+    "general": "sunbin",
+    "seed": 369,
+    "stance": "rally",
+    "earnedJade": 4126,
+    "spentJade": 0,
+    "stages": [
+      {
+        "level": 1,
+        "seconds": 45.1,
+        "startingGold": 52,
+        "remainingGold": 67,
+        "jade": 399,
+        "stars": 3,
+        "keepHp": 1850,
+        "rank": "公士"
+      },
+      {
+        "level": 2,
+        "seconds": 24.05,
+        "startingGold": 50,
+        "remainingGold": 119,
+        "jade": 660,
+        "stars": 3,
+        "keepHp": 1466,
+        "rank": "簪袅"
+      },
+      {
+        "level": 3,
+        "seconds": 15.15,
+        "startingGold": 54,
+        "remainingGold": 169,
+        "jade": 933,
+        "stars": 3,
+        "keepHp": 1443,
+        "rank": "不更"
+      },
+      {
+        "level": 4,
+        "seconds": 26.75,
+        "startingGold": 56,
+        "remainingGold": 90,
+        "jade": 1254,
+        "stars": 3,
+        "keepHp": 1370,
+        "rank": "大夫"
+      },
+      {
+        "level": 5,
+        "seconds": 22.3,
+        "startingGold": 62,
+        "remainingGold": 131,
+        "jade": 1582,
+        "stars": 2,
+        "keepHp": 1264,
+        "rank": "官大夫"
+      },
+      {
+        "level": 6,
+        "seconds": 22.05,
+        "startingGold": 64,
+        "remainingGold": 92,
+        "jade": 1968,
+        "stars": 2,
+        "keepHp": 1618,
+        "rank": "公大夫"
+      },
+      {
+        "level": 7,
+        "seconds": 21.85,
+        "startingGold": 66,
+        "remainingGold": 79,
+        "jade": 2401,
+        "stars": 3,
+        "keepHp": 1750,
+        "rank": "公乘"
+      },
+      {
+        "level": 8,
+        "seconds": 21.95,
+        "startingGold": 72,
+        "remainingGold": 89,
+        "jade": 2912,
+        "stars": 3,
+        "keepHp": 1506,
+        "rank": "公乘"
+      },
+      {
+        "level": 9,
+        "seconds": 27.95,
+        "startingGold": 76,
+        "remainingGold": 323.5,
+        "jade": 3503,
+        "stars": 3,
+        "keepHp": 1680,
+        "rank": "五大夫"
+      },
+      {
+        "level": 10,
+        "seconds": 26.8,
+        "startingGold": 84,
+        "remainingGold": 67,
+        "jade": 4276,
+        "stars": 3,
+        "keepHp": 1501,
+        "rank": "五大夫"
+      }
+    ]
+  },
+  {
+    "general": "limu",
+    "seed": 541,
+    "stance": "defend",
+    "earnedJade": 4072,
+    "spentJade": 0,
+    "stages": [
+      {
+        "level": 1,
+        "seconds": 44,
+        "startingGold": 52,
+        "remainingGold": 596.5,
+        "jade": 399,
+        "stars": 3,
+        "keepHp": 1950,
+        "rank": "公士"
+      },
+      {
+        "level": 2,
+        "seconds": 19.8,
+        "startingGold": 50,
+        "remainingGold": 64,
+        "jade": 642,
+        "stars": 3,
+        "keepHp": 1950,
+        "rank": "簪袅"
+      },
+      {
+        "level": 3,
+        "seconds": 19.45,
+        "startingGold": 54,
+        "remainingGold": 162,
+        "jade": 915,
+        "stars": 3,
+        "keepHp": 1823,
+        "rank": "不更"
+      },
+      {
+        "level": 4,
+        "seconds": 17.45,
+        "startingGold": 56,
+        "remainingGold": 96,
+        "jade": 1218,
+        "stars": 3,
+        "keepHp": 1636,
+        "rank": "大夫"
+      },
+      {
+        "level": 5,
+        "seconds": 19.1,
+        "startingGold": 62,
+        "remainingGold": 245,
+        "jade": 1571,
+        "stars": 3,
+        "keepHp": 1611,
+        "rank": "官大夫"
+      },
+      {
+        "level": 6,
+        "seconds": 17.1,
+        "startingGold": 64,
+        "remainingGold": 140,
+        "jade": 1964,
+        "stars": 3,
+        "keepHp": 1484,
+        "rank": "公大夫"
+      },
+      {
+        "level": 7,
+        "seconds": 21.55,
+        "startingGold": 66,
+        "remainingGold": 74,
+        "jade": 2397,
+        "stars": 3,
+        "keepHp": 1860,
+        "rank": "公乘"
+      },
+      {
+        "level": 8,
+        "seconds": 22.6,
+        "startingGold": 72,
+        "remainingGold": 165,
+        "jade": 2883,
+        "stars": 2,
+        "keepHp": 1511,
+        "rank": "公乘"
+      },
+      {
+        "level": 9,
+        "seconds": 25.65,
+        "startingGold": 76,
+        "remainingGold": 134.5,
+        "jade": 3474,
+        "stars": 3,
+        "keepHp": 1505,
+        "rank": "五大夫"
+      },
+      {
+        "level": 10,
+        "seconds": 24.85,
+        "startingGold": 84,
+        "remainingGold": 79,
+        "jade": 4222,
+        "stars": 2,
+        "keepHp": 1391,
+        "rank": "左庶长"
+      }
+    ]
+  }
+]

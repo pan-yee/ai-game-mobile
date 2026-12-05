@@ -1,0 +1,40 @@
+{
+  "capturedAt": "2026-12-05T12:36:19.373Z",
+  "node": "v26.14.0",
+  "version": "3.0.2",
+  "launcherMode": "--server-only",
+  "requests": [
+    {
+      "path": "/",
+      "status": 200,
+      "bytes": 34538,
+      "mime": "text/html; charset=utf-8",
+      "matchesDist": true
+    },
+    {
+      "path": "/sw.js",
+      "status": 200,
+      "bytes": 2746,
+      "mime": "text/javascript; charset=utf-8",
+      "matchesDist": true
+    },
+    {
+      "path": "/assets/zhanguo-pack.zgz?v=3.0.2",
+      "status": 200,
+      "bytes": 611464,
+      "mime": "application/octet-stream",
+      "matchesDist": true
+    }
+  ],
+  "appMode": {
+    "page": {
+      "version": "v3.0.2",
+      "loaded": true,
+      "title": "战国烽火录 3D · 三十六计百典守城"
+    },
+    "testOnlyFlag": "--remote-debugging-port=0",
+    "closed": true,
+    "exitCode": 0,
+    "serverStillReachable": false
+  }
+}
