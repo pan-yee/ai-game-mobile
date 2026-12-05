@@ -123,7 +123,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'baiqi',
     name: '白起',
     title: '大秦武安君 · 杀神',
-    portrait: './assets/general-baiqi.webp?v=3.0.2',
+    portrait: './assets/general-baiqi.webp?v=3.0.3',
     color: 0xd93829,
     heroAtkMult: 1.25,
     heroSpeedMult: 1.05,
@@ -138,7 +138,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'sunbin',
     name: '孙膑',
     title: '齐国军师 · 兵圣',
-    portrait: './assets/general-sunbin.webp?v=3.0.2',
+    portrait: './assets/general-sunbin.webp?v=3.0.3',
     color: 0x3c8ce7,
     heroAtkMult: 1.08,
     heroSpeedMult: 1.1,
@@ -153,7 +153,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'limu',
     name: '李牧',
     title: '大赵武安君 · 军神',
-    portrait: './assets/general-limu.webp?v=3.0.2',
+    portrait: './assets/general-limu.webp?v=3.0.3',
     color: 0x2fa4b8,
     heroAtkMult: 1.14,
     heroSpeedMult: 1.24,
@@ -432,6 +432,7 @@ export interface Battle3DStats {
   wave: number;
   enemiesSlain: number;
   campsDestroyed: number;
+  totalCamps: number;
   towersBuilt: number;
   coinsCollected: number;
   stratagemsUsed: number;
@@ -440,6 +441,7 @@ export interface Battle3DStats {
 
 export interface War3DCallbacks {
   onDialogue?: (trigger: DialogueTrigger, lines: readonly DialogueLine[]) => void;
+  onBattleAlert?: (line: DialogueLine) => void;
   onOilBlast?: (x: number, z: number) => void;
   onSfx?: (sfx: string) => void;
   onAllusionDraft?: (options: WarringAllusion[]) => void;
@@ -476,6 +478,8 @@ function clamp(v: number, min: number, max: number): number {
 
 export class War3DEngine {
   oilBarrels: OilBarrel[] = [];
+  preBattleBriefingHold = false;
+  supplyCutActive = false;
   private issuedKeepAlert = false;
   private lastWaveAlert = 0;
 
@@ -489,13 +493,25 @@ export class War3DEngine {
 
   private emitDialogue(trigger: DialogueTrigger, lines: readonly DialogueLine[]): void {
     if (this.mode === 'campaign') this.callbacks.onDialogue?.(trigger, lines);
+    else if (trigger === 'wave_alert') for (const line of lines) this.callbacks.onBattleAlert?.(line);
   }
 
-  private announceWave(): void {
-    const line = this.narrative.wave_alert[this.wave];
-    if (!line || this.lastWaveAlert === this.wave) return;
+  setPreBattleBriefingHold(hold: boolean): void {
+    this.preBattleBriefingHold = hold && this.wave === 0;
+  }
+
+  private announceWave(boss = false): void {
+    if (this.lastWaveAlert === this.wave) return;
     this.lastWaveAlert = this.wave;
-    this.emitDialogue('wave_alert', [line]);
+    const line = this.mode === 'campaign' ? this.narrative.wave_alert[this.wave] : undefined;
+    if (line) this.emitDialogue('wave_alert', [line]);
+    else this.callbacks.onBattleAlert?.({
+      ...this.narrative.keep_alert,
+      speaker: boss ? this.stage.bossName : '军师',
+      title: boss ? '敌军统帅' : '敌袭',
+      tone: boss ? 'enemy' : 'advisor',
+      text: boss ? '敌将率精锐压境！' : `第 ${this.wave} 波敌军来袭！`
+    });
   }
 
   detonateOilBarrel(barrelId: string): boolean {
@@ -503,6 +519,7 @@ export class War3DEngine {
     const barrel = this.oilBarrels.find(item => item.id === barrelId);
     if (!barrel || barrel.detonated) return false;
     barrel.detonated = true;
+    this.stats.stratagemsUsed++;
     barrel.fuseTimer = null;
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || Math.hypot(enemy.x - barrel.x, enemy.z - barrel.z) > barrel.radius) continue;
@@ -803,6 +820,7 @@ export class War3DEngine {
     wave: 0,
     enemiesSlain: 0,
     campsDestroyed: 0,
+    totalCamps: 0,
     towersBuilt: 0,
     coinsCollected: 0,
     stratagemsUsed: 0,
@@ -962,6 +980,8 @@ export class War3DEngine {
     this.shout(0);
     this.pendingCommands = [];
     this.activeAllusions = [];
+    this.preBattleBriefingHold = false;
+    this.supplyCutActive = false;
     this.bondCounts = { military: 0, defense: 0, economy: 0, scheme: 0, hegemon: 0 };
     this.stratagemCooldowns = {};
     this.tacticCooldowns = {};
@@ -1042,6 +1062,7 @@ export class War3DEngine {
       wave: 0,
       enemiesSlain: 0,
       campsDestroyed: 0,
+      totalCamps: this.stage.camps.length,
       towersBuilt: 0,
       coinsCollected: 0,
       stratagemsUsed: 0,
@@ -1330,6 +1351,7 @@ export class War3DEngine {
 
   triggerNextWaveNow(): void {
     if (this.waveActive || this.ended || this.awaitingDraft || this.endlessOccupationTimer > 0 || !this.hasUpcomingWave) return;
+    this.setPreBattleBriefingHold(false);
     this.prepTimer = 0;
     this.startNextWave();
   }
@@ -2363,7 +2385,7 @@ export class War3DEngine {
     if (!a) return;
     this.activeAllusions.push(a);
     this.bondCounts[a.bond] += 1;
-    this.stats.allusionsPicked += 1;
+    this.stats.allusionsPicked = this.activeAllusions.length;
 
     if (a.mod.keepMaxHp) {
       this.keepMaxHp += a.mod.keepMaxHp;
@@ -2411,7 +2433,7 @@ export class War3DEngine {
   }
 
   private adjustedEnemyDamage(e: EnemyUnit, rawDmg: number): number {
-    const armor = this.endlessMutator === 'iron_wall' ? 1.25 : 1;
+    const armor = (this.endlessMutator === 'iron_wall' ? 1.25 : 1) * this.enemySupplyMultiplier;
     return Math.max(1, Math.round(rawDmg * (e.sunderTimer > 0 ? 1.3 : 1) / armor));
   }
 
@@ -2457,6 +2479,10 @@ export class War3DEngine {
       this.queueTaxTick({ x: camp.x, z: camp.z, amount: 35, kind: 'capture' });
       this.emitSiege({ kind: 'collapse', from: camp });
       this.stats.campsDestroyed += 1;
+      if (this.narrative.supplyCut && !this.supplyCutActive) {
+        this.supplyCutActive = true;
+        this.emitDialogue('wave_alert', [this.narrative.supplyCut.line]);
+      }
       this.meta.totalCampsDestroyed = (this.meta.totalCampsDestroyed ?? 0) + 1;
       this.shake = Math.max(this.shake, 1.0);
       this.spawnVfx(camp.x, 1.8, camp.z, 0xff6d2e, 5.5, 0.8, 'explosion');
@@ -2610,7 +2636,7 @@ export class War3DEngine {
   private stepFixed(dt: number): void {
     this.updateSiegeCameraHold(dt);
     this.time += dt;
-    this.stats.elapsed += dt;
+    if (!this.preBattleBriefingHold) this.stats.elapsed += dt;
     this.shake = Math.max(0, this.shake - dt * 2.5);
     this.keepHitFlash = Math.max(0, this.keepHitFlash - dt * 3);
     this.towerOverdriveTimer = Math.max(0, this.towerOverdriveTimer - dt);
@@ -3043,8 +3069,12 @@ export class War3DEngine {
     }
   }
 
+  private get enemySupplyMultiplier(): number {
+    return this.supplyCutActive ? this.narrative.supplyCut?.multiplier ?? 1 : 1;
+  }
+
   private siegeEnemyDamageScale(): number {
-    return this.siegeSmokeTimer > 0 ? 0.45 : 1;
+    return (this.siegeSmokeTimer > 0 ? 0.45 : 1) * this.enemySupplyMultiplier;
   }
 
   private getKeepGuardArmor(): number {
@@ -3477,8 +3507,8 @@ export class War3DEngine {
     for (const ev of events) {
       if (ev.type === 'enemy-defeated') {
         const u = this.enemyByEntityId.get(ev.enemyId);
+        this.stats.enemiesSlain += 1;
         if (u) {
-          this.stats.enemiesSlain += 1;
           if (this.generalId === 'baiqi') this.baiqiBloodlustStacks = Math.min(24, this.baiqiBloodlustStacks + 1);
           this.meta.totalKills = (this.meta.totalKills || 0) + 1;
           this.meta.dailyProgress.kills += 1;
@@ -3588,7 +3618,13 @@ export class War3DEngine {
           const campId = this.camps.find((c) => c.roadId === u.roadId)?.id ?? this.camps[0].id;
           this.spawnWaveEnemy(campId, 'cavalry');
           this.spawnWaveEnemy(campId, 'infantry');
-          this.callbacks.onToast?.('敌将技', `⚠️ 【${this.stage.bossName}】擂鼓号令，召唤两队先登死士突阵！`);
+          this.callbacks.onBattleAlert?.({
+            ...this.narrative.keep_alert,
+            speaker: this.stage.bossName,
+            title: '敌将技',
+            tone: 'enemy',
+            text: '擂鼓号令！先登死士，随我突阵！'
+          });
         }
       }
 
@@ -3600,7 +3636,7 @@ export class War3DEngine {
             (o) => o.id !== u.id && o.hp > 0 && o.charmTimer <= 0 && Math.hypot(o.x - u.x, o.z - u.z) < 5.5
           );
           if (victim) {
-            this.queueEnemyDamage(victim, Math.round(u.atk * 1.4));
+            this.queueEnemyDamage(victim, Math.round(u.atk * 1.4 * this.enemySupplyMultiplier));
             this.spawnVfx(victim.x, 1.0, victim.z, 0xd48cff, 1.5, 0.25, 'slash');
             u.attackCd = 0.7;
           }
@@ -3794,6 +3830,7 @@ export class War3DEngine {
   }
 
   private updateWaveDirector(dt: number): void {
+    if (this.preBattleBriefingHold) return;
     if (!this.waveActive) {
       if (this.endlessOccupationTimer > 0 || !this.hasUpcomingWave) return;
       this.prepTimer -= dt;
@@ -3922,12 +3959,6 @@ export class War3DEngine {
     this.spawnQueue.sort((a, b) => a.delay - b.delay);
     if (!hasBoss) this.announceWave();
     this.callbacks.onSfx?.('horn');
-    this.callbacks.onToast?.(
-      hasBoss ? '敌将亲临' : '敌袭',
-      hasBoss
-        ? `🔥 第 ${this.wave} 波：【${this.stage.bossName}】率领 ${totalCount} 队精锐压境！`
-        : `⚠️ 第 ${this.wave} 波联军来袭（${totalCount} 队）！快骑马督战或施展三十六计！`
-    );
     if (rollMutation && this.endlessMutator) this.callbacks.onToast?.('无尽变异', ENDLESS_MUTATORS[this.endlessMutator]);
   }
 
@@ -3980,7 +4011,7 @@ export class War3DEngine {
     this.enemies.push(unit);
     this.enemyByEntityId.set(entityId, unit);
     if (archetype === 'boss') {
-      this.announceWave();
+      this.announceWave(true);
       this.queueShout({ text: `「${this.stage.bossName}：来者何人，敢挡大军！」`, bossId: id });
       this.callbacks.onSfx?.('boss');
       this.callbacks.onBossSpawn?.(this.stage.bossName, hp);
@@ -4007,7 +4038,13 @@ export class War3DEngine {
     this.ended = true;
     this.victory = victory;
     const hpRatio = this.keepHp / Math.max(1, this.keepMaxHp);
-    const stars = !victory ? 0 : hpRatio >= 0.85 ? 3 : hpRatio >= 0.5 ? 2 : 1;
+    const allCampsCleared = this.stats.campsDestroyed === this.stats.totalCamps;
+    // Allow 30 seconds per authored wave, or per camp on open-ended stages.
+    const parTime = (this.stage.pacing?.initialPrep ?? 5) + 30 * (this.narrative.waves.length || this.stats.totalCamps);
+    const stars = !victory ? 0
+      : allCampsCleared && hpRatio >= 0.72 && this.stats.elapsed <= parTime ? 3
+      : hpRatio >= 0.40 ? 2 : 1;
+    this.stats.allusionsPicked = this.activeAllusions.length;
     const rewardJade = victory
       ? this.stage.rewardJade + this.wave * 18 + stars * 25
       : 35 + this.wave * 14 + this.stats.campsDestroyed * 25;

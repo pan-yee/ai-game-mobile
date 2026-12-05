@@ -60,7 +60,7 @@ body,
   inset: 0;
   background:
     linear-gradient(180deg, rgba(16, 20, 14, 0.52) 0%, rgba(15, 18, 13, 0.86) 55%, rgba(12, 15, 10, 0.96) 100%),
-    url('/assets/hero-banner.webp?v=3.0.2') center / cover no-repeat;
+    url('/assets/hero-banner.webp?v=3.0.3') center / cover no-repeat;
   z-index: 0;
 }
 
@@ -161,6 +161,41 @@ body,
   border: 1px solid var(--border-soft);
   font-size: 13px;
   color: var(--text-dim);
+}
+
+#lobby-header .lobby-badges { margin-bottom: 3px; }
+#lobby-header .lobby-badges .badge-pill {
+  background: transparent;
+  border-color: transparent;
+  padding: 2px 4px;
+  font-size: 10px;
+}
+
+.meta-primary { gap: 5px; }
+.meta-primary .meta-chip { padding-inline: 8px; }
+.meta-primary .meta-icon { min-width: 36px; }
+
+.meta-utility {
+  gap: 3px;
+  margin-top: 5px;
+}
+
+#lobby-header .meta-utility .meta-chip {
+  padding: 4px 7px;
+  border-color: rgba(220, 188, 132, 0.16);
+  background: rgba(220, 188, 132, 0.045);
+  color: var(--text-dim);
+  box-shadow: none;
+  font-size: 11px;
+}
+
+#lobby-header .meta-utility button:hover { background: rgba(220, 188, 132, 0.14); }
+
+@media (max-width: 480px) {
+  #lobby-header .meta-utility .meta-chip {
+    padding-inline: 5px;
+    font-size: 10px;
+  }
 }
 
 .meta-chip strong {
@@ -1657,7 +1692,7 @@ body,
 #dialogue-banner {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 14px);
   z-index: 13;
   display: flex;
   align-items: center;
@@ -1670,6 +1705,8 @@ body,
   box-shadow: 0 3px 14px #0006;
   color: #f6e6cb;
 }
+
+#screen-battle:has(#dialogue-banner:not(.hidden)) .battle-toast { display: none; }
 
 #dialogue-banner[data-tone="enemy"] { border-color: #c3825a; }
 #screen-battle:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden)) #dialogue-banner { visibility: hidden; }

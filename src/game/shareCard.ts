@@ -14,6 +14,8 @@ export interface VictoryPosterData {
   rankTier?: number;
   kills: number;
   citiesCaptured: number;
+  totalCamps?: number;
+  elapsed?: number;
   towersBuilt: number;
   accountPower: number;
   weaponName: string;
@@ -99,8 +101,11 @@ export function renderVictoryPosterDataUrl(data: VictoryPosterData): string {
       write(`${data.generalName} · ${data.rankName}`, 480, 270, 32, '#ffe6bc', 800, true);
     }
 
-    const stats: [string, number][] = [
-      ['斩敌数', data.kills], ['攻占城池', data.citiesCaptured], ['筑城数', data.towersBuilt], ['综合战力', data.accountPower]
+    const stats: [string, string | number][] = [
+      ['斩敌数', data.kills],
+      [data.totalCamps === undefined ? '攻占城池' : '拔除敌营', data.totalCamps === undefined ? data.citiesCaptured : `${data.citiesCaptured} / ${data.totalCamps}`],
+      data.elapsed === undefined ? ['筑城数', data.towersBuilt] : ['作战耗时', `${Math.round(data.elapsed)}s`],
+      ['综合战力', data.accountPower]
     ];
     stats.forEach(([label, value], index) => {
       const x = 68 + index * 210;

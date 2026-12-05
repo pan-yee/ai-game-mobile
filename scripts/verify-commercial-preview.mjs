@@ -100,6 +100,8 @@ try {
   const portrait = await evaluate(`(() => {
     const guide = document.querySelector('#guide-bar');
     const toast = document.querySelector('#battle-toast');
+    const dialogue = document.querySelector('#dialogue-banner');
+    const dock = document.querySelector('.battle-dock');
     const hud = document.querySelector('.battle-hud-top');
     const canvas = document.querySelector('#three-stage canvas');
     const gl = canvas.getContext('webgl2');
@@ -110,7 +112,10 @@ try {
     })();
     return {
       guide: bounds(guide), hud: bounds(hud), guideVisible: guide.checkVisibility(),
-      toastHidden: !toast.checkVisibility(), toastPending: !toast.classList.contains('hidden'),
+      toastHidden: !toast.checkVisibility(),
+      dialogueVisible: dialogue.checkVisibility(),
+      dialogueClearance: bounds(dock).top - bounds(dialogue).bottom,
+      wave: window.__OHMYGAME_PLAYTEST__.snapshot().wave,
       canvas: [canvas.width, canvas.height], stored: localStorage.getItem('zhanguo_3d_wardspire_meta_v3'),
       renderer: extension ? gl.getParameter(extension.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
       paint: performance.getEntriesByType('paint').map(({name, startTime}) => [name, startTime]),
@@ -119,7 +124,8 @@ try {
         .map(({name, startTime}) => [new URL(name).pathname, startTime])
     };
   })()`);
-  assert(portrait.guideVisible && portrait.toastPending && portrait.toastHidden, JSON.stringify(portrait));
+  assert(portrait.guideVisible && portrait.dialogueVisible && portrait.toastHidden, JSON.stringify(portrait));
+  assert(portrait.dialogueClearance >= 12 && portrait.wave === 0, JSON.stringify(portrait));
   await capture('first-run-390x844');
   assert(portrait.guide.top >= portrait.hud.bottom && portrait.guide.bottom < 225, JSON.stringify(portrait));
   assert(portrait.guide.left >= 0 && portrait.guide.right <= 390, JSON.stringify(portrait.guide));
@@ -133,6 +139,15 @@ try {
   });
   assert(zoom > 1);
   await capture('first-run-closeup-390x844');
+  const rush = await evaluate(`(() => {
+    document.querySelector('#btn-next-wave').click();
+    return {
+      wave: window.__OHMYGAME_PLAYTEST__.snapshot().wave,
+      dialogueVisible: document.querySelector('#dialogue-banner').checkVisibility(),
+      toastHidden: !document.querySelector('#battle-toast').checkVisibility()
+    };
+  })()`);
+  assert.deepEqual(rush, { wave: 1, dialogueVisible: true, toastHidden: true });
 
   const widths = [];
   for (const width of [360, 420]) {
@@ -164,7 +179,7 @@ try {
       icons: await Promise.all(files.map(async path => [path, (await fetch(path)).status])),
       worker: navigator.serviceWorker.controller?.scriptURL,
       caches: await caches.keys(),
-      shell: (await (await caches.open('zhanguo-3d-v3.0.2')).keys())
+      shell: (await (await caches.open('zhanguo-3d-v3.0.3')).keys())
         .map(request => new URL(request.url).pathname)
     };
   })()`);
@@ -173,7 +188,7 @@ try {
   assert.equal(pwa.name, '\u6218\u56fd\u70fd\u706b\u5f55 3D');
   assert(pwa.icons.every(([, status]) => status === 200));
   assert(pwa.worker?.endsWith('/sw.js'));
-  assert(pwa.caches.includes('zhanguo-3d-v3.0.2'));
+  assert(pwa.caches.includes('zhanguo-3d-v3.0.3'));
   for (const chunk of ['index-', 'scene3d-', 'three-', 'three-addons-', 'three-webgl-']) {
     assert(pwa.shell.some(path => path.includes('/assets/' + chunk) && path.endsWith('.js')));
   }
@@ -185,9 +200,9 @@ try {
   const mediaFiles = ['general-baiqi.webp', 'general-sunbin.webp', 'general-limu.webp',
     'hero-banner.webp', 'bgm-warring-states.mp3'];
   const media = await evaluate(`(async () => {
-    const cache = await caches.open('zhanguo-3d-v3.0.2');
+    const cache = await caches.open('zhanguo-3d-v3.0.3');
     return Promise.all(${JSON.stringify(mediaFiles)}.map(async file => {
-      const response = await cache.match('./assets/' + file + '?v=3.0.2');
+      const response = await cache.match('./assets/' + file + '?v=3.0.3');
       const bytes = await response.arrayBuffer();
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
         byte => byte.toString(16).padStart(2, '0')).join('');
@@ -222,6 +237,9 @@ try {
     }
   }
 
+  // Use a fresh overview camera for the GPU resource comparison.
+  await call('Page.reload');
+  await waitFor(() => evaluate("Boolean(window.__OHMYGAME_PLAYTEST__ && document.querySelector('#screen-lobby.active'))"));
   const samples = [];
   const stages = [1, 11, 24, 33, 41];
   for (let round = 1; round <= 3; round++) {
@@ -257,10 +275,19 @@ try {
       assert.equal(last[state].labels, warm[state].labels, 'CSS2D labels on stage ' + stage);
       assert(Math.abs(last[state].programs - warm[state].programs) <= 1, 'Programs on stage ' + stage);
       const geometryCeiling = Math.max(cold[state].geometries, warm[state].geometries) + (state === 'fresh' ? 3 : 12);
-      assert(last[state].geometries <= geometryCeiling, 'Geometry ceiling on stage ' + stage);
+      assert(last[state].geometries <= geometryCeiling, 'Geometry ceiling on stage ' + stage + ' (' + state + '): ' + JSON.stringify([cold[state], warm[state], last[state]]));
     }
   }
 
+  await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await evaluate("window.__OHMYGAME_PLAYTEST__.reset('baiqi', 3)");
+  assert(await evaluate("document.querySelector('#dialogue-banner').checkVisibility() && !document.querySelector('#battle-toast').checkVisibility()"));
+  await capture('stage-3-water-overview');
+  await evaluate(`document.querySelector('#three-stage canvas').dispatchEvent(
+    new WheelEvent('wheel', {deltaY: -480, clientX: 720, clientY: 300, bubbles: true, cancelable: true}))`);
+  await waitFor(() => evaluate('window.__OHMYGAME_PLAYTEST__.getCameraFocusState().zoom >= 1.45'));
+  await capture('stage-3-water-closeup');
+  await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await call('Page.reload');
   const idle = await waitFor(() => evaluate(`(() => {
     const prefetch = performance.getEntriesByType('resource').find(entry => /\\/scene3d-.*\\.js$/.test(entry.name));
@@ -276,7 +303,7 @@ try {
   await capture('lobby-390x844');
 
   const playback = await evaluate(`(async () => {
-    const audio = new Audio('./assets/bgm-warring-states.mp3?v=3.0.2');
+    const audio = new Audio('./assets/bgm-warring-states.mp3?v=3.0.3');
     audio.loop = true;
     audio.muted = true;
     try {
@@ -305,7 +332,7 @@ try {
     hook.step(50);
     return {
       rendered: hook.getRenderStats()?.geometries > 0,
-      model: (await fetch('./assets/zhanguo-pack.zgz?v=3.0.2')).status,
+      model: (await fetch('./assets/zhanguo-pack.zgz?v=3.0.3')).status,
       navigation: performance.getEntriesByType('navigation')[0].workerStart > 0
     };
   })()`);

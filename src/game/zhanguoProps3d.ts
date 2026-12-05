@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BridgeDeck, WaterNav } from './waterNav.ts';
 import type { SceneArchetype } from './campaigns10.ts';
-import { bannerTex, contactShadow, glowHalo, surfaceTexture } from './textures3d';
+import { bannerTex, contactShadow, glowHalo, surfaceTexture, waterFlowTime } from './textures3d';
 import type { HeroWeaponId } from './weapons';
 import type { AllyUnitClass, EnemyArchetype, GeneralId, PadBuildingKind } from './war3dEngine.ts';
 
@@ -63,8 +63,20 @@ const glow = new THREE.MeshStandardMaterial({
 const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 });
 shared.add(glow);
 shared.add(matte);
-const wetSlate = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
-shared.add(wetSlate);
+const cliffMaterials = new Map<boolean, THREE.MeshStandardMaterial>();
+function cliffMaterial(storm: boolean) {
+  let material = cliffMaterials.get(storm);
+  if (!material) {
+    const stoneGrain = surfaceTexture('cliffGrainTex');
+    material = new THREE.MeshStandardMaterial({
+      vertexColors: true, flatShading: false, roughness: storm ? 0.78 : 0.88,
+      roughnessMap: stoneGrain, bumpMap: stoneGrain, bumpScale: 0.28
+    });
+    cliffMaterials.set(storm, material);
+    shared.add(material);
+  }
+  return material;
+}
 
 function paint(color: number) {
   let material = materials.get(color);
@@ -150,7 +162,7 @@ function batch(group: THREE.Group, vertexMaterial = matte, ownedGeometry?: Reado
       for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     }
-    geo.deleteAttribute('uv');
+    if (!vertexMaterial.bumpMap) geo.deleteAttribute('uv');
     buckets[child.castShadow ? 1 : 0].push(geo);
     group.remove(child);
   }
@@ -1547,18 +1559,42 @@ function bamboo(g: THREE.Group, x: number, z: number, rand: () => number) {
 }
 
 let cliffRockShape: THREE.BufferGeometry | undefined;
-function makeCliffRockShape() {
-  const rockShape = new THREE.IcosahedronGeometry(0.5, 4);
+function makeCliffRockShape(detail = 8) {
+  const source = new THREE.IcosahedronGeometry(0.5, detail);
+  source.deleteAttribute('normal');
+  source.deleteAttribute('uv');
+  const rockShape = mergeVertices(source);
+  source.dispose();
   const vertices = rockShape.attributes.position;
   for (let i = 0; i < vertices.count; i++) {
     const x = vertices.getX(i);
     const y = vertices.getY(i);
     const z = vertices.getZ(i);
-    const roughness = 1 + 0.10 * Math.sin(x * 31 + y * 14) * Math.cos(z * 27 - x * 4);
-    vertices.setXYZ(i, x * roughness, y * roughness, z * roughness);
+    const height = y + 0.5;
+    const strata = 1 + 0.07 * Math.sin(height * 32 + x * 7)
+      + 0.14 * Math.sin(x * 12 + z * 8) * Math.cos(y * 9 - z * 10);
+    const taper = 1.15 - height * 0.35;
+    vertices.setXYZ(i, x * strata * taper + 0.12 * height ** 2, y * strata, z * strata * taper);
   }
   rockShape.computeVertexNormals();
-  return rockShape;
+  const smoothFaces = rockShape.toNonIndexed();
+  rockShape.dispose();
+  return smoothFaces;
+}
+
+let hillsideRockShape: THREE.BufferGeometry | undefined;
+function hillsideRock() {
+  if (hillsideRockShape) return hillsideRockShape;
+  const geo = makeCliffRockShape(3);
+  const positions = geo.attributes.position;
+  const uv = new Float32Array(positions.count * 2);
+  for (let i = 0; i < positions.count; i++) {
+    uv[i * 2] = positions.getX(i) + positions.getZ(i) * 0.35;
+    uv[i * 2 + 1] = positions.getY(i) + positions.getZ(i) * 0.48;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  hillsideRockShape = geo;
+  return geo;
 }
 
 function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
@@ -1566,7 +1602,7 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
     : a === 'snow_pass' ? [0x493e3b, 0x74685f, 0x9b886f, 0xe5eef5]
     : a === 'coast' ? [0x493a35, 0x6f6252, 0xa38c68, 0x94afa5]
     : a === 'maling' ? [0x48352d, 0x765c44, 0xa78c61, 0x99ad8b]
-    : [0x513427, 0x896040, 0xc2915d, 0xa8b6a0]).map(color => new THREE.Color(color));
+    : [0x414938, 0x79654a, 0xbb956b, 0xb3bdb0]).map(color => new THREE.Color(color));
   cliffRockShape ??= makeCliffRockShape();
   const rockShape = cliffRockShape;
   const ray = new THREE.Raycaster();
@@ -1591,6 +1627,8 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
       const radialX = Math.cos(angle);
       const radialZ = Math.sin(angle);
       const cliffMeshes = [
+        part(rocks, rockShape.clone(), 0xffffff, x - radialX * 1.7, height * 0.13, z - radialZ * 1.7,
+          width * 1.14, height * 0.68, width * 0.92, 0.16, -angle - 0.35),
         part(rocks, rockShape.clone(), 0xffffff, x, height * 0.27, z, width * 1.3, height * 1.18, width, 0.14, -angle),
         part(rocks, rockShape.clone(), 0xffffff, x - radialX * 0.56, height * 0.48, z - radialZ * 0.56,
           width, height * 0.98, width * 0.83, 0, -angle + 0.4)
@@ -1600,6 +1638,7 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
         faces.add(geometry);
         const points = geometry.attributes.position;
         const colors = new Float32Array(points.count * 3);
+        const uv = new Float32Array(points.count * 2);
         const point = new THREE.Vector3();
         for (let v = 0; v < points.count; v++) {
           point.fromBufferAttribute(points, v).applyMatrix4(mesh.matrix);
@@ -1607,10 +1646,13 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
           color.copy(base).lerp(seam, THREE.MathUtils.smoothstep(h, 0.10, 0.28))
             .lerp(rock, THREE.MathUtils.smoothstep(h, 0.34, 0.45))
             .lerp(ridge, THREE.MathUtils.smoothstep(h, a === 'snow_pass' ? 0.74 : 0.67, 0.86));
-          color.multiplyScalar(0.91 + 0.09 * Math.sin(h * 89 + Math.sin(point.z * 1.3)));
+          color.multiplyScalar(0.95 + 0.05 * Math.sin(h * 69 + Math.sin(point.z * 1.3)));
           color.toArray(colors, v * 3);
+          uv[v * 2] = (point.x * -radialZ + point.z * radialX) * 0.23;
+          uv[v * 2 + 1] = point.y * 0.24 + (point.x * radialX + point.z * radialZ) * 0.12;
         }
         geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       }
       if (a === 'hangu' && i % 3 === 0) {
         const deckY = height * 0.38;
@@ -1638,7 +1680,7 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
         rocks.add(walkway);
       }
     }
-    batch(rocks, ctx.storm ? wetSlate : matte, faces);
+    batch(rocks, cliffMaterial(ctx.storm), faces);
     freeze(rocks);
     g.add(rocks);
   }
@@ -1652,7 +1694,7 @@ function waterMaterial(color: number, ice: boolean, bed: 'open' | 'moat' | 'broo
   const cached = waterMaterials.get(key);
   if (cached) return cached;
   const material = new THREE.MeshStandardMaterial({
-    color, map: ice || color === 0xbda46e ? undefined : surfaceTexture('waterWaveTex'), roughness: ice ? 0.32 : 0.27, metalness: 0.06,
+    color, map: ice || color === 0xbda46e ? undefined : surfaceTexture('waterWaveTex'), roughness: ice ? 0.32 : 0.22, metalness: ice ? 0.06 : 0.14,
     bumpMap: ice || color === 0xbda46e ? undefined : surfaceTexture('waterWaveTex'), bumpScale: 0.045,
     transparent: ice, opacity: ice ? 0.82 : 1
   });
@@ -1665,13 +1707,17 @@ function waterMaterial(color: number, ice: boolean, bed: 'open' | 'moat' | 'broo
     shader.vertexShader = 'varying vec2 waterPoint;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nwaterPoint = position.xy;'
     );
-    shader.fragmentShader = 'varying vec2 waterPoint;\n' + shader.fragmentShader.replace(
+    shader.uniforms.waterFlowTime = waterFlowTime;
+    shader.fragmentShader = 'varying vec2 waterPoint;\nuniform float waterFlowTime;\n' + shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-       float ripples = sin(waterPoint.x * 3.6 + sin(waterPoint.y * 0.9) * 2.0 + waterPoint.y * 1.55);
-       float sheen = smoothstep(0.6, 1.0, ripples) * (0.5 + 0.5 * sin(waterPoint.x * 1.36 - waterPoint.y * 0.63));
+       float flow = ${ice ? '0.0' : 'waterFlowTime'};
+       float ripples = sin(waterPoint.x * 3.6 + sin(waterPoint.y * 0.9 + flow) * 2.0 + waterPoint.y * 1.55 - flow * 3.0);
+       float crossing = sin(waterPoint.x * 1.36 - waterPoint.y * 2.63 + flow * 2.0);
+       float sheen = smoothstep(0.69, 1.0, ripples) * smoothstep(0.05, 1.0, crossing);
        float shallows = smoothstep(0.12, 0.96, ${bankDistance});
-       diffuseColor.rgb *= mix(vec3(0.37, 0.57, 0.69), vec3(0.86, 1.19, 1.12), shallows) * (0.94 + 0.16 * sheen);`
+       diffuseColor.rgb *= mix(vec3(0.30, 0.53, 0.66), vec3(0.88, 1.19, 1.10), shallows);
+       diffuseColor.rgb += sheen * vec3(0.055, 0.10, 0.093);`
     );
   };
   waterMaterials.set(key, material);
@@ -1760,6 +1806,8 @@ function bridge(g: THREE.Group, { x, z, yaw, length, width, kind }: BridgeDeck) 
 
 function streamBanks(g: THREE.Group, ctx: TerrainBuildContext, { axis, width, ice }: NonNullable<WaterNav['stream']>) {
   if (!ice) {
+    const wall = texturedStone(0xa18b71, 'cobbleRoadTex');
+    const coping = texturedStone(0xd0b48e, 'marbleTileTex');
     for (let i = 1; i < axis.length; i++) {
       const start = axis[i - 1];
       const end = axis[i];
@@ -1771,8 +1819,10 @@ function streamBanks(g: THREE.Group, ctx: TerrainBuildContext, { axis, width, ic
         for (const side of [-1, 1]) {
           const z = center + side * (width * 0.5 + 0.08);
           if (ctx.waterNav.bridges.some(deck => Math.abs(deck.x - x) < deck.width / 2 + 0.25)) continue;
-          const height = 0.23 + (n % 3) * 0.055;
-          part(g, postGeo, n % 2 ? timber : wood, x, height / 2, z, 0.18, height, 0.18);
+          const length = Math.hypot(end.x - start.x, end.z - start.z) / count;
+          const yaw = -Math.atan2(end.z - start.z, end.x - start.x);
+          part(g, boxGeo, wall, x, 0.015, z, length - 0.018, 0.22, 0.24, 0, yaw);
+          part(g, boxGeo, coping, x, 0.138, z, length - 0.024, 0.066, 0.34, 0, yaw);
         }
       }
     }
@@ -1828,7 +1878,7 @@ function coastGround(g: THREE.Group, ctx: TerrainBuildContext) {
   for (let i = 0; i < 13; i++) {
     const z = -29 + i * 4.4;
     const x = -31 - ctx.rand() * 5;
-    part(g, rockGeo, i % 2 ? 0x535f60 : 0x677270, x, 0.24, z, 1.45 + ctx.rand() * 2, 1.2 + ctx.rand() * 0.9, 1.7, 0, i);
+    part(g, hillsideRock(), texturedStone(i % 2 ? 0x535f60 : 0x677270, 'cliffGrainTex'), x, 0.24, z, 1.45 + ctx.rand() * 2, 1.2 + ctx.rand() * 0.9, 1.7, 0, i);
   }
   for (let i = 0; i < 10; i++) {
     const t = i / 9;
@@ -1929,7 +1979,7 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
       } else if (a === 'changping') {
         for (let j = 0; j < 4; j++) {
           const s = 0.63 - j * 0.115;
-          part(g, rockGeo, j % 2 ? 0x88908e : 0x677378, x, 0.15 + j * 0.15, z, s, 0.26, s * 0.8, 0, j);
+          part(g, hillsideRock(), texturedStone(j % 2 ? 0x88908e : 0x677378, 'cliffGrainTex'), x, 0.15 + j * 0.15, z, s, 0.26, s * 0.8, 0, j);
         }
         if (details % 2) {
           const broken = wheel(g, x + 0.83, 0.24, z + 0.19, 0.87);

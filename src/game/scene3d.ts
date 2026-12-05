@@ -1794,7 +1794,7 @@ export class War3DScene {
     const animDt = realDt * (this.engine.slowMoTimer > 0 ? 0.42 : 1);
     const t = this.engine.time;
     this.frameNo++;
-    animateWaterTexture(now * 0.001);
+    if (this.engine.waterNav.surfaces.length) animateWaterTexture(now * 0.001);
     this.syncHeroWeapon();
 
     // Throttled shadow recompute on mobile (2x GPU win!)
@@ -2230,6 +2230,7 @@ export class War3DScene {
 
   private syncShouts(now: number, camera: THREE.Camera): void {
     for (const event of this.engine.consumeShoutEvents()) {
+      if (event.bossId !== undefined) continue;
       while (this.shoutBubbles.length >= 2) this.shoutBubbles.shift()?.label.removeFromParent();
       const element = document.createElement('div');
       element.className = 'world-shout-bubble';

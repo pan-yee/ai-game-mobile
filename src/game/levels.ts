@@ -25,6 +25,7 @@ interface HandcraftedLevel extends Partial<Pick<CampaignStage, 'eraYear' | 'boss
   preBattle: readonly LineSpec[];
   waves: readonly WaveScript[];
   barrels?: readonly BarrelPlacement[];
+  supplyCut?: { multiplier: number; announcement: string; line: LineSpec };
   victory: LineSpec;
   defeat: LineSpec;
 }
@@ -37,6 +38,7 @@ export interface LevelNarrativeConfig {
   defeat: DialogueLine;
   waves: readonly WaveScript[];
   barrels: readonly BarrelPlacement[];
+  supplyCut?: { multiplier: number; line: DialogueLine };
 }
 
 const handcrafted = handcraftedData as unknown as Readonly<Partial<Record<number, HandcraftedLevel>>>;
@@ -63,8 +65,8 @@ function buildLevelScript(stage: CampaignStage): LevelNarrativeConfig {
   const script = handcrafted[stage.id];
   const { name } = stage;
   const voices = {
-    baiqi: { speaker: '白起', title: '秦军主将', portrait: './assets/general-baiqi.webp', tone: 'ally' },
-    sunbin: { speaker: '孙膑', title: '齐军军师', portrait: './assets/general-sunbin.webp', tone: 'ally' },
+    baiqi: { speaker: '白起', title: '秦军主将', portrait: './assets/general-baiqi.webp?v=3.0.3', tone: 'ally' },
+    sunbin: { speaker: '孙膑', title: '齐军军师', portrait: './assets/general-sunbin.webp?v=3.0.3', tone: 'ally' },
     advisor: { speaker: '军师', title: '中军参谋', portrait: './assets/dialogue-banner-seal.svg', tone: 'advisor' },
     enemy: { speaker: stage.bossName, title: '敌军统帅', portrait: './assets/dialogue-banner-seal.svg', tone: 'enemy' }
   } satisfies Record<Voice, Omit<DialogueLine, 'text'>>;
@@ -85,7 +87,11 @@ function buildLevelScript(stage: CampaignStage): LevelNarrativeConfig {
     victory: line(script?.victory ?? ['advisor', `${name}一役既定，敌旌尽卷。此战当载入军书。`]),
     defeat: line(script?.defeat ?? ['advisor', `${name}失守。整军再至，${tacticalAdvice[stage.battleRole]}`]),
     waves,
-    barrels: script?.barrels ?? []
+    barrels: script?.barrels ?? [],
+    supplyCut: script?.supplyCut && {
+      multiplier: script.supplyCut.multiplier,
+      line: { ...line(script.supplyCut.line), title: script.supplyCut.announcement }
+    }
   };
 }
 
