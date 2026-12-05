@@ -153,6 +153,17 @@ export class SiegeVfxSystem {
     this.addCameraShake(collapsed ? 0.95 : 0.55);
   }
 
+  spawnCaravanBurst(at: SiegePoint): void {
+    this.add('ring', 'ground', at, at, 0.52, 3.6);
+    for (let i = 0; i < 16; i++) {
+      const angle = i * Math.PI * (3 - Math.sqrt(5));
+      const radius = 1.4 + i % 4 * 0.38;
+      this.add('fire', 'drift', { ...at, y: 1.4 },
+        { x: at.x + Math.cos(angle) * radius, z: at.z + Math.sin(angle) * radius, y: 3 + i % 3 * 0.45 },
+        0.42 + i % 4 * 0.08, 0.26);
+    }
+  }
+
   spawnFloodWave(road: readonly SiegePoint[]): void {
     const end = road[road.length - 1];
     for (let i = 0; i < 4; i++) this.add('wave', 'road', road[0], end, 2.8, 1.5, (i - 1.5) * 1.1, i * 0.075, road);

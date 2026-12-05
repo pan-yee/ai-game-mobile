@@ -20,7 +20,9 @@ export const CAMPAIGNS_50: CampaignStage[] = [
       chapter: 1,
       chapterName: '关中崛起',
       battleRole,
-      camps: stage.id >= 2 && stage.id <= 10 && battleRole !== 'defend'
+      camps: stage.id === 1
+        ? stage.camps.map(camp => ({ ...camp, hp: Math.round(camp.hp * 0.72) }))
+        : stage.id >= 2 && stage.id <= 10 && battleRole !== 'defend'
         ? stage.camps.map(camp => ({ ...camp, hp: Math.round(camp.hp * 1.38) }))
         : stage.camps
     };

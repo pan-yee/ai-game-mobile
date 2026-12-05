@@ -114,6 +114,8 @@ export class AudioSystem {
         this.tone(ctx, 1480, 740, 0.09, 'sawtooth', 0.07);
         break;
       case 'ultimate':
+        this.tone(ctx, 86, 36, 0.42, 'sine', 0.27);
+        this.tone(ctx, 69, 33, 0.36, 'sine', 0.19, 0.14);
         // Epic Musou bronze gong + thunder chord!
         this.noiseBurst(ctx, 0.45, 900, 0.22);
         this.tone(ctx, 146.8, 73.4, 0.55, 'sawtooth', 0.2);

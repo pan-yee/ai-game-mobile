@@ -2,6 +2,21 @@ export type AllusionBond = 'military' | 'defense' | 'economy' | 'scheme' | 'hege
 
 export type AllusionRarity = '良策' | '奇谋' | '国士' | '天命';
 
+export function getRecommendedAllusionIndex(choices: readonly WarringAllusion[], bonds: Record<AllusionBond, number>): number {
+  const rarityScore: Record<AllusionRarity, number> = { 良策: 1, 奇谋: 2, 国士: 3, 天命: 4 };
+  let bestIndex = 0;
+  let bestScore = -1;
+  choices.forEach((allusion, index) => {
+    const count = bonds[allusion.bond];
+    const score = (count === 2 || count === 5 ? 10 : count * 2) + rarityScore[allusion.rarity];
+    if (score > bestScore) {
+      bestScore = score;
+      bestIndex = index;
+    }
+  });
+  return bestIndex;
+}
+
 export interface AllusionMod {
   heroAtk?: number;        // additive pct e.g. 0.12
   heroSpeed?: number;

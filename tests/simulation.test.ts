@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { ALLUSIONS_100, BOND_INFO } from '../src/game/allusions100.ts';
+import { ALLUSIONS_100, BOND_INFO, getRecommendedAllusionIndex } from '../src/game/allusions100.ts';
 import { CAMPAIGNS_10, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage } from '../src/game/campaigns10.ts';
 import { computeMeritScore, getPlayerRank, WARRING_RANKS_20 } from '../src/game/ranks20.ts';
 import { getWorldPadLabel } from '../src/game/scene3d.ts';
-import { exportSaveCode, importSaveCode, renderVictoryPosterDataUrl } from '../src/game/shareCard.ts';
+import { exportSaveCode, getVictoryPosterShareText, importSaveCode, renderVictoryPosterDataUrl } from '../src/game/shareCard.ts';
+import { getBattleHotkeyButton, isBattleTypingTarget } from '../src/game/battleHotkeys.ts';
 import { getRecommendedPower } from '../src/game/campaigns50.ts';
-import { LEGACY_STAGES } from '../src/game/campaignTemplates.ts';
+import { getAutoDraftSeconds, LEGACY_STAGES } from '../src/game/campaignTemplates.ts';
 import { SIEGE_TACTICS } from '../src/game/siegeTactics.ts';
 import {
   computeAccountPower,
@@ -26,6 +27,43 @@ import { STRATAGEMS_36 } from '../src/game/stratagems36.ts';
 import { ALLIED_CLASSES, ARMY_BURST_ALLOWANCE, ENEMY_ARCHETYPES, ENDLESS_MUTATORS, GRAND_SIEGE_COST, PAD_CONFIGS, PAD_KIND_LIST, War3DEngine,
   type EnemyArchetype, type GeneralId, type BattleMode } from '../src/game/war3dEngine.ts';
 import { GENERAL_DEFAULT_WEAPONS, HERO_WEAPONS } from '../src/game/weapons.ts';
+
+describe('first victory and battle controls', () => {
+  it.each([1, 2])('wins Stage 1 on a fresh save at %sx', speed => {
+    let draftPick = 0;
+    const engine = new War3DEngine(structuredClone(DEFAULT_META), {
+      onAllusionDraft: choices => { draftPick = choices[getRecommendedAllusionIndex(choices, engine.bondCounts)].id; }
+    });
+    engine.startNewRun('baiqi');
+    engine.setSeed(173);
+    engine.speedMult = speed;
+    let elapsed = 0;
+    while (!engine.ended && elapsed < 90) {
+      if (engine.awaitingDraft) {
+        elapsed += getAutoDraftSeconds(engine.stage, speed);
+        engine.pickAllusion(draftPick);
+      }
+      engine.stepFrame(0.05);
+      elapsed += 0.05;
+    }
+    expect(engine.phase).toBe('victory');
+    elapsed += engine.siegeCaptureHoldTimer;
+    expect(elapsed).toBeGreaterThanOrEqual(speed === 1 ? 60 : 28);
+    expect(elapsed).toBeLessThanOrEqual(speed === 1 ? 75 : 35);
+  });
+
+  it('maps tactical keys to existing controls and ignores typing and repeats', () => {
+    expect(['Space', 'KeyM', 'KeyR', 'KeyF'].map(code => getBattleHotkeyButton(code, false))).toEqual([
+      'btn-pause', 'btn-auto-battle', 'btn-grand-siege', 'btn-counter-attack'
+    ]);
+    expect(getBattleHotkeyButton('Space', true)).toBeUndefined();
+    expect(getBattleHotkeyButton('KeyQ', false)).toBeUndefined();
+    expect(isBattleTypingTarget('input')).toBe(true);
+    expect(isBattleTypingTarget('TEXTAREA')).toBe(true);
+    expect(isBattleTypingTarget('DIV', true)).toBe(true);
+    expect(isBattleTypingTarget('BUTTON')).toBe(false);
+  });
+});
 
 describe('20-tester roadmap phase one', () => {
   function setup(general: GeneralId = 'baiqi', mode: BattleMode = 'campaign') {
@@ -412,6 +450,11 @@ describe('20-tester roadmap phase two', () => {
         '斩敌数', '120', '攻占城池', '4', '筑城数', '9', '综合战力', '2020', '神兵 · 越王剑',
         'ai-game-zhanguo-3d.pages.dev · 手机/PC秒开'
       ]));
+      ctx.fillText.mockClear();
+      const ranked = { ...data, rankTier: 5, rankName: '大夫' };
+      expect(renderVictoryPosterDataUrl(ranked)).toBe('data:image/png;base64,PNG');
+      expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual(expect.arrayContaining(['爵', '大夫', '白起']));
+      expect(getVictoryPosterShareText(ranked)).toContain('白起 · 大夫 · 3星');
       canvas.getContext.mockReturnValueOnce(null);
       expect(renderVictoryPosterDataUrl(data)).toBe('');
     } finally {
@@ -443,19 +486,20 @@ describe('20-tester roadmap phase two', () => {
     });
   });
 
-  it('ships the rank and transfer modals, portrait armory, pinned landscape HUD and newbie expansion controls', () => {
+  it('ships the rank and transfer modals, mobile armory, unpinned landscape HUD and newbie expansion controls', () => {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
     const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
     const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
     for (const id of [
       'btn-open-ranks', 'modal-ranks', 'btn-open-save', 'modal-save-transfer', 'btn-share-poster',
       'poster-preview-img', 'btn-armory-pop', 'armory-popover', 'btn-armory-allusions',
-      'btn-armory-stratagems', 'btn-armory-weapon', 'btn-expand-lobby-modes'
+      'btn-armory-stratagems', 'btn-armory-weapon', 'btn-armory-grid', 'btn-armory-quality',
+      'btn-expand-lobby-modes'
     ]) {
       expect(html.match(new RegExp(`id="${id}"`, 'g'))).toHaveLength(1);
       expect(main).toContain(`'${id}'`);
     }
-    expect(css).toMatch(/\.battle-hud-top \.hud-right\s*\{\s*position: sticky;\s*right: 0;/);
+    expect(css).not.toMatch(/(?:\.hud-right|#btn-camera-mode)\s*\{[^}]*position:\s*sticky/);
     expect(css).toContain('.lobby-newbie-compact .daily-modes-row');
     expect(css).toContain('.lobby-newbie-compact .retention-row');
     expect(css).toContain('.lobby-newbie-compact #campaign-chapters button:not(:first-child)');
@@ -668,9 +712,9 @@ describe('City prosperity, occupation and army expansion', () => {
     last.hp = 1;
     expect(engine.castTactic('siege_tunnel')).toBe(true);
     expect(engine.victory).toBe(true);
-    advance(engine, 3);
+    advance(engine, 1.15);
     expect(engine.siegeFocusCampId).toBe(last.id);
-    advance(engine, 0.25);
+    advance(engine, 0.05);
     expect(engine.siegeFocusCampId).toBeNull();
     expect(engine.siegeCaptureHoldTimer).toBe(0);
   });
@@ -772,6 +816,7 @@ describe('City prosperity, occupation and army expansion', () => {
 
   it('lets the autonomous steward build prosperity, rally an assault and recruit into capacity', () => {
     const engine = newRun();
+    engine.wave = getCampaignStage(1).pacing!.autoAssaultWave;
     engine.autoBattle = true;
     engine.autoUpgrade = true;
     engine.gold = 1000;
@@ -1225,7 +1270,7 @@ describe('50-stage campaign and siege doctrines', () => {
   it('strengthens early siege and grand-battle camps while retaining defend camp HP', () => {
     for (const legacy of LEGACY_STAGES) {
       const stage = getCampaignStage(legacy.id);
-      const hpMultiplier = stage.id >= 2 && stage.battleRole !== 'defend' ? 1.38 : 1;
+      const hpMultiplier = stage.id === 1 ? 0.72 : stage.battleRole !== 'defend' ? 1.38 : 1;
       expect(stage.camps.map(camp => camp.hp)).toEqual(legacy.camps.map(camp => Math.round(camp.hp * hpMultiplier)));
     }
   });

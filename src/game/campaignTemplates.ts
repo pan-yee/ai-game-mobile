@@ -61,6 +61,7 @@ export interface CampaignStage {
   enemyHpScale: number;
   enemyAtkScale: number;
   waveBaseCount: number;
+  pacing?: { initialPrep: number; wavePrep: number; spawnIntervalMultiplier: number; autoAssaultWave: number; draftSeconds: number };
   rewardJade: number;
   hasRiver: boolean;
   theme: BiomeTheme;
@@ -69,3 +70,7 @@ export interface CampaignStage {
 }
 
 export const LEGACY_STAGES = original as Omit<CampaignStage, 'chapter' | 'chapterName' | 'battleRole'>[];
+
+export function getAutoDraftSeconds(stage: CampaignStage, speed: number): number {
+  return stage.pacing ? Math.max(1, Math.floor(stage.pacing.draftSeconds / speed)) : 6;
+}

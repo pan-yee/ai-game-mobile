@@ -3,6 +3,10 @@ import type { MetaProgress } from './storage';
 
 export const WARRING_RANKS_20 = rankData;
 
+export function hasGoldenRankInsignia(tier: number): boolean {
+  return tier >= 5;
+}
+
 export function computeMeritScore(meta: MetaProgress): number {
   const totalStars = Object.values(meta.levelStars).reduce((total, stars) => total + stars, 0);
   // The existing save uses wins and bestEndlessWave for the lifetime records.

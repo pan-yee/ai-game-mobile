@@ -2,6 +2,7 @@ import { TOTAL_CAMPAIGN_STAGES } from './campaigns50';
 import { DEFAULT_META, type MetaProgress } from './storage';
 import { STRATAGEM_MAP } from './stratagems36';
 import { isHeroWeaponId } from './weapons';
+import { hasGoldenRankInsignia } from './ranks20';
 
 export interface VictoryPosterData {
   stageName: string;
@@ -10,11 +11,16 @@ export interface VictoryPosterData {
   stars: number;
   generalName: string;
   rankName: string;
+  rankTier?: number;
   kills: number;
   citiesCaptured: number;
   towersBuilt: number;
   accountPower: number;
   weaponName: string;
+}
+
+export function getVictoryPosterShareText(data: VictoryPosterData): string {
+  return `《战国烽火录 3D》· 大捷战报\n${data.chapterName} · ${data.stageName}\n${data.generalName} · ${data.rankName} · ${data.stars}星\nhttps://ai-game-zhanguo-3d.pages.dev`;
 }
 
 export function renderVictoryPosterDataUrl(data: VictoryPosterData): string {
@@ -74,7 +80,24 @@ export function renderVictoryPosterDataUrl(data: VictoryPosterData): string {
     write(`${data.chapterName} · ${data.stageName}`, 480, 140, 30, '#eed4af', 575);
     const stars = Math.max(0, Math.min(3, Math.floor(data.stars) || 0));
     write('★'.repeat(stars) + '☆'.repeat(3 - stars), 480, 202, 64, '#ffc968', 440, true);
-    write(`${data.generalName} · ${data.rankName}`, 480, 270, 32, '#ffe6bc', 800, true);
+    if (hasGoldenRankInsignia(data.rankTier ?? 0)) {
+      write(data.generalName, 330, 270, 32, '#ffe6bc', 200, true);
+      ctx.fillStyle = '#745021';
+      ctx.fillRect(447, 244, 297, 52);
+      ctx.strokeStyle = '#ffd884';
+      ctx.strokeRect(447, 244, 297, 52);
+      ctx.beginPath();
+      ctx.moveTo(478, 250);
+      ctx.lineTo(496, 270);
+      ctx.lineTo(478, 290);
+      ctx.lineTo(460, 270);
+      ctx.lineTo(478, 250);
+      ctx.stroke();
+      write('爵', 478, 271, 18, '#fff0b7', 30, true);
+      write(data.rankName, 615, 270, 36, '#fff0b7', 216, true);
+    } else {
+      write(`${data.generalName} · ${data.rankName}`, 480, 270, 32, '#ffe6bc', 800, true);
+    }
 
     const stats: [string, number][] = [
       ['斩敌数', data.kills], ['攻占城池', data.citiesCaptured], ['筑城数', data.towersBuilt], ['综合战力', data.accountPower]

@@ -110,7 +110,7 @@ function box(g: THREE.Group, c: number | THREE.MeshStandardMaterial, x: number, 
   return part(g, boxGeo, c, x, y, z, w, h, d);
 }
 
-function beam(g: THREE.Group, color: number, a: XYZ, b: XYZ, width: number, round = false) {
+function beam(g: THREE.Group, color: number | THREE.MeshStandardMaterial, a: XYZ, b: XYZ, width: number, round = false) {
   const start = new THREE.Vector3(...a);
   const axis = new THREE.Vector3(...b).sub(start);
   const center = start.addScaledVector(axis, 0.5);
@@ -126,7 +126,7 @@ function batch(group: THREE.Group) {
   const mapped = new Map<THREE.MeshStandardMaterial, THREE.Mesh[]>();
   for (const child of [...group.children]) {
     if (!(child instanceof THREE.Mesh) || child.material === glow || child.userData.sharedResources) continue;
-    if (child.material.map) {
+    if (child.material.map || child.material.metalness > 0) {
       const entries = mapped.get(child.material) ?? [];
       entries.push(child);
       mapped.set(child.material, entries);
@@ -136,8 +136,10 @@ function batch(group: THREE.Group) {
     geo.applyMatrix4(child.matrix);
     const color = child.material.color as THREE.Color;
     const colors = new Float32Array(geo.attributes.position.count * 3);
-    for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    if (!geo.hasAttribute('color')) {
+      for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    }
     geo.deleteAttribute('uv');
     buckets[child.castShadow ? 1 : 0].push(geo);
     group.remove(child);
@@ -196,6 +198,7 @@ export function clearScenePropGroup(group: THREE.Group) {
   const localMaterials = new Set<THREE.Material>();
   group.traverse(object => {
     if (object instanceof THREE.InstancedMesh) object.dispose();
+    if (object instanceof THREE.Sprite && !shared.has(object.material)) localMaterials.add(object.material);
     if (!(object instanceof THREE.Mesh) || object.userData.sharedResources) return;
     if (!shared.has(object.geometry)) geometries.add(object.geometry);
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
@@ -602,11 +605,11 @@ export function factionGlyph(faction: string) {
 }
 
 function sword(g: THREE.Group, x: number, color: number, length: number) {
+  const blade = polishedArmor(color);
   box(g, wood, x, -0.04, 0, 0.10, 0.29, 0.11);
-  box(g, gild, x, 0.10, 0, 0.25, 0.08, 0.11);
-  part(g, taperGeo, color, x, 0.18 + length * 0.38, 0, 0.18, length * 0.77, 0.076);
-  part(g, spikeGeo, color, x, 0.18 + length * 0.87, 0, 0.15, length * 0.24, 0.075);
-  box(g, gild, x, 0.30 + length * 0.3, 0.042, 0.025, length * 0.64, 0.014);
+  part(g, sculptedForm, polishedArmor(gild), x, 0.10, 0, 0.29, 0.096, 0.12);
+  part(g, taperGeo, blade, x, 0.10 + length * 0.395, 0, 0.23, length * 0.79, 0.10);
+  part(g, swordPoint, blade, x, 0.10 + length * 0.885, 0, 0.175, length * 0.20, 0.076);
   part(g, rockGeo, gild, x, -0.22, 0, 0.14, 0.12, 0.14);
 }
 
@@ -743,10 +746,125 @@ const GENERAL_MOUNTS = {
   limu: { coat: 0xf4f7f8, armor: 0x64788d, barding: 0x3075ad, cape: 0x175eaa, banner: 0x126661, glyph: '趙' }
 } satisfies Record<GeneralId, { coat: number; armor: number; barding: number; cape: number; banner: number; glyph: string }>;
 
+const sculptedForm = new THREE.SphereGeometry(0.5, 16, 12);
+const swordPoint = new THREE.ConeGeometry(0.5, 1, 4);
+const horseBarrel = new THREE.CapsuleGeometry(0.5, 0.75, 8, 16);
+const armorMetals = new Map<number, THREE.MeshStandardMaterial>();
+
+function polishedArmor(color: number) {
+  let material = armorMetals.get(color);
+  if (!material) {
+    material = new THREE.MeshStandardMaterial({ color, metalness: 0.62, roughness: 0.30 });
+    armorMetals.set(color, material);
+    shared.add(material);
+  }
+  return material;
+}
+
+// Cross-sections follow the spine in the YZ plane. Their radii taper independently.
+function sculptedCurve(sections: [number, number, number, number][]) {
+  const path = new THREE.CatmullRomCurve3(sections.map(([y, z]) => new THREE.Vector3(0, y, z)));
+  const radii = new THREE.CatmullRomCurve3(sections.map(([, , x, r]) => new THREE.Vector3(x, r, 0)));
+  const geometry = new THREE.PlaneGeometry(1, 1, 16, 20);
+  const points = geometry.attributes.position;
+  for (let row = 0; row <= 20; row++) {
+    const t = row / 20;
+    const center = path.getPoint(t);
+    const tangent = path.getTangent(t);
+    const radius = radii.getPoint(t);
+    for (let col = 0; col <= 16; col++) {
+      const angle = -col / 16 * Math.PI * 2;
+      const offset = Math.sin(angle) * radius.y;
+      points.setXYZ(row * 17 + col, Math.cos(angle) * radius.x,
+        center.y + offset * tangent.z, center.z - offset * tangent.y);
+    }
+  }
+  geometry.computeVertexNormals();
+  const normals = geometry.attributes.normal;
+  for (let row = 0; row <= 20; row++) {
+    const first = row * 17;
+    const last = first + 16;
+    const normal = new THREE.Vector3().fromBufferAttribute(normals, first)
+      .add(new THREE.Vector3().fromBufferAttribute(normals, last)).normalize();
+    normals.setXYZ(first, normal.x, normal.y, normal.z);
+    normals.setXYZ(last, normal.x, normal.y, normal.z);
+  }
+  return geometry;
+}
+
+const archedNeck = sculptedCurve([
+  [1.12, 0.48, 0.34, 0.41], [1.49, 0.66, 0.29, 0.32],
+  [1.79, 0.83, 0.22, 0.24], [2.03, 0.91, 0.16, 0.15], [2.15, 1.02, 0.04, 0.05]
+]);
+const flowingTail = sculptedCurve([
+  [1.37, -0.85, 0.105, 0.10], [1.28, -1.10, 0.14, 0.12],
+  [0.98, -1.38, 0.115, 0.105], [0.78, -1.66, 0.078, 0.065], [0.76, -1.88, 0.004, 0.004]
+]);
+const horseLimb = new THREE.CylinderGeometry(0.34, 0.5, 1, 12);
+
+function buildSculptedMount(mount: THREE.Group, palette: typeof GENERAL_MOUNTS[GeneralId], trim: number) {
+  const coat = palette.coat;
+  const chamfron = polishedArmor(0xbb8548);
+  const edging = polishedArmor(trim);
+  const scales = polishedArmor(palette.barding);
+  const hair = coat === GENERAL_MOUNTS.baiqi.coat ? 0x2b1c1b : 0xabb3ae;
+  part(mount, horseBarrel, coat, 0, 1.17, -0.12, 0.90, 1.06, 0.77, Math.PI / 2);
+  part(mount, sculptedForm, coat, 0, 1.13, 0.51, 0.79, 0.88, 0.79);
+  part(mount, archedNeck, coat, 0, 0, 0, 1, 1, 1);
+  part(mount, archedNeck, hair, 0, 0.015, -0.12, 0.47, 1.035, 1);
+  part(mount, sculptedForm, coat, 0, 1.96, 1.12, 0.43, 0.55, 0.66, 0.66);
+  part(mount, sculptedForm, coat, 0, 1.78, 1.40, 0.31, 0.29, 0.49, 0.66);
+  part(mount, sculptedForm, 0x493432, 0, 1.70, 1.55, 0.30, 0.22, 0.25, 0.48);
+  part(mount, sculptedForm, chamfron, 0, 1.99, 1.35, 0.31, 0.13, 0.64, 0.67);
+  part(mount, sculptedForm, edging, 0, 2.038, 1.38, 0.052, 0.058, 0.49, 0.67);
+  part(mount, flowingTail, hair, 0, 0, 0, 1, 1, 1);
+  part(mount, sculptedForm, wood, 0, 1.60, -0.16, 0.78, 0.24, 0.75);
+
+  const legPivots: { hip: THREE.Group; knee: THREE.Group }[] = [];
+  for (const side of [-1, 1]) {
+    part(mount, sculptedForm, wood, side * 0.35, 1.22, -0.68, 0.32, 0.24, 0.38);
+    part(mount, sculptedForm, coat, side * 0.13, 2.19, 0.98, 0.13, 0.30, 0.14, -0.26, 0, -side * 0.28);
+    part(mount, sculptedForm, 0x211a19, side * 0.194, 1.99, 1.20, 0.049, 0.053, 0.066);
+    part(mount, sculptedForm, 0x2c1f20, side * 0.115, 1.75, 1.62, 0.047, 0.037, 0.054);
+    beam(mount, wood, [side * 0.18, 2.06, 1.06], [side * 0.145, 1.74, 1.51], 0.032, true);
+    part(mount, sculptedForm, edging, side * 0.17, 1.82, 1.38, 0.085, 0.085, 0.085);
+    for (let row = 0; row < 3; row++) {
+      for (let col = -2; col <= 2; col++) {
+        part(mount, sculptedForm, row === 2 && col % 2 === 0 ? edging : scales,
+          side * ([0.436, 0.447, 0.403][row] - Math.abs(col) * 0.009),
+          1.32 - row * 0.161 - Math.abs(col) * 0.019, -0.20 + col * 0.211,
+          0.072, 0.253, 0.254, 0, -side * col * 0.13, side * (row === 0 ? -0.23 : 0.32));
+      }
+    }
+    for (const end of [-1, 1]) {
+      const hip = new THREE.Group();
+      const knee = new THREE.Group();
+      hip.position.set(side * 0.255, 0.96, end === 1 ? 0.51 : -0.68);
+      const bend = end === 1 ? 0.02 : -0.18;
+      knee.position.set(0, -0.48, bend);
+      part(hip, sculptedForm, coat, 0, -0.12, bend * 0.22, end === 1 ? 0.28 : 0.36, 0.70, 0.37, -bend * 2);
+      part(knee, sculptedForm, coat, 0, 0, 0, 0.19, 0.20, 0.20);
+      part(knee, horseLimb, coat, 0, -0.19, -bend * 0.31, 0.15, 0.40, 0.15, bend * 1.6, 0, Math.PI);
+      part(knee, horseLimb, 0x322523, 0, -0.41, -bend * 0.65 + 0.055, 0.22, 0.14, 0.26, -0.08);
+      batch(hip);
+      batch(knee);
+      hip.add(knee);
+      mount.add(hip);
+      legPivots.push({ hip, knee });
+    }
+  }
+  part(mount, sculptedForm, polishedArmor(0xd4a745), 0, 1.53, 1.35, 0.14, 0.13, 0.12);
+  for (const x of [-0.05, 0, 0.05]) {
+    part(mount, sculptedForm, 0xa71f30, x, 1.37, 1.37, 0.074, 0.31, 0.084, 0.20, 0, x * 4);
+    part(mount, sculptedForm, edging, x * 1.34, 1.23, 1.34, 0.065, 0.062, 0.072);
+  }
+  return legPivots;
+}
+
 export function buildMountedWarringGeneral(generalId: GeneralId): {
   root: THREE.Group;
   weaponSlot: THREE.Group;
-  horseLegs: THREE.Object3D[];
+  legPivots: ReturnType<typeof buildSculptedMount>;
   cape: THREE.Object3D;
   flag: THREE.Object3D;
   auraRing: THREE.Mesh;
@@ -756,66 +874,69 @@ export function buildMountedWarringGeneral(generalId: GeneralId): {
   const root = new THREE.Group();
   root.name = `mounted-${generalId}`;
   const mount = new THREE.Group();
-  const horseLegs: THREE.Group[] = [];
-  horse(mount, horseLegs, 0, 0, palette.coat, true);
+  const trim = generalId === 'limu' ? 0xc4d3df : 0xd1a34a;
+  const legPivots = buildSculptedMount(mount, palette, trim);
+  root.userData.legPivots = legPivots;
   batch(mount);
-  mount.scale.set(1.38, 1.42, 1.65);
   root.add(mount);
 
   const body = new THREE.Group();
   root.add(body);
   const scholar = generalId === 'sunbin';
   const qin = generalId === 'baiqi';
-  const trim = generalId === 'limu' ? 0xc4d3df : 0xd1a34a;
-  box(body, wood, 0, 1.73, -0.12, 0.79, 0.19, 0.9);
+  const armor = polishedArmor(palette.armor);
+  const fittings = polishedArmor(trim);
+  const jade = polishedArmor(0x42a782);
   for (const side of [-1, 1]) {
-    const x = side * 0.43;
-    for (let row = 0; row < 3; row++) {
-      for (let col = 0; col < 5; col++) {
-        part(body, rockGeo, row === 2 && col % 2 === 0 ? trim : palette.barding,
-          x - side * row * 0.018, 1.48 - row * 0.145, -0.72 + col * 0.26, 0.22, 0.27, 0.37, 0, side * 0.18);
-      }
-    }
-    beam(body, palette.armor, [side * 0.24, 1.88, -0.18], [side * 0.44, 1.44, 0.24], 0.23);
-    beam(body, wood, [side * 0.44, 1.44, 0.24], [side * 0.42, 1.16, 0.02], 0.17);
-    beam(body, wood, [side * 0.29, 2.24, 0.03], [side * 0.19, 1.89, 1.16], 0.033, true);
-    part(body, rockGeo, palette.barding, side * 0.24, 1.62, 0.72, 0.27, 0.43, 0.49);
-    part(body, rockGeo, trim, side * 0.14, 2.02, 1.06, 0.09, 0.16, 0.38);
+    part(body, sculptedForm, armor, side * 0.333, 1.68, 0.04, 0.27, 0.28, 0.62, -0.64, 0, side * 0.42);
+    part(body, sculptedForm, fittings, side * 0.438, 1.52, 0.25, 0.21, 0.23, 0.25);
+    part(body, sculptedForm, 0x372627, side * 0.44, 1.32, 0.19, 0.17, 0.43, 0.21, 0.34);
+    beam(body, wood, [side * 0.29, 2.15, 0.26], [side * 0.17, 1.82, 1.38], 0.028, true);
   }
-  part(body, taperGeo, palette.armor, 0, 2.15, -0.11, scholar ? 0.65 : 0.82, 0.71, 0.50);
+  part(body, sculptedForm, armor, 0, 2.08, -0.11, scholar ? 0.65 : 0.77, 0.76, 0.53);
   const rows = scholar ? 2 : 4;
   for (let row = 0; row < rows; row++) {
     for (let col = -2; col <= 2; col++) {
-      part(body, rockGeo, row % 2 ? palette.armor : trim, col * 0.138, 1.91 + row * 0.116,
-        0.156 - Math.abs(col) * 0.017, 0.20, 0.15, 0.11);
+      part(body, sculptedForm, row === 0 ? fittings : armor, col * 0.125, 1.91 + row * 0.105,
+        0.147 - Math.abs(col) * 0.029, 0.16, 0.15, 0.085);
     }
   }
-  part(body, rockGeo, 0xcd9973, 0, 2.61, -0.04, 0.39, 0.47, 0.37);
-  part(body, rockGeo, 0x30201e, 0, 2.49, 0.103, 0.23, scholar ? 0.26 : 0.15, 0.11);
-  part(body, postGeo, scholar ? 0x1f9b86 : trim, 0, 2.82, -0.078, 0.46, 0.22, 0.42);
+  part(body, sculptedForm, 0xcd9973, 0, 2.61, -0.04, 0.39, 0.47, 0.37);
+  part(body, sculptedForm, 0x30201e, 0, 2.49, 0.103, 0.23, scholar ? 0.26 : 0.15, 0.11);
+  part(body, sculptedForm, scholar ? jade : armor, 0, 2.80, -0.078, 0.47, scholar ? 0.33 : 0.40, 0.45);
+  part(body, sculptedForm, fittings, 0, 2.737, 0.094, 0.44, 0.072, 0.24, -0.10);
+  part(body, sculptedForm, scholar ? jade : fittings, 0, 2.66, 0.153, 0.071, 0.17, 0.083);
   for (const side of [-1, 1]) {
-    part(body, rockGeo, trim, side * 0.4, 2.34, -0.1, 0.35, 0.31, 0.44);
+    part(body, sculptedForm, 0x392626, side * 0.087, 2.673, 0.131, 0.078, 0.029, 0.039);
+    part(body, sculptedForm, fittings, side * 0.392, 2.30, -0.105, 0.36, 0.22, 0.45, 0, 0, -side * 0.38);
+    if (!scholar) part(body, sculptedForm, fittings, side * 0.177, 2.63, 0.021, 0.104, 0.29, 0.27, 0.14, 0, -side * 0.17);
     if (qin) {
-      beam(body, trim, [side * 0.16, 2.83, -0.07], [side * 0.34, 2.97, -0.12], 0.13);
-      part(body, spikeGeo, trim, side * 0.39, 3.05, -0.12, 0.17, 0.37, 0.15, 0, 0, -side * 0.38);
+      for (let feather = 0; feather < 3; feather++) {
+        part(body, sculptedForm, fittings, side * (0.25 + feather * 0.056), 2.88 + feather * 0.053,
+          -0.13 - feather * 0.02, 0.12, 0.26, 0.09, -0.30, 0, -side * 0.62);
+      }
     } else if (scholar) {
-      part(body, rockGeo, 0x59c8a0, side * 0.25, 2.91, -0.08, 0.52, 0.13, 0.23, 0, 0, side * 0.36);
+      part(body, sculptedForm, fittings, side * 0.23, 2.91, -0.08, 0.42, 0.095, 0.19, 0, 0, side * 0.36);
+    } else {
+      part(body, sculptedForm, fittings, side * 0.135, 2.97, -0.091, 0.10, 0.25, 0.13, -0.23, 0, -side * 0.25);
     }
   }
-  if (generalId === 'limu') {
+  if (scholar) {
+    part(body, sculptedForm, jade, 0, 2.92, 0.10, 0.13, 0.25, 0.11, -0.26);
+  } else {
     for (let i = 0; i < 5; i++) {
-      part(body, rockGeo, i % 2 ? 0xa81933 : 0xd6313f, 0, 2.94 + i * 0.085,
-        -0.10 - i * 0.057, 0.22 - i * 0.023, 0.28, 0.25, -0.52);
+      part(body, sculptedForm, qin ? (i % 2 ? 0xa81933 : 0xd6313f) : (i % 2 ? 0x8d9dac : 0xd5e1ec),
+        0, 3.00 + Math.sin(i * 0.72) * 0.15, -0.10 - i * 0.112, 0.15 - i * 0.019, 0.32, 0.22, -0.75 - i * 0.30);
     }
   }
-  beam(body, palette.armor, [-0.38, 2.34, -0.1], [-0.34, 2.03, 0.32], 0.19);
+  beam(body, armor, [-0.38, 2.30, -0.1], [-0.34, 2.03, 0.32], 0.19, true);
   batch(body);
 
   const swingPivot = new THREE.Group();
   swingPivot.position.set(0.36, 2.33, -0.11);
   root.add(swingPivot);
-  beam(swingPivot, palette.armor, [0, 0, 0], [0.24, -0.28, 0.21], 0.21);
-  beam(swingPivot, trim, [0.24, -0.28, 0.21], [0.32, -0.22, 0.5], 0.15);
+  beam(swingPivot, armor, [0, 0, 0], [0.24, -0.28, 0.21], 0.21, true);
+  beam(swingPivot, fittings, [0.24, -0.28, 0.21], [0.32, -0.22, 0.5], 0.15, true);
   batch(swingPivot);
   const weaponSlot = new THREE.Group();
   weaponSlot.position.set(0.32, -0.22, 0.5);
@@ -844,7 +965,7 @@ export function buildMountedWarringGeneral(generalId: GeneralId): {
   const standard = new THREE.Group();
   standard.rotation.y = -0.38;
   root.add(standard);
-  flag(standard, flags, palette.banner, -0.61, 1.64, -0.68, 2.08, palette.glyph, true);
+  flag(standard, flags, palette.banner, -0.67, 1.57, -0.79, 1.76, palette.glyph, true);
 
   const auraRing = new THREE.Mesh(new THREE.RingGeometry(9.43, 9.5, 96),
     new THREE.MeshBasicMaterial({ color: 0x61d7ff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
@@ -852,10 +973,10 @@ export function buildMountedWarringGeneral(generalId: GeneralId): {
   auraRing.position.y = 0.06;
   auraRing.visible = false;
   root.add(auraRing);
-  return { root, weaponSlot, horseLegs, cape, flag: flags[0], auraRing, swingPivot };
+  return { root, weaponSlot, legPivots, cape, flag: flags[0], auraRing, swingPivot };
 }
 
-export function buildTaxCaravan3D(): { root: THREE.Group; wheels: THREE.Group[]; horseLegs: THREE.Group[] } {
+export function buildTaxCaravan3D() {
   const root = new THREE.Group();
   root.name = 'tax-caravan';
   const horseLegs: THREE.Group[] = [];
@@ -897,7 +1018,9 @@ export function buildTaxCaravan3D(): { root: THREE.Group; wheels: THREE.Group[];
     root.add(axle);
     return wheel(axle, 0, 0, 0, 0.86, bronze);
   }));
-  return { root, wheels, horseLegs };
+  const pennants: THREE.Object3D[] = [];
+  flag(root, pennants, 0x986015, -0.58, 0.85, -1.25, 0.86, '粮');
+  return { root, wheels, horseLegs, pennant: pennants[0] };
 }
 
 export function buildFireOx(color: number): UnitRig {
@@ -1346,13 +1469,27 @@ function bamboo(g: THREE.Group, x: number, z: number, rand: () => number) {
 }
 
 function cliffs(g: THREE.Group, a: SceneArchetype, ctx: TerrainBuildContext) {
-  const colors = a === 'hangu' ? [0xb98450, 0xc7975d, 0xa87543]
-    : a === 'maling' ? [0x757972, 0x888d80, 0x666f66]
-    : a === 'coast' ? [0x4d5b5b, 0x66706a, 0x515f61]
-    : [0x59676f, 0x68757d, 0x77848a];
+  const [base, seam, rock, ridge] = (a === 'snow_pass' ? [0x493e3b, 0x74685f, 0x9b886f, 0xe5eef5]
+    : a === 'coast' ? [0x493a35, 0x6f6252, 0xa38c68, 0x94afa5]
+    : a === 'maling' ? [0x48352d, 0x765c44, 0xa78c61, 0x99ad8b]
+    : [0x513427, 0x896040, 0xc2915d, 0xa8b6a0]).map(color => new THREE.Color(color));
+  const rockShape = new THREE.IcosahedronGeometry(0.5, 4);
+  const vertices = rockShape.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i);
+    const y = vertices.getY(i);
+    const z = vertices.getZ(i);
+    const roughness = 1 + 0.10 * Math.sin(x * 31 + y * 14) * Math.cos(z * 27 - x * 4);
+    vertices.setXYZ(i, x * roughness, y * roughness, z * roughness);
+  }
+  rockShape.computeVertexNormals();
+  const ray = new THREE.Raycaster();
+  const color = new THREE.Color();
   // Split into sectors so offscreen mountains can be culled as a group.
   for (let sector = 0; sector < 6; sector++) {
     const rocks = new THREE.Group();
+    rocks.name = 'outer-cliff-sector';
+    const faces: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 7; i++) {
       const angle = (sector + i / 7) * Math.PI / 3;
       if (a === 'coast' && Math.cos(angle) < 0.18) continue;
@@ -1365,29 +1502,62 @@ function cliffs(g: THREE.Group, a: SceneArchetype, ctx: TerrainBuildContext) {
       const shadow = contactShadow(width * 1.6, width * 1.35);
       shadow.position.set(x, 0.034, z);
       rocks.add(shadow);
-      part(rocks, rockGeo, colors[i % 3], x, height * 0.27, z, width * 1.3, height * 1.18, width, 0.14, angle);
-      part(rocks, rockGeo, colors[(i + 1) % 3], x - Math.cos(angle) * 0.56, height * 0.48, z, width, height * 0.98, width * 0.83, 0, angle + 0.4);
-      part(rocks, rockGeo, a === 'snow_pass' ? 0xe1eaf0 : a === 'maling' ? 0x657449 : colors[1], x, height * 0.85, z, width * 0.82, height * 0.32, width * 0.7, 0.08, angle);
+      const radialX = Math.cos(angle);
+      const radialZ = Math.sin(angle);
+      const cliffMeshes = [
+        part(rocks, rockShape.clone(), 0xffffff, x, height * 0.27, z, width * 1.3, height * 1.18, width, 0.14, -angle),
+        part(rocks, rockShape.clone(), 0xffffff, x - radialX * 0.56, height * 0.48, z - radialZ * 0.56,
+          width, height * 0.98, width * 0.83, 0, -angle + 0.4)
+      ];
+      for (const mesh of cliffMeshes) {
+        const geometry = mesh.geometry;
+        faces.push(geometry);
+        const points = geometry.attributes.position;
+        const colors = new Float32Array(points.count * 3);
+        const point = new THREE.Vector3();
+        for (let v = 0; v < points.count; v++) {
+          point.fromBufferAttribute(points, v).applyMatrix4(mesh.matrix);
+          const h = point.y / height + 0.035 * Math.sin(point.x * 1.7 + point.z * 0.8);
+          color.copy(base).lerp(seam, THREE.MathUtils.smoothstep(h, 0.10, 0.28))
+            .lerp(rock, THREE.MathUtils.smoothstep(h, 0.34, 0.45))
+            .lerp(ridge, THREE.MathUtils.smoothstep(h, a === 'snow_pass' ? 0.74 : 0.67, 0.86));
+          color.multiplyScalar(0.91 + 0.09 * Math.sin(h * 89 + Math.sin(point.z * 1.3)));
+          color.toArray(colors, v * 3);
+        }
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      }
       if (a === 'hangu' && i % 3 === 0) {
-        const px = x - Math.cos(angle) * width * 0.41;
-        const pz = z - Math.sin(angle) * width * 0.41;
+        const deckY = height * 0.38;
+        cliffMeshes.forEach(mesh => mesh.updateMatrixWorld(true));
+        ray.set(new THREE.Vector3(x - radialX * width, deckY, z - radialZ * width),
+          new THREE.Vector3(radialX, 0, radialZ));
+        const face = ray.intersectObjects(cliffMeshes)[0];
+        const setback = face ? width - face.distance + 0.36 : width * 0.55;
         const walkway = new THREE.Group();
-        walkway.position.set(px, height * 0.38, pz);
+        walkway.name = 'cliff-plank-walkway';
+        walkway.position.set(x - radialX * setback, deckY, z - radialZ * setback);
         walkway.rotation.y = -angle;
         for (let j = -6; j <= 6; j++) {
-          box(walkway, timber, 0, 0, j * 0.25, 1, 0.11, 0.23);
-          if (j % 3 === 0) beam(walkway, wood, [-0.48, 0.53, j * 0.25], [0.4, -0.63, j * 0.25], 0.09);
+          const along = j * 0.25;
+          box(walkway, j % 2 ? timber : 0x956847, 0, 0, along, 1, 0.11, 0.24);
+          if (j % 3 !== 0) continue;
+          const bottom = -deckY - 0.16;
+          box(walkway, wood, -0.36, (bottom + 0.53) * 0.5, along, 0.18, 0.53 - bottom, 0.19);
+          beam(walkway, wood, [-0.39, -0.16, along], [1.08, -1.10, along], 0.16);
         }
         box(walkway, timber, -0.47, 0.51, 0, 0.08, 0.07, 3.3);
+        box(walkway, wood, -0.36, -0.12, 0, 0.19, 0.20, 3.22);
         batch(walkway);
         freeze(walkway);
         rocks.add(walkway);
       }
     }
     batch(rocks);
+    faces.forEach(geometry => geometry.dispose());
     freeze(rocks);
     g.add(rocks);
   }
+  rockShape.dispose();
 }
 
 // A shallow strip tessellated in world space. Waves, rapids and shore foam

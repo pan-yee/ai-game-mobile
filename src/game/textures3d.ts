@@ -44,6 +44,84 @@ function tile(u: number, v: number, cols: number, rows: number, stagger: boolean
   return 18 * (hash(mod(Math.floor(x), cols), row) - 0.5) + (joint < 0.067 ? 12 : 0);
 }
 
+function periodicNoise(u: number, v: number, frequency: number) {
+  const x = Math.floor(u * frequency);
+  const y = Math.floor(v * frequency);
+  const sx = THREE.MathUtils.smoothstep(u * frequency - x, 0, 1);
+  const sy = THREE.MathUtils.smoothstep(v * frequency - y, 0, 1);
+  const sample = (dx: number, dy: number) => hash(mod(x + dx, frequency), mod(y + dy, frequency));
+  const mix = THREE.MathUtils.lerp;
+  return mix(mix(sample(0, 0), sample(1, 0), sx), mix(sample(0, 1), sample(1, 1), sx), sy);
+}
+
+function paintGround(ctx: CanvasRenderingContext2D, flagstone: boolean) {
+  const image = ctx.createImageData(SIZE, SIZE);
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const u = x / SIZE;
+      const v = y / SIZE;
+      const grain = hash(x, y) - 0.5;
+      const patches = periodicNoise(u, v, 5) * 0.68 + periodicNoise(u, v, 17) * 0.32;
+      const flecks = periodicNoise(u, v, 63);
+      const wear = Math.exp(-380 * (u - 0.27) ** 2) + Math.exp(-380 * (u - 0.73) ** 2);
+      const trim = flagstone && Math.abs(mod(v + 0.125, 0.5) - 0.125) < 0.012 ? 1 : 0;
+      const value = flagstone
+        ? 224 + tile(u, v, 3, 4, true, grain) + 24 * (patches - 0.5) + grain * 13 - wear * 9 - trim * 10
+        : 209 + 61 * (patches - 0.5) + 23 * (flecks - 0.5) + grain * 15 + (flecks > 0.87 ? 21 : 0);
+      const i = 4 * (y * SIZE + x);
+      image.data[i] = value + (flagstone ? 11 + trim * 12 : -5 + patches * 10);
+      image.data[i + 1] = value + (flagstone ? 3 : 8);
+      image.data[i + 2] = value - (flagstone ? 12 + trim * 8 : 3 + patches * 17);
+      image.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
+export function createFlagstonePlazaTexture() {
+  return makeTexture('flagstonePlaza', ctx => paintGround(ctx, true), true);
+}
+
+export function createMeadowGrassTexture() {
+  return makeTexture('meadowGrass', ctx => paintGround(ctx, false), true);
+}
+
+export function createContactAOTexture() {
+  return spriteTexture('shadowBlobTex');
+}
+
+export type WeatherMode = 'motes' | 'leaves' | 'snow' | 'rain' | 'embers';
+
+export function weatherTexture(mode: WeatherMode) {
+  return makeTexture('weather-' + mode, ctx => {
+    if (mode === 'rain') {
+      const streak = ctx.createLinearGradient(86, 16, 166, 240);
+      streak.addColorStop(0, 'rgba(255,255,255,0)');
+      streak.addColorStop(1, 'rgba(255,255,255,0.92)');
+      ctx.strokeStyle = streak;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(86, 16);
+      ctx.lineTo(166, 240);
+      ctx.stroke();
+    } else if (mode === 'leaves') {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      const outline = [[50, 102], [91, 112], [77, 64], [112, 88], [128, 34], [146, 86],
+        [179, 63], [164, 110], [205, 99], [181, 150], [137, 171], [133, 220], [119, 174], [73, 151]];
+      for (const [x, y] of outline) ctx.lineTo(x, y);
+      ctx.fill();
+    } else {
+      const glow = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+      glow.addColorStop(0, '#fff');
+      glow.addColorStop(mode === 'snow' ? 0.48 : 0.23, 'rgba(255,255,255,0.76)');
+      glow.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, SIZE, SIZE);
+    }
+  });
+}
+
 export function surfaceTexture(kind: Surface) {
   return makeTexture(kind, ctx => {
     const image = ctx.createImageData(SIZE, SIZE);
@@ -147,12 +225,12 @@ let shadowMaterial: THREE.MeshBasicMaterial | undefined;
 const shadowGeometry = new THREE.PlaneGeometry();
 export function contactShadow(width: number, depth = width) {
   shadowMaterial ??= new THREE.MeshBasicMaterial({
-    map: spriteTexture('shadowBlobTex'), transparent: true, opacity: 0.46,
+    map: createContactAOTexture(), transparent: true, opacity: 0.62,
     depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
   });
   const mesh = new THREE.Mesh(shadowGeometry, shadowMaterial);
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = 0.038;
+  mesh.position.y = 0.03;
   mesh.scale.set(width, depth, 1);
   // Cleanup for a parent group must preserve these shared resources.
   mesh.userData.sharedResources = true;

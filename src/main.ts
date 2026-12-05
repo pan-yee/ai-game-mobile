@@ -3,15 +3,18 @@ import type { ReplayLog } from '@wardspire/core';
 import {
   ALLUSIONS_100,
   BOND_INFO,
+  getRecommendedAllusionIndex,
   type AllusionBond,
   type WarringAllusion
 } from './game/allusions100.ts';
 import { getPlayerRank, WARRING_RANKS_20 } from './game/ranks20';
-import { exportSaveCode, importSaveCode, renderVictoryPosterDataUrl, type VictoryPosterData } from './game/shareCard';
+import { exportSaveCode, getVictoryPosterShareText, importSaveCode, renderVictoryPosterDataUrl, type VictoryPosterData } from './game/shareCard';
+import { getBattleHotkeyButton, isBattleTypingTarget } from './game/battleHotkeys';
 import { AudioSystem } from './game/audio.ts';
 import { BATTLE_ROLE_LABELS, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage, getRecommendedPower } from './game/campaigns50.ts';
+import { getAutoDraftSeconds } from './game/campaignTemplates';
 import { SIEGE_TACTICS, SIEGE_TACTIC_MAP, type TacticDoctrine } from './game/siegeTactics.ts';
-import { ARMY_BURST_ALLOWANCE, ENDLESS_MUTATORS, GRAND_SIEGE_COST, RECRUIT_SQUADS, type ManualArmyStance, type RecruitSquad } from './game/war3dEngine.ts';
+import { ARMY_BURST_ALLOWANCE, ENDLESS_MUTATORS, GRAND_SIEGE_COST, RECRUIT_SQUADS, VICTORY_HOLD_SECONDS, type ManualArmyStance, type RecruitSquad } from './game/war3dEngine.ts';
 import {
   computeAccountPower,
   computeIdleGranaryReward,
@@ -148,6 +151,10 @@ const modalSaveTransfer = $<HTMLElement>('modal-save-transfer');
 const saveCodeField = $<HTMLTextAreaElement>('save-transfer-code');
 const posterPreview = $<HTMLImageElement>('poster-preview-img');
 const posterButton = $<HTMLButtonElement>('btn-share-poster');
+const copyPosterButton = $<HTMLButtonElement>('btn-copy-poster');
+const ultCutin = $('ult-cutin');
+const ultCutinPortrait = $<HTMLImageElement>('ult-cutin-portrait');
+const ultCutinTitle = $('ult-cutin-title');
 const modalCampaigns = $<HTMLElement>('modal-campaigns');
 const modalAchievements = $<HTMLElement>('modal-achievements');
 const modalRelics = $<HTMLElement>('modal-relics');
@@ -171,12 +178,14 @@ const ultPctEl = $<HTMLElement>('ult-pct');
 const minimapCanvas = $<HTMLCanvasElement>('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d')!;
 const btnQualityEl = $<HTMLButtonElement>('btn-quality');
+const btnArmoryQuality = $<HTMLButtonElement>('btn-armory-quality');
 const btnAutoBattleEl = $<HTMLButtonElement>('btn-auto-battle');
 const manualCommandBar = $<HTMLElement>('manual-command-bar');
 const manualStanceButtons = manualCommandBar.querySelectorAll<HTMLButtonElement>('[data-manual-stance]');
 const hudAutoIntentEl = $<HTMLElement>('hud-auto-intent');
 const btnQuickBuildEl = $<HTMLButtonElement>('btn-quick-build');
 const guideBarEl = $<HTMLElement>('guide-bar');
+const lobbyGuideHeader = $<HTMLElement>('lobby-header');
 const guideStepBadgeEl = $<HTMLElement>('guide-step-badge');
 const guideTextEl = $<HTMLElement>('guide-text');
 const btnGuideNextEl = $<HTMLButtonElement>('btn-guide-next');
@@ -186,7 +195,7 @@ let guideStep = 0; // 0 = inactive, 1..4 = active steps
 
 // ==================== ENGINE & 3D SCENE ====================
 let scene3d: War3DScene | null = null;
-let pendingBattleResult: (() => void) | null = null;
+let pendingBattleResult: number | undefined;
 
 const engine = new War3DEngine(meta, {
   onSfx: (sfx) => audio.play(sfx),
@@ -194,8 +203,16 @@ const engine = new War3DEngine(meta, {
   onBossSpawn: (bossName, maxHp) => {
     showCutIn('敌军统帅亲临', `👑 ${bossName}`, `生命值 ${maxHp} · 斩将夺旗可爆出满地黄金刀币！`);
   },
-  onUltimateCast: (genName, ultName, desc) => {
-    showCutIn('主公无双觉醒', `🔥 ${genName} · 【${ultName}】`, desc);
+  onUltimateCast: (genName, ultName, desc, heroUltimate) => {
+    if (!heroUltimate) {
+      showCutIn('主公无双觉醒', `🔥 ${genName} · 【${ultName}】`, desc);
+      return;
+    }
+    ultCutinPortrait.src = GENERAL_PROFILES[engine.generalId].portrait;
+    ultCutinTitle.textContent = ultName;
+    ultCutin.classList.remove('playing');
+    void ultCutin.offsetWidth;
+    ultCutin.classList.add('playing');
   },
   onDamageFloat: (x, z, amount, isCrit) => {
     scene3d?.spawnDamagePopup(x, z, amount, isCrit);
@@ -237,8 +254,11 @@ const engine = new War3DEngine(meta, {
     meta.jade += totalJade;
     if (stats.wave > meta.bestWave) meta.bestWave = stats.wave;
     saveMeta(meta);
-    if (victory && engine.siegeCaptureHoldTimer > 0) {
-      pendingBattleResult = () => openResultModal(victory, stats, totalJade, stars);
+    if (victory) {
+      pendingBattleResult = window.setTimeout(() => {
+        pendingBattleResult = undefined;
+        openResultModal(victory, stats, totalJade, stars);
+      }, VICTORY_HOLD_SECONDS * 1000);
     } else {
       openResultModal(victory, stats, totalJade, stars);
     }
@@ -562,7 +582,7 @@ function renderLobby(): void {
   questDot.classList.toggle('hidden', claimableQuests === 0);
 
   const curStage = getCampaignStage(selectedLevel);
-  $('start-battle-label').textContent = `🥁 出征第 ${curStage.id} 关 · 【${curStage.name}】`;
+  $('start-battle-label').textContent = compact ? '⚔️ 开始征战' : `🥁 出征第 ${curStage.id} 关 · 【${curStage.name}】`;
   $('start-battle-power').textContent = `⚔️ 荐战力 ${getRecommendedPower(curStage.id)}`;
 
   const unlockBtn = $<HTMLButtonElement>('btn-unlock-all-stages');
@@ -678,9 +698,11 @@ async function startBattle(
   screenBattle.classList.add('active');
   inBattle = true;
   guideBarEl.classList.add('in-battle');
+  screenBattle.append(guideBarEl);
   closeAllModals();
 
-  pendingBattleResult = null;
+  window.clearTimeout(pendingBattleResult);
+  pendingBattleResult = undefined;
   engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
   showToast('战场目标', BATTLE_OBJECTIVES[engine.stage.battleRole]);
   const recommendedPower = getRecommendedPower(engine.stage.id);
@@ -696,9 +718,11 @@ async function startBattle(
   const gProf = GENERAL_PROFILES[selectedGeneral];
   ultIconEl.textContent = gProf.ultimateIcon;
   ultNameEl.textContent = gProf.ultimateName;
+  ultCutinPortrait.src = gProf.portrait;
   const sc = ensureScene3D();
+  sc.setRank(getPlayerRank(meta).current);
   sc.setGraphicsQuality(meta.graphicsQuality);
-  btnQualityEl.textContent = meta.graphicsQuality === 'high' ? '✨高清' : '🔋省电';
+  btnArmoryQuality.textContent = btnQualityEl.textContent = meta.graphicsQuality === 'high' ? '✨高清' : '🔋省电';
   sc.rebuildWorldHooks();
   sc.resize();
   controlsHintEl.classList.remove('hidden');
@@ -714,7 +738,11 @@ async function startBattle(
 function returnToLobby(): void {
   clearDraftAutoTimer();
   inBattle = false;
+  window.clearTimeout(pendingBattleResult);
+  pendingBattleResult = undefined;
+  ultCutin.classList.remove('playing');
   guideBarEl.classList.remove('in-battle');
+  lobbyGuideHeader.after(guideBarEl);
   pendingPowerWarning = undefined;
   engine.paused = false;
   closeAllModals();
@@ -825,8 +853,10 @@ function syncFortressHud(): void {
   }
   siegeReadyBanner.classList.toggle('hidden', !showPrompt);
 
-  if (expandDrawer.classList.contains('hidden')) return;
   const { cityLevel, capturedCitiesCount, totalCities, prosperityCost, gold } = economy;
+  expandButton.classList.toggle('has-upgrade-dot',
+    canAct && gold >= Math.min(50, prosperityCost ?? Infinity, engine.forgeCost));
+  if (expandDrawer.classList.contains('hidden')) return;
   expandCityLevel.textContent = `王城繁荣 Lv.${cityLevel}`;
   expandEconomySummary.textContent = `实时税入 +${income}🪙/s · 已占城池 ${capturedCitiesCount}/${totalCities} · 现役兵力 ${population}`;
   prosperityButton.textContent = prosperityCost === undefined
@@ -1255,17 +1285,7 @@ function openDraftModal(choices: WarringAllusion[]): void {
   container.innerHTML = '';
 
   // Score best synergy card for foolproof ⭐ Recommended badge + auto-pick!
-  const rarityScore: Record<string, number> = { 良策: 1, 奇谋: 2, 国士: 3, 天命: 4 };
-  let bestIdx = 0;
-  let bestScore = -1;
-  choices.forEach((a, idx) => {
-    const bondCount = engine.bondCounts[a.bond];
-    const score = (bondCount === 2 || bondCount === 5 ? 10 : bondCount * 2) + (rarityScore[a.rarity] || 1);
-    if (score > bestScore) {
-      bestScore = score;
-      bestIdx = idx;
-    }
-  });
+  const bestIdx = getRecommendedAllusionIndex(choices, engine.bondCounts);
 
   const choose = (a: WarringAllusion) => {
     clearDraftAutoTimer();
@@ -1298,8 +1318,8 @@ function openDraftModal(choices: WarringAllusion[]): void {
 
   modalDraft.classList.remove('hidden');
 
-  // Foolproof 6-second auto-pick countdown so hands-free players never get stuck!
-  let secs = 6;
+  // Auto-pick keeps the battle moving if the player leaves the draft open.
+  let secs = getAutoDraftSeconds(engine.stage, engine.speedMult);
   const subEl = $<HTMLElement>('draft-countdown-sub');
   const bestCard = choices[bestIdx];
   const updateSub = () => {
@@ -1439,10 +1459,12 @@ function showGuideStep(step: number): void {
 
   let targetId = '';
   if (step === 1) {
-    targetId = 'btn-open-relics';
-    guideTextEl.textContent =
-      '👆 新主公豪礼！先点下方高亮的【🎰 虎符寻宝】免费五连抽传世神兵，或点顶部【⚡ 一键变强】秒升战力！';
-    btnGuideNextEl.textContent = '下一步 ▸';
+    const compact = screenLobby.classList.contains('lobby-newbie-compact');
+    targetId = compact ? 'btn-start-battle' : 'btn-open-relics';
+    guideTextEl.textContent = compact
+      ? '点击屏幕最下方高亮的【⚔️ 开始征战】，进入战场并赢下第 1 关！'
+      : '点击高亮的【🎁 虎符寻宝】免费五连抽传世神兵，或点【⚡ 一键变强】提升战力！';
+    btnGuideNextEl.textContent = compact ? '直接出征 ▸' : '下一步 ▸';
   } else if (step === 2) {
     targetId = 'btn-start-battle';
     guideTextEl.textContent =
@@ -1463,7 +1485,9 @@ function showGuideStep(step: number): void {
   const target = document.getElementById(targetId);
   if (target) {
     target.classList.add('guide-spotlight');
-    target.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    if (targetId !== 'btn-start-battle') {
+      target.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
   }
 }
 
@@ -1757,13 +1781,15 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
     <div class="res-stat-box"><span>习得典故</span><strong>${stats.allusionsPicked} 项</strong></div>
     <div class="res-stat-box"><span>和氏璧奖赏</span><strong>+${rewardJade} 🪙</strong></div>
   `;
+  const rank = getPlayerRank(meta).current;
   victoryPoster = victory ? {
     stageName: `第${engine.stage.id}关 · ${engine.stage.name}`,
     chapterName: engine.stage.chapterName,
     faction: engine.playerFactionChar,
     stars,
     generalName: GENERAL_PROFILES[engine.generalId].name,
-    rankName: getPlayerRank(meta).current.name,
+    rankName: rank.name,
+    rankTier: rank.tier,
     kills: stats.enemiesSlain,
     citiesCaptured: engine.capturedCitiesCount,
     towersBuilt: stats.towersBuilt,
@@ -1773,6 +1799,7 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
   posterPreview.removeAttribute('src');
   posterPreview.classList.add('hidden');
   posterButton.classList.toggle('hidden', !victoryPoster);
+  copyPosterButton.classList.toggle('hidden', !victoryPoster);
   setArmoryPopover(false);
   modalResult.classList.remove('hidden');
 }
@@ -1815,7 +1842,15 @@ function syncHeroInput(): void {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (!inBattle || fieldGuide.open) return;
+  const target = e.target instanceof HTMLElement ? e.target : undefined;
+  if (!inBattle || engine.ended || fieldGuide.open ||
+      isBattleTypingTarget(target?.tagName, target?.isContentEditable) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const buttonId = getBattleHotkeyButton(e.code, false);
+  if (buttonId) {
+    e.preventDefault();
+    if (!e.repeat) $<HTMLButtonElement>(buttonId).click();
+    return;
+  }
   keysDown.add(e.code);
   syncHeroInput();
 
@@ -1824,10 +1859,6 @@ window.addEventListener('keydown', (e) => {
     card?.click();
   }
   if (e.code === 'KeyQ') engine.castHeroUltimate();
-  if (e.code === 'Space') {
-    e.preventDefault();
-    engine.toggleCounterAttack();
-  }
 });
 
 window.addEventListener('keyup', (e) => {
@@ -1921,7 +1952,8 @@ btnQuickBuildEl.addEventListener('click', () => {
 });
 btnGuideNextEl.addEventListener('click', () => {
   audio.play('ui');
-  if (guideStep === 2 && !inBattle) {
+  if (!inBattle && (guideStep === 2 ||
+      (guideStep === 1 && screenLobby.classList.contains('lobby-newbie-compact')))) {
     startBattle('campaign');
   } else {
     showGuideStep(guideStep + 1);
@@ -1951,6 +1983,7 @@ $<HTMLButtonElement>('btn-open-campaigns').addEventListener('click', openCampaig
 $('btn-expand-lobby-modes').addEventListener('click', () => {
   lobbyFullExpanded = true;
   renderLobby();
+  if (guideStep === 1) showGuideStep(1);
 });
 $('btn-open-ranks').addEventListener('click', openRanksModal);
 $('btn-open-save').addEventListener('click', () => {
@@ -2023,7 +2056,7 @@ btnHeroUlt.addEventListener('click', () => {
 btnQualityEl.addEventListener('click', () => {
   meta.graphicsQuality = meta.graphicsQuality === 'high' ? 'eco' : 'high';
   saveMeta(meta);
-  btnQualityEl.textContent = meta.graphicsQuality === 'high' ? '✨高清' : '🔋省电';
+  btnArmoryQuality.textContent = btnQualityEl.textContent = meta.graphicsQuality === 'high' ? '✨高清' : '🔋省电';
   scene3d?.setGraphicsQuality(meta.graphicsQuality);
   audio.play('ui');
   showToast('画质切换', meta.graphicsQuality === 'high' ? '已切换至【高清画质 + 3D 天气粒子】' : '已切换至【省电流畅模式】');
@@ -2048,9 +2081,12 @@ $<HTMLButtonElement>('btn-next-wave').addEventListener('click', () => {
   syncBattleHud();
 });
 
-$<HTMLButtonElement>('btn-toggle-grid').addEventListener('click', (e) => {
+const btnGrid = $<HTMLButtonElement>('btn-toggle-grid');
+const btnArmoryGrid = $<HTMLButtonElement>('btn-armory-grid');
+btnGrid.addEventListener('click', () => {
   const active = ensureScene3D().toggleElevationGrid();
-  (e.currentTarget as HTMLButtonElement).classList.toggle('active', active);
+  btnGrid.classList.toggle('active', active);
+  btnArmoryGrid.setAttribute('aria-pressed', String(active));
 });
 
 btnAutoBattleEl.addEventListener('click', () => {
@@ -2113,7 +2149,9 @@ armoryButton.addEventListener('click', () => {
 const armoryActions = {
   'btn-armory-allusions': openAllusionsModal,
   'btn-armory-stratagems': () => $('btn-battle-swap-strat').click(),
-  'btn-armory-weapon': () => battleWeaponBadge.click()
+  'btn-armory-weapon': () => battleWeaponBadge.click(),
+  'btn-armory-grid': () => btnGrid.click(),
+  'btn-armory-quality': () => btnQualityEl.click()
 };
 for (const [id, action] of Object.entries(armoryActions)) {
   $(id).addEventListener('click', () => {
@@ -2121,7 +2159,7 @@ for (const [id, action] of Object.entries(armoryActions)) {
     action();
   });
 }
-window.matchMedia('(max-width: 760px)').addEventListener('change', () => setArmoryPopover(false));
+window.matchMedia('(max-width: 760px), (max-height: 480px)').addEventListener('change', () => setArmoryPopover(false));
 $<HTMLButtonElement>('btn-grand-siege').addEventListener('click', orderGrandSiege);
 btnCameraFocus.addEventListener('click', () => {
   engine.focusCameraHome();
@@ -2223,6 +2261,29 @@ posterButton.addEventListener('click', () => {
   download.click();
   showAppNotice('📸 大捷战报已生成', 'PNG 已发起下载，战报预览已打开。');
 });
+copyPosterButton.addEventListener('click', async () => {
+  const poster = victoryPoster;
+  if (!poster) return;
+  try {
+    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      const url = renderVictoryPosterDataUrl(poster);
+      if (url) {
+        const png = fetch(url).then(response => response.blob());
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+        showAppNotice('已复制战报图', '可直接粘贴 PNG 图片。');
+        return;
+      }
+    }
+  } catch {
+    // Some browsers restrict image clipboard writes.
+  }
+  try {
+    await navigator.clipboard.writeText(getVictoryPosterShareText(poster));
+    showAppNotice('已复制战报文字', '可粘贴战报摘要与游戏链接。');
+  } catch {
+    showAppNotice('无法访问剪贴板', '可点击「生成战报图」下载 PNG。');
+  }
+});
 $<HTMLButtonElement>('btn-export-replay').addEventListener('click', () => {
   if (!lastReplayLog) return;
   const blob = new Blob([JSON.stringify(lastReplayLog, null, 2)], { type: 'application/json' });
@@ -2266,11 +2327,6 @@ function tick(now: number): void {
   if (inBattle) {
     engine.stepFrame(dt);
     ensureScene3D().render();
-    if (pendingBattleResult && engine.siegeCaptureHoldTimer === 0) {
-      const showResult = pendingBattleResult;
-      pendingBattleResult = null;
-      showResult();
-    }
     hudAcc += dt;
     if (hudAcc >= 0.1) {
       hudAcc = 0;

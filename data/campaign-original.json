@@ -11,6 +11,7 @@
     "enemyHpScale": 0.88,
     "enemyAtkScale": 0.85,
     "waveBaseCount": 6,
+    "pacing": { "initialPrep": 4, "wavePrep": 6, "spawnIntervalMultiplier": 0.9, "autoAssaultWave": 4, "draftSeconds": 5 },
     "rewardJade": 120,
     "hasRiver": true,
     "theme": {
