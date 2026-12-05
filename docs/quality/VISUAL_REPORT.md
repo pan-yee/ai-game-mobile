@@ -1,4 +1,22 @@
-# Sprint 4 visual verification
+# Sprint 5 visual verification
+
+Reviewed the five chapter views and interactive closeups in Edge on an NVIDIA GeForce RTX 5060 Laptop GPU through ANGLE Vulkan. Desktop captures use 1280 x 800 CSS px at DPR 1. Landscape uses 844 x 390 CSS px at DPR 2.
+
+| Stage | Desktop observation | Preview captures |
+| ---: | --- | --- |
+| 1 | Warm light separates the keep roof and rider from pale flagstones. The bridge and river edge are legible at normal scale and zoom. | [Battle](sprint5-evidence/ch1-stage01-dusk.png), [closeup](sprint5-evidence/ch1-stage01-dusk-closeup.png) |
+| 11 | Amber ground and autumn foliage frame the red-brown keep. The warm palette is closest to Chapter 1. Roof and raised pads remain distinct. | [Battle](sprint5-evidence/ch2-stage11-autumn.png), [closeup](sprint5-evidence/ch2-stage11-autumn-closeup.png) |
+| 23 | Snow canopies, pale paving and the blue water separate the playable surfaces. Warm VFX and dark roof tiles stay legible against them. | [Battle](sprint5-evidence/ch3-stage23-winter.png), [closeup](sprint5-evidence/ch3-stage23-winter-closeup.png) |
+| 33 | Rain and cool night lighting change the contrast and atmosphere. The selected stage shares Stage 23's terrain theme, including snowy canopies and stonework. | [Battle](sprint5-evidence/ch4-stage33-rain.png), [closeup](sprint5-evidence/ch4-stage33-rain-closeup.png) |
+| 50 | Pale masonry, gold paving, cyan canals and pink accents distinguish the capital. Both bridge approaches are visible and the dark roof reads against the courtyard. | [Battle](sprint5-evidence/ch5-stage50-imperial.png), [closeup](sprint5-evidence/ch5-stage50-imperial-closeup.png) |
+
+The assembled HUD groups fit in the landscape viewport without intersecting each other. The manual dock sits on the left and the Settings dialog fits vertically. The status strip intentionally scrolls horizontally and can show a partial pill at the edge. Projected pad labels can overlap each other, timed world shouts or the minimap as the camera moves. Keep both exceptions open for a stricter zero-clipping and zero-overlap signoff. Text contrast was visually reviewed in these captures. Physical touch, screen-reader acceptance, and measured contrast ratios remain open. [Landscape HUD](sprint5-evidence/landscape-844x390-hud.png) | [Settings](sprint5-evidence/landscape-844x390-settings.png)
+
+The hosted normal and closeup frames show the same chapter weather and palette, with transient combat VFX differing between runs. [Hosted Stage 1](sprint5-evidence/hosted-ch1-stage01-dusk.png) | [Stage 11](sprint5-evidence/hosted-ch2-stage11-autumn.png) | [Stage 23](sprint5-evidence/hosted-ch3-stage23-winter.png) | [Stage 33](sprint5-evidence/hosted-ch4-stage33-rain.png) | [Stage 50](sprint5-evidence/hosted-ch5-stage50-imperial.png) | [Hosted landscape](sprint5-evidence/hosted-landscape-844x390-hud.png)
+
+The verification uses the existing Three.js terrain, lighting, camera, hero assets and HUD on a shipping web bundle. The repository contains no Godot project to import or run against the Godot-specific look gate.
+
+## Sprint 4 visual verification
 
 Inspected all four final WebPs at shipping resolution. The 512 x 512 portraits keep the riders, horse heads and faction marks legible against colored vignette lighting. The lower crop emphasizes the mounted silhouettes and allows room for the bronze border.
 

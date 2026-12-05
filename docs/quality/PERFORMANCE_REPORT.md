@@ -1,4 +1,24 @@
-# Sprint 3 performance report
+# Sprint 5 performance report
+
+Edge 158.0.4370.61 used hardware ANGLE Vulkan 1.4.325 on an NVIDIA GeForce RTX 5060 Laptop GPU. Preview and hosted captures ran sequentially at 1280 x 800 CSS px, DPR 1, default High graphics. Each run sampled requestAnimationFrame for 60 wall-clock seconds of a live Stage 1 Endless battle. The stock engine advanced during the sample. The harness accepted the offered recommended draft when present and performed five scene switches after sampling (11, 23, 33, 50 and 1). It read Three.js renderer.info.render directly using the renderer's observer event.
+
+| Origin | Wall seconds | Frames | Average FPS | 1% low FPS | p95 frame ms | Longest frame ms | Draw calls mean / max | Triangles mean / max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Local | 60.003 | 7,612 | 126.86 | 4.76 | 8.40 | 516.70 | 610.7 / 927 | 212,860 / 271,014 |
+| Hosted | 60.249 | 6,535 | 108.47 | 2.79 | 8.40 | 516.50 | 576.3 / 832 | 206,517 / 249,906 |
+
+Average FPS is the reciprocal of the mean frame interval. The 1% low is the reciprocal of the mean of the slowest 1% of frame intervals. These are browser frame intervals, with rendering, scheduling and main-thread work included. Both runs show long stalls in the slowest tail despite the p95 results. The game caps frame delta, so simulated elapsed seconds are lower than wall time. The frame pacing improvement point remains withheld.
+
+Each heap triplet is performance.memory used JS heap before GC, after forced CDP GC, and CDP used heap after GC, in MiB. The range uses once-per-second performance.memory measurements during the one-minute battle.
+
+| Origin | Simulated seconds | Start triplet | After 60s triplet | After fifth switch triplet | Sampled JS heap range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Local | 43.95 | 61.36 / 26.91 / 12.10 | 43.97 / 39.98 / 15.73 | 45.70 / 27.32 / 12.21 | 27.53-65.47 |
+| Hosted | 37.90 | 51.94 / 26.89 / 12.08 | 47.59 / 37.67 / 15.25 | 50.91 / 27.64 / 12.84 | 27.51-50.67 |
+
+Both runs returned below their warm-battle CDP retained heap by the final switch. This bounds observed retained JS heap for the sampled cycle. GPU driver allocations and longer-session behavior remain open. [Local browser](sprint5-evidence/local-browser.json) | [Local frames](sprint5-evidence/local-frames.json) | [Hosted browser](sprint5-evidence/hosted-browser.json) | [Hosted frames](sprint5-evidence/hosted-frames.json)
+
+## Sprint 3 performance report
 
 ## Simulation
 

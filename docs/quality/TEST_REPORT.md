@@ -1,4 +1,33 @@
-# Sprint 3 test report
+# Sprint 5 test report
+
+All 136 Vitest tests passed across six files. The production build completed with zero TypeScript errors and no Vite chunk-size warnings.
+
+A deterministic Chapter 1 test uses Bai Qi and seeds 173-182 from one cloned `DEFAULT_META`. The account starts at Stage 1 with 150 starter jade and five starter tickets. It carries forward real stage rewards, stars, merit rank bonuses and one earned ticket per win. The test spends no jade or tickets. It uses the default autobattle settings, normal wave timers and the first offered allusion at each draft. It verifies one victory per stage, finite keep and entity state, nonnegative gold, dry movement or valid bridge crossings every tick, Stage 11 unlock and an exact save-code round trip. The pacing gate is 60 simulated seconds per stage on this deterministic route.
+
+| Stage | Simulated seconds | Starting gold | Ending gold | Jade after clear | Stars |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 44.55 | 52 | 204 | 399 | 3 |
+| 2 | 23.55 | 50 | 184 | 660 | 3 |
+| 3 | 19.35 | 54 | 88 | 933 | 3 |
+| 4 | 25.10 | 56 | 57 | 1,254 | 3 |
+| 5 | 28.85 | 62 | 441 | 1,625 | 3 |
+| 6 | 17.15 | 64 | 123 | 2,018 | 3 |
+| 7 | 19.40 | 66 | 80 | 2,451 | 3 |
+| 8 | 23.35 | 72 | 257 | 2,937 | 2 |
+| 9 | 24.20 | 76 | 307.5 | 3,528 | 3 |
+| 10 | 22.50 | 84 | 376 | 4,301 | 3 |
+
+Every stage passed with the existing wave and camp values in `campaigns50.ts`. The run establishes one reproducible route through Chapter 1. Balance across other generals and seeds, and human pacing, remain outside this sample. [Stock campaign suite](../../tests/stock-campaign-balance.test.ts)
+
+## Browser verification
+
+The studio harness passed on fresh Vite preview and the live HTTPS origin. Trusted mouse and keyboard input exercised audio unlock, mute and resume, BGM slider endpoints, forward and reverse focus wrap, Escape and focus restoration. Both hosts passed Space/M/R/F command routing and auto and camera pressed-state transitions. Fresh and zoomed views covered all five chapters. The 844 x 390 manual-mode HUD groups stayed in the viewport with zero group intersections. The status strip had 341 CSS px of content in 205 CSS px and scrolled the full 136 CSS px. The controlled offline run showed an active worker, rejected an uncached network probe and rendered the live battle with 150 geometries after reload. Both runs recorded zero uncaught page exceptions. [Local evidence](sprint5-evidence/local-browser.json) | [Hosted evidence](sprint5-evidence/hosted-browser.json)
+
+## Portable launcher verification
+
+Built with npm run package:win and ran the packaged launcher.mjs on an OS-assigned loopback port. Node 26.14.0 served the game HTML, manifest and MP3 with HTTP 200 and the expected MIME types. Edge 158 opened the local game as an app and loaded the game document title. A test-only DevTools close shut down the Edge process and the launcher. The launcher returned exit code 0 and the loopback port stopped responding. [Windows evidence](sprint5-evidence/windows-portable.json)
+
+## Sprint 3 test report
 
 `npm.cmd test` passed **135/135 tests across 5 files** in 13.68 seconds on Windows, Node v26.14.0 and Vitest 4.1.12. Node emitted the experimental localStorage warning. `npm.cmd run build` passed TypeScript and Vite 6.4.6 without a chunk-size warning.
 
