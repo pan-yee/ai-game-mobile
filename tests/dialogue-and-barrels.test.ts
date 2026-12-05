@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { CAMPAIGNS_50, getCampaignStage } from '../src/game/campaigns50';
 import { DialogueManager, type DialogueLine, type DialogueTrigger } from '../src/game/dialogue';
@@ -130,6 +131,7 @@ describe('Stage 3 oil barrels', () => {
     expect(far.burnTimer).toBe(0);
     expect(engine.vfx.some(effect => effect.kind === 'oil_blast')).toBe(true);
     expect(onOilBlast).toHaveBeenCalledExactlyOnceWith(barrel.x, barrel.z);
+    expect(engine.stats.stratagemsUsed).toBe(1);
     engine.step(0.05);
     expect(engine.enemies[0].hp).toBeLessThanOrEqual(nearHp - 175);
     expect(engine.enemies[1].hp).toBe(farHp);
@@ -196,5 +198,85 @@ describe('Stage 3 oil barrels', () => {
     Object.assign(engine.enemies[0], { x: east.x, z: east.z });
     engine['strikeWithWeapon'](engine.enemies[0], 30);
     expect(east.detonated).toBe(true);
+  });
+});
+
+
+describe('battle polish', () => {
+  it('cuts attack and armor after the first Stage 2 capture, once per battle', () => {
+    const onDialogue = vi.fn();
+    const engine = new War3DEngine(structuredClone(DEFAULT_META), { onDialogue });
+    engine.startNewRun('baiqi', undefined, 2);
+    engine['spawnWaveEnemy'](engine.camps[1].id, 'heavy');
+    const enemy = engine.enemies[0];
+    expect(engine.supplyCutActive).toBe(false);
+    expect(engine['siegeEnemyDamageScale']()).toBe(1);
+    expect(engine['adjustedEnemyDamage'](enemy, 120)).toBe(120);
+
+    engine['damageCamp'](engine.camps[0], engine.camps[0].hp);
+    expect(engine.supplyCutActive).toBe(true);
+    expect(engine['siegeEnemyDamageScale']()).toBe(0.75);
+    expect(engine['adjustedEnemyDamage'](enemy, 120)).toBe(160);
+    expect(onDialogue).toHaveBeenLastCalledWith('wave_alert', [LEVEL_SCRIPTS[2].supplyCut!.line]);
+    engine['damageCamp'](engine.camps[1], engine.camps[1].hp);
+    expect(onDialogue.mock.calls.filter(([, lines]) => lines[0] === LEVEL_SCRIPTS[2].supplyCut!.line)).toHaveLength(1);
+
+    engine.startNewRun('baiqi', undefined, 2);
+    expect(engine.supplyCutActive).toBe(false);
+  });
+
+  it.each([
+    [0.72, 30, true, 3],
+    [0.71, 30, true, 2],
+    [1, 999, true, 2],
+    [1, 30, false, 2],
+    [0.40, 30, true, 2],
+    [0.39, 30, true, 1]
+  ])('rates a victory with keep ratio %s, elapsed %s and camp clearance %s', (ratio, elapsed, clearCamps, stars) => {
+    const onBattleEnd = vi.fn();
+    const engine = new War3DEngine(structuredClone(DEFAULT_META), { onBattleEnd });
+    engine.keepHp = engine.keepMaxHp * ratio;
+    engine.stats.elapsed = elapsed;
+    if (clearCamps) {
+      for (const camp of engine.camps) engine['damageCamp'](camp, camp.hp);
+    } else {
+      engine['finishBattle'](true);
+    }
+    expect(onBattleEnd).toHaveBeenCalledExactlyOnceWith(true, expect.objectContaining({
+      totalCamps: engine.camps.length,
+      campsDestroyed: clearCamps ? engine.camps.length : 0,
+      elapsed
+    }), expect.any(Number), expect.any(Object), stars);
+  });
+
+  it('uses player-facing lobby and battle report labels', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    expect(html.includes('Wardspire 20Hz')).toBe(false);
+    expect(html.includes('导出 Wardspire 战报')).toBe(false);
+    expect(html).toContain('即时沙盘');
+    expect(html).toContain('📜 导出战报');
+  });
+
+  it('holds the first countdown and spawn until released or manually started', () => {
+    const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    expect(engine.preBattleBriefingHold).toBe(false);
+    engine.setAutoBattle(false);
+    engine.setPreBattleBriefingHold(true);
+    const initialPrep = engine.prepTimer;
+    for (let tick = 0; tick < 400; tick++) engine.step(0.05);
+    expect(engine.prepTimer).toBe(initialPrep);
+    expect(engine.wave).toBe(0);
+    expect(engine.enemies).toHaveLength(0);
+
+    engine.setPreBattleBriefingHold(false);
+    for (let tick = 0; tick < Math.ceil((initialPrep + 2) / 0.05); tick++) engine.step(0.05);
+    expect(engine.wave).toBe(1);
+    expect(engine.enemies.length + engine.stats.enemiesSlain).toBeGreaterThan(0);
+
+    engine.startNewRun('baiqi', undefined, 1);
+    engine.setPreBattleBriefingHold(true);
+    engine.triggerNextWaveNow();
+    expect(engine.preBattleBriefingHold).toBe(false);
+    expect(engine.wave).toBe(1);
   });
 });

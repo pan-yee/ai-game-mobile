@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 
 type Surface = 'rammedEarthTex' | 'stoneBrickTex' | 'roofTileTex' | 'cobbleRoadTex'
-  | 'marbleTileTex' | 'groundGrainTex' | 'waterWaveTex';
+  | 'marbleTileTex' | 'groundGrainTex' | 'cliffGrainTex' | 'waterWaveTex';
 type SpriteMap = 'glowHaloTex' | 'shadowBlobTex';
 const SIZE = 256;
 const TAU = Math.PI * 2;
 const cache = new Map<string, THREE.CanvasTexture>();
 const surfaces: Surface[] = [
   'rammedEarthTex', 'stoneBrickTex', 'roofTileTex', 'cobbleRoadTex',
-  'marbleTileTex', 'groundGrainTex', 'waterWaveTex'
+  'marbleTileTex', 'groundGrainTex', 'cliffGrainTex', 'waterWaveTex'
 ];
 
 function makeTexture(key: string, draw: (ctx: CanvasRenderingContext2D) => void, repeat = false) {
@@ -159,7 +159,13 @@ export function surfaceTexture(kind: Surface) {
           case 'waterWaveTex': {
             const ripple = Math.sin(TAU * (u * 3 + v * 2 + 0.21 * Math.sin(TAU * v * 3)));
             const crossing = Math.sin(TAU * (u * 2 - v * 5 + 0.13 * Math.sin(TAU * u)));
-            value = 211 + 26 * Math.max(0, ripple) ** 7 + 10 * crossing + organic * 6;
+            const glint = Math.max(0, ripple) ** 9 * (0.5 + 0.5 * crossing);
+            value = 207 + 39 * glint + 12 * crossing + organic * 6;
+            break;
+          }
+          case 'cliffGrainTex': {
+            const ledges = Math.sin(TAU * (v * 13 + 0.18 * Math.sin(TAU * u * 4)));
+            value = 231 + ledges * 10 + organic * 10 + noise * 8;
             break;
           }
           case 'groundGrainTex': value += noise * 18 + organic * 5; break;
@@ -232,7 +238,10 @@ export function preloadProceduralTextures() {
   spriteTexture('glowHaloTex');
 }
 
+export const waterFlowTime = { value: 0 };
+
 export function animateWaterTexture(t: number) {
+  waterFlowTime.value = t;
   surfaceTexture('waterWaveTex').offset.set((t * 0.055) % 1, (-t * 0.031) % 1);
 }
 

@@ -226,7 +226,7 @@ async function verifyBrowser(site, origin, upgrade) {
       const workerResponse = () => evaluate("performance.getEntriesByType('navigation')[0]?.workerStart > 0");
       const verify = (condition, message) => { if (!condition) throw new Error(message); };
       const oldCache = 'zhanguo-3d-v3.0.1';
-      const newCache = 'zhanguo-3d-v3.0.2';
+      const newCache = 'zhanguo-3d-v3.0.3';
       await call('Page.navigate', { url: origin });
       await until(async () => await readVersion() === 'v3.0.1' && await controlled() &&
         await evaluate(`Boolean(${hook})`));
@@ -249,7 +249,7 @@ async function verifyBrowser(site, origin, upgrade) {
       await until(() => workerVersions.get(candidate.versionId)?.status === 'activated');
       result.upgradeLifecycle.state = 'activated';
       await call('Page.navigate', { url: origin });
-      await until(async () => await readVersion() === 'v3.0.2' && await controlled() &&
+      await until(async () => await readVersion() === 'v3.0.3' && await controlled() &&
         !(await cacheNames()).includes(oldCache));
       const after = await cacheNames();
       const preserved = await evaluate("localStorage.getItem('sprint7-upgrade-marker') === 'preserved'");
@@ -261,7 +261,7 @@ async function verifyBrowser(site, origin, upgrade) {
       });
       const offline = await evaluate("fetch('./sprint7-offline-probe').then(() => false, () => true)");
       await call('Page.reload');
-      await until(async () => await readVersion() === 'v3.0.2' && await workerResponse() &&
+      await until(async () => await readVersion() === 'v3.0.3' && await workerResponse() &&
         await evaluate(`Boolean(${hook})`));
       await evaluate(`${hook}.startBattle()`);
       const geometries = await until(() => evaluate(`${hook}.getRenderStats()?.geometries`));

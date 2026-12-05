@@ -11,7 +11,7 @@
     <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <title>战国烽火录 3D · 三十六计百典守城</title>
-    <link rel="preload" as="image" href="./assets/hero-banner.webp?v=3.0.2" />
+    <link rel="preload" as="image" href="./assets/hero-banner.webp?v=3.0.3" />
   </head>
   <body>
     <div id="app">
@@ -24,19 +24,21 @@
               <span id="preload-badge" class="badge-pill gold">⚡ 3D 城防 · 即点即开</span>
               <span class="badge-pill crimson">三十六计</span>
               <span class="badge-pill jade">百大典故</span>
-              <span class="badge-pill slate">Wardspire 20Hz</span>
+              <span class="badge-pill slate">即时沙盘</span>
             </div>
             <h1 class="game-title">战国烽火录 <span>3D</span></h1>
             <p class="game-subtitle">
               策马巡城 · 高台塔防 · 全军反推敌营 · 融合《三十六计》与《春秋战国百大典故》
             </p>
-            <div class="meta-bar">
+            <div class="meta-bar meta-primary">
               <button id="btn-open-ranks" class="meta-chip rank-plaque" type="button" aria-controls="modal-ranks">🎖️ 公士</button>
-              <button id="btn-open-save" class="meta-chip" type="button" aria-controls="modal-save-transfer">💾 存档</button>
-              <button id="btn-open-settings" class="meta-chip" type="button" aria-controls="modal-settings">⚙️ 设置</button>
               <div class="meta-chip power">⚔️ 战力 <strong id="meta-power">1060</strong></div>
               <div class="meta-chip">🪙 和氏璧 <strong id="meta-jade">150</strong></div>
               <div class="meta-chip">🐅 虎符 <strong id="meta-tickets">5</strong></div>
+              <button id="btn-open-settings" class="meta-chip meta-icon" type="button" aria-controls="modal-settings" aria-label="设置" title="设置">⚙️</button>
+              <button id="btn-open-save" class="meta-chip meta-icon" type="button" aria-controls="modal-save-transfer" aria-label="存档" title="存档">💾</button>
+            </div>
+            <div class="meta-bar meta-utility">
               <div class="meta-chip">⭐ <strong id="meta-stars">0 / 150</strong></div>
               <div class="meta-chip">📚 百典 <strong id="meta-codex">3 / 100</strong></div>
               <button id="btn-claim-idle" class="meta-chip idle-btn" type="button">
@@ -317,7 +319,7 @@
                 📜 换计
               </button>
               <button id="btn-battle-weapon" type="button" class="guide-link battle-weapon-badge" aria-label="切换主公神兵">神兵</button>
-              <button id="btn-toggle-grid" class="hud-icon-btn" type="button" title="显示 Wardspire 24×24 高程网格">
+              <button id="btn-toggle-grid" class="hud-icon-btn" type="button" title="显示战场高程网格">
                 ⛰️ 高程
               </button>
               <button id="btn-quality" class="hud-icon-btn" type="button" title="切换高清/省电画质">
@@ -486,7 +488,7 @@
             <label>伤害数字 <input type="checkbox" id="showDamageNumbers"></label>
             <label>记住作战模式 <input type="checkbox" id="rememberBattleMode"></label>
           </details>
-          <footer class="settings-footer"><span>v3.0.2</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
+          <footer class="settings-footer"><span>v3.0.3</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
         </div>
       </div>
       <div id="modal-save-transfer" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-transfer-title">
@@ -513,7 +515,7 @@
           <div class="result-actions">
             <button id="btn-next-stage" class="btn-primary-hero hidden" type="button">🚩 挑战下一关</button>
             <button id="btn-export-replay" class="btn-secondary" type="button">
-              📥 导出 Wardspire 战报
+              📜 导出战报
             </button>
             <button id="btn-share-poster" class="btn-secondary hidden" type="button">📸 生成战报图</button>
             <button id="btn-copy-poster" class="btn-secondary hidden" type="button">📋 复制战报图</button>
