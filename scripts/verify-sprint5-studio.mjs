@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const output = resolve('docs/quality/sprint5-evidence');
+const output = resolve(process.env.STUDIO_OUTPUT ?? 'docs/quality/sprint6-evidence');
 const origins = {
   local: process.env.PREVIEW_URL ?? 'http://127.0.0.1:4173/',
   hosted: 'https://ai-game-zhanguo-3d.pages.dev/'
@@ -72,9 +72,11 @@ async function verifyBrowser(site, origin) {
     '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--use-gl=angle', '--use-angle=vulkan',
     '--enable-features=Vulkan', '--enable-unsafe-swiftshader', '--enable-precise-memory-info', '--js-flags=--expose-gc',
+    ...(process.env.STUDIO_DISABLE_FRAME_LIMIT ? ['--disable-frame-rate-limit'] : []),
     '--user-data-dir=' + profile, 'about:blank'
   ], { windowsHide: true, stdio: 'ignore' });
-  const result = { origin, capturedAt: new Date().toISOString(), checks: {}, exceptions: [] };
+  const result = { origin, capturedAt: new Date().toISOString(), checks: {}, exceptions: [],
+    frameLimiterDisabled: Boolean(process.env.STUDIO_DISABLE_FRAME_LIMIT) };
   let ws;
   const jobs = new Map();
   let seq = 0;
@@ -139,6 +141,38 @@ async function verifyBrowser(site, origin) {
     hook.triggerWave();
     return hook.snapshot().levelId;
   })()`);
+  const inspectMobile = (frames = 90) => evaluate(`new Promise(resolve => {
+    const labels = '.world-pad-tag, .world-camp-tag, .world-shout-bubble';
+    const obstacles = '.battle-hud-top, .battle-dock, #manual-command-bar, #minimap-wrap';
+    const visible = el => el.checkVisibility({visibilityProperty: true, opacityProperty: true});
+    const boxes = selector => Array.from(document.querySelectorAll(selector)).filter(visible)
+      .map(el => ({ name: el.id || el.textContent, rect: el.getBoundingClientRect().toJSON() }))
+      .filter(({rect}) => rect.width > 0 && rect.height > 0);
+    const intersects = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 &&
+      a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+    const collisions = new Set(), clipped = new Set();
+    let seenLabels = 0, hiddenLabels = 0, seenPills = 0, remaining = ${frames};
+    function sample() {
+      const world = boxes(labels);
+      const hud = boxes(obstacles);
+      const strip = document.querySelector('.hud-sub-strip').getBoundingClientRect();
+      const pills = boxes('.hud-status-row > :not(#hud-bonds), #hud-bonds > *');
+      seenLabels = Math.max(seenLabels, world.length);
+      hiddenLabels = Math.max(hiddenLabels, document.querySelectorAll('[data-hud-clipped]').length);
+      seenPills = Math.max(seenPills, pills.length);
+      for (let i = 0; i < world.length; i++) {
+        for (const other of [...world.slice(i + 1), ...hud]) {
+          if (intersects(world[i].rect, other.rect)) collisions.add(world[i].name + ' / ' + other.name);
+        }
+      }
+      for (const {name, rect} of pills) {
+        if (rect.left < Math.max(0, strip.left) - 0.5 || rect.right > Math.min(innerWidth, strip.right) + 0.5) clipped.add(name);
+      }
+      if (--remaining) requestAnimationFrame(sample);
+      else resolve({frames: ${frames}, seenLabels, hiddenLabels, seenPills, collisions: [...collisions], clipped: [...clipped]});
+    }
+    requestAnimationFrame(sample);
+  })`);
   try {
     const endpoint = await until(async () => {
       const file = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
@@ -163,9 +197,22 @@ async function verifyBrowser(site, origin) {
     for (const domain of ['Runtime', 'Page', 'Network', 'HeapProfiler']) await call(domain + '.enable');
     await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await call('Page.addScriptToEvaluateOnNewDocument', { source: `
+      window.studioResourceCounts = { programsLinked: 0, canvasNoiseWrites: 0 };
+      const putImageData = CanvasRenderingContext2D.prototype.putImageData;
+      CanvasRenderingContext2D.prototype.putImageData = function (...args) {
+        window.studioResourceCounts.canvasNoiseWrites++;
+        return putImageData.apply(this, args);
+      };
       window.__THREE_DEVTOOLS__ = new EventTarget();
       window.__THREE_DEVTOOLS__.addEventListener('observe', ({detail}) => {
-        if (detail.isWebGLRenderer) window.studioRenderer = new WeakRef(detail);
+        if (!detail.isWebGLRenderer) return;
+        window.studioRenderer = new WeakRef(detail);
+        const gl = detail.getContext();
+        const linkProgram = gl.linkProgram.bind(gl);
+        gl.linkProgram = (program) => {
+          window.studioResourceCounts.programsLinked++;
+          return linkProgram(program);
+        };
       });
       const AudioElement = window.Audio;
       window.Audio = class extends AudioElement {
@@ -264,6 +311,25 @@ async function verifyBrowser(site, origin) {
       check('auto toggle aria-pressed', before === 'true' && after === 'false', { before, after });
     });
 
+    if (process.env.STUDIO_CPU_PROFILE) {
+      await evaluate(`${hook}.startBattle('endless', 1)`);
+      await evaluate(`${hook}.triggerWave()`);
+      await call('Profiler.enable');
+      await call('Profiler.start');
+      await delay(18000);
+      const resetMs = [];
+      for (const [stage] of stages.slice(1)) {
+        const started = Date.now();
+        await reset(stage);
+        resetMs.push(Date.now() - started);
+        await delay(500);
+      }
+      const { profile: cpu } = await call('Profiler.stop');
+      await writeFile(join(output, site + '.cpuprofile'), JSON.stringify(cpu));
+      check('CPU profile', true, { resetMs });
+      return true;
+    }
+
     await section('five biome captures', async () => {
       const biomes = [];
       for (const [stage, name] of stages) {
@@ -300,28 +366,42 @@ async function verifyBrowser(site, origin) {
         return {width: innerWidth, height: innerHeight, hud: rect('.battle-hud-top'),
           manual: rect('#manual-command-bar'), dock: rect('.battle-dock'),
           minimap: rect('#minimap-wrap'), joystick: rect('#joystick-zone'),
-          statusScroll: (() => {
-            const strip = document.querySelector('.hud-sub-strip');
-            const initial = strip.scrollLeft;
-            strip.scrollLeft = strip.scrollWidth;
-            const scroll = { client: strip.clientWidth, content: strip.scrollWidth, max: strip.scrollLeft };
-            strip.scrollLeft = initial;
-            return scroll;
-          })()};
+        };
       })()`);
+      const normal = await inspectMobile();
       await capture('landscape-844x390-hud');
+      await call('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 200, deltaX: 0, deltaY: -640 });
+      await delay(200);
+      const zoom = await inspectMobile();
       await click('#btn-pause');
       await until(() => visible('#modal-settings'));
       await capture('landscape-844x390-settings');
       await key('Escape', 'Escape', 27);
-      const { width, height, statusScroll, ...boxes } = layout;
+      const { width, height, ...boxes } = layout;
       const inside = box => box.x >= 0 && box.y >= 0 && box.right <= width + 0.5 && box.bottom <= height + 0.5;
       const overlap = (a, b) => a.x < b.right && a.right > b.x && a.y < b.bottom && a.bottom > b.y;
       const pairs = Object.entries(boxes).flatMap(([name, box], i, entries) =>
         entries.slice(i + 1).filter(([, other]) => overlap(box, other)).map(([other]) => [name, other]));
       check('landscape viewport', width === 844 && height === 390 &&
         Object.values(boxes).every(inside) && pairs.length === 0 &&
-        statusScroll.max >= statusScroll.content - statusScroll.client - 1 && boxes.manual.x < 20, { ...layout, overlaps: pairs });
+        boxes.manual.x < 20 && [normal, zoom].every(row => row.seenLabels > 0 && row.seenPills > 0 &&
+          row.collisions.length === 0 && row.clipped.length === 0), { ...layout, overlaps: pairs, normal, zoom });
+    });
+
+    await section('portrait viewport', async () => {
+      await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true,
+        screenOrientation: { type: 'portraitPrimary', angle: 0 } });
+      await reset(1);
+      await evaluate(`${hook}.setAutoBattle(false)`);
+      await call('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 195, y: 400, deltaX: 0, deltaY: 640 });
+      await delay(300);
+      const normal = await inspectMobile();
+      await capture('portrait-390x844-hud');
+      await call('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 195, y: 400, deltaX: 0, deltaY: -640 });
+      await delay(200);
+      const zoom = await inspectMobile();
+      check('portrait viewport', [normal, zoom].every(row => row.seenLabels > 0 && row.collisions.length === 0),
+        { normal, zoom });
     });
 
     await section('60-second soak', async () => {
@@ -334,51 +414,84 @@ async function verifyBrowser(site, origin) {
       };
       await evaluate(`${hook}.startBattle('endless', 1)`);
       await evaluate(`${hook}.triggerWave()`);
+      await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
       const startState = await evaluate(`${hook}.snapshot()`);
       const startHeap = await heap();
-      const { frames, timeline } = await evaluate(`new Promise(resolve => {
-        const frames = [], timeline = [];
+      const sampleBattle = stages => evaluate(`new Promise((resolve, reject) => {
+        const frames = [], timeline = [], switches = [], longTasks = [];
+        const observer = new PerformanceObserver(list => {
+          for (const entry of list.getEntries()) longTasks.push({ start: entry.startTime, ms: entry.duration });
+        });
+        observer.observe({entryTypes: ['longtask']});
+        const stages = ${JSON.stringify(stages)};
+        const resourceStart = {...window.studioResourceCounts};
         let start, previous, nextMark = 0;
         function sample(now) {
           if (start === undefined) start = previous = now;
+          const elapsed = now - start;
           const draft = document.querySelector('#modal-draft:not(.hidden) .draft-card.recommended');
           if (draft && draft.checkVisibility()) draft.click();
           const info = window.studioRenderer?.deref()?.info.render;
-          if (now > previous) frames.push([now - previous, info?.calls ?? null, info?.triangles ?? null]);
-          if (now - start >= nextMark) {
+          if (now > previous) frames.push([now - previous, info?.calls ?? null, info?.triangles ?? null, elapsed]);
+          if (elapsed >= nextMark) {
             const state = ${hook}.snapshot();
-            timeline.push({ wallMs: now - start, tick: state.tick, phase: state.phase, wave: state.wave,
+            timeline.push({ wallMs: elapsed, tick: state.tick, phase: state.phase, wave: state.wave,
               usedJSHeapSize: performance.memory?.usedJSHeapSize });
-            nextMark = now - start + 1000;
+            nextMark = elapsed + 1000;
           }
           previous = now;
-          if (now - start < 60000) requestAnimationFrame(sample);
-          else resolve({ frames, timeline });
+          if (switches.length < stages.length && elapsed >= (switches.length + 1) * 10000) {
+            const stage = stages[switches.length];
+            const entry = { stage, wallMs: elapsed, started: performance.now(), frame: frames.length,
+              resourcesBefore: {...window.studioResourceCounts} };
+            switches.push(entry);
+            ${hook}.setSeed(173 + stage);
+            ${hook}.reset('baiqi', stage).then(() => {
+              entry.resetMs = performance.now() - entry.started;
+              ${hook}.triggerWave();
+              entry.level = ${hook}.snapshot().levelId;
+              requestAnimationFrame(() => {
+                entry.resourcesAfterFirstRender = {...window.studioResourceCounts};
+              });
+            }).catch(reject);
+          }
+          if (elapsed < 60000) requestAnimationFrame(sample);
+          else {
+            observer.disconnect();
+            resolve({ frames, timeline, switches, longTasks, timeOrigin: start, resourceStart, resourceEnd: {...window.studioResourceCounts} });
+          }
         }
         requestAnimationFrame(sample);
       })`);
+      const mean = list => list.reduce((sum, value) => sum + value, 0) / list.length;
+      function summarize({ frames, ...details }) {
+        const times = frames.map(row => row[0]).sort((a, b) => a - b);
+        const tail = times.slice(-Math.ceil(times.length / 100));
+        const worst = frames.reduce((a, b) => a[0] > b[0] ? a : b);
+        for (const entry of details.switches) {
+          entry.nextFrameMs = frames[entry.frame]?.[0];
+          entry.worstFirst500ms = Math.max(...frames.slice(entry.frame).filter(row => row[3] - row[0] <= entry.wallMs + 500).map(row => row[0]));
+        }
+        return { ...details, frames: frames.length, elapsedMs: frames.at(-1)[3], longestFrameMs: times.at(-1),
+          worstFrameAtMs: worst[3], avgFPS: 1000 / mean(times), low1PercentFPS: 1000 / mean(tail),
+          p95FrameMs: times[Math.ceil(times.length * .95) - 1],
+          calls: { mean: mean(frames.map(row => row[1])), max: Math.max(...frames.map(row => row[1])) },
+          triangles: { mean: mean(frames.map(row => row[2])), max: Math.max(...frames.map(row => row[2])) } };
+      }
+      const steady = await sampleBattle([]);
       const endState = await evaluate(`${hook}.snapshot()`);
       const warmHeap = await heap();
-      const switches = [];
-      for (const stage of [11, 23, 33, 50, 1]) {
-        const level = await reset(stage);
-        await delay(300);
-        switches.push({ stage, level, heap: await heap(), renderer: await evaluate(`${hook}.getRenderStats()`) });
-      }
-      const times = frames.map(row => row[0]).sort((a, b) => a - b);
-      const mean = list => list.reduce((sum, value) => sum + value, 0) / list.length;
-      const tail = times.slice(-Math.ceil(times.length / 100));
-      const endHeap = switches.at(-1).heap;
-      result.soak = { frames: frames.length, elapsedMs: mean(times) * times.length, longestFrameMs: times.at(-1), avgFPS: 1000 / mean(times),
-        low1PercentFPS: 1000 / mean(tail), p95FrameMs: times[Math.ceil(times.length * .95) - 1],
-        calls: { mean: mean(frames.map(row => row[1])), max: Math.max(...frames.map(row => row[1])) },
-        triangles: { mean: mean(frames.map(row => row[2])), max: Math.max(...frames.map(row => row[2])) },
-        startHeap, warmHeap, switches, endHeap, startState, endState, timeline };
-      await writeFile(join(output, site + '-frames.json'), JSON.stringify(frames) + '\n');
-      check('60-second soak', times.length > 60 && frames.every(row => row[1] > 0 && row[2] > 0) &&
-        endState.mode === 'endless' && endState.phase === 'battle' && endState.tick - startState.tick >= 600 &&
-        timeline.every((sample, i) => sample.phase === 'battle' && (i === 0 || sample.tick > timeline[i - 1].tick)) &&
-        switches.every(row => row.level === row.stage), { frames: times.length, simulatedSeconds: endState.stats.elapsed - startState.stats.elapsed });
+      await evaluate(`${hook}.startBattle('endless', 1)`);
+      await evaluate(`${hook}.triggerWave()`);
+      const mixed = await sampleBattle([11, 23, 33, 50, 1]);
+      const endHeap = await heap();
+      result.soak = { steady: summarize(steady), mixed: summarize(mixed), startHeap, warmHeap, endHeap, startState, endState };
+      await writeFile(join(output, site + '-frames.json'), JSON.stringify({ steady: steady.frames, mixed: mixed.frames }) + '\n');
+      check('60-second soak', [steady, mixed].every(run => run.frames.length > 60 &&
+        run.frames.every(row => row[1] > 0 && row[2] > 0)) && endState.mode === 'endless' &&
+        endState.phase === 'battle' && endState.tick - startState.tick >= 600 &&
+        mixed.switches.length === 5 && mixed.switches.every(row => row.level === row.stage),
+        { steadyFrames: steady.frames.length, mixedFrames: mixed.frames.length, switches: mixed.switches });
       check('retained JS heap budget', endHeap.cdp <= Math.max(startHeap.cdp, warmHeap.cdp) + 12 * 1024 * 1024,
         { growthBytes: endHeap.cdp - warmHeap.cdp, allowanceBytes: 12 * 1024 * 1024 });
     });
@@ -391,6 +504,7 @@ async function verifyBrowser(site, origin) {
       const offline = await evaluate("fetch('./sprint5-offline-probe', {cache:'no-store'}).then(() => false, () => true)");
       await call('Page.reload');
       await until(() => visible('#btn-start-battle'));
+      await until(() => evaluate(`Boolean(${hook})`));
       await evaluate(`${hook}.startBattle()`);
       await until(() => evaluate(`${hook}.getRenderStats()?.geometries > 0`));
       const details = await evaluate(`({
@@ -401,6 +515,30 @@ async function verifyBrowser(site, origin) {
       await capture('offline-battle');
       check('controlled offline battle', offline && details.navigationWorker && details.phase === 'battle',
         { worker, offline, ...details });
+    });
+    await section('compositor control', async () => {
+      await call('Network.emulateNetworkConditions', {
+        offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1
+      });
+      await call('Page.navigate', { url: 'about:blank' });
+      await until(() => evaluate("location.href === 'about:blank' && document.readyState === 'complete'"));
+      const control = await evaluate(`new Promise(resolve => {
+        let start, previous, frames = 0, longestFrameMs = 0, gapsOver100Ms = 0;
+        function sample(now) {
+          start ??= now;
+          if (previous !== undefined) {
+            const gap = now - previous;
+            longestFrameMs = Math.max(longestFrameMs, gap);
+            if (gap > 100) gapsOver100Ms++;
+            frames++;
+          }
+          previous = now;
+          if (now - start < 10000) requestAnimationFrame(sample);
+          else resolve({ frames, longestFrameMs, gapsOver100Ms, elapsedMs: now - start });
+        }
+        requestAnimationFrame(sample);
+      })`);
+      check('compositor control', control.frames > 0, control);
     });
     check('uncaught exceptions', result.exceptions.length === 0, result.exceptions.length);
   } catch (error) {
@@ -416,8 +554,8 @@ async function verifyBrowser(site, origin) {
   return Object.values(result.checks).every(entry => entry.passed);
 }
 
-const hostedFiles = await verifyHostedFiles();
-const outcomes = { hostedFiles };
+const outcomes = {};
+if (process.env.SPRINT5_SITE !== 'local') outcomes.hostedFiles = await verifyHostedFiles();
 for (const [site, origin] of Object.entries(origins)) {
   // Isolate the two frame-time samples from one another.
   if (!process.env.SPRINT5_SITE || process.env.SPRINT5_SITE === site) {

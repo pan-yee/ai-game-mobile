@@ -11,7 +11,7 @@ function finiteFields(value: unknown): boolean {
   return Object.values(value).every(finiteFields);
 }
 
-it('clears Chapter 1 in order from a fresh campaign save', () => {
+it('clears Chapters 1 and 2 in order from a fresh campaign save', () => {
   const progress = structuredClone(DEFAULT_META);
   const results = [];
   let draft: number | undefined;
@@ -31,7 +31,7 @@ it('clears Chapter 1 in order from a fresh campaign save', () => {
     }
   });
   const dt = 1 / TICKS_PER_SECOND;
-  for (let level = 1; level <= 10; level++) {
+  for (let level = 1; level <= 20; level++) {
     expect(progress.unlockedLevel).toBe(level);
     const rank = getPlayerRank(progress).current;
     engine.setSeed(172 + level);
@@ -71,11 +71,11 @@ it('clears Chapter 1 in order from a fresh campaign save', () => {
       remainingGold: engine.gold, jade: progress.jade, stars: progress.levelStars[level],
       keepHp: Math.round(engine.keepHp), rank: rank.name });
   }
-  expect(progress.unlockedLevel).toBe(11);
-  expect(progress.wins).toBe(10);
-  expect(progress.tickets).toBe(DEFAULT_META.tickets + 10);
+  expect(progress.unlockedLevel).toBe(21);
+  expect(progress.wins).toBe(20);
+  expect(progress.tickets).toBe(DEFAULT_META.tickets + 20);
   expect(progress.techLevels).toEqual(DEFAULT_META.techLevels);
   expect(progress.relicLevels).toEqual(DEFAULT_META.relicLevels);
   expect(importSaveCode(exportSaveCode(progress))).toEqual(progress);
-  console.info('Chapter 1 stock campaign:', JSON.stringify(results));
+  console.info('Chapters 1 and 2 stock campaign:', JSON.stringify(results));
 }, 30_000);

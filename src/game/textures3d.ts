@@ -99,7 +99,7 @@ export function weatherTexture(mode: WeatherMode) {
       streak.addColorStop(0, 'rgba(255,255,255,0)');
       streak.addColorStop(1, 'rgba(255,255,255,0.92)');
       ctx.strokeStyle = streak;
-      ctx.lineWidth = 10;
+      ctx.lineWidth = 17;
       ctx.beginPath();
       ctx.moveTo(86, 16);
       ctx.lineTo(166, 240);
@@ -219,9 +219,12 @@ export function spriteTexture(kind: SpriteMap) {
 }
 
 export function preloadProceduralTextures() {
+  createFlagstonePlazaTexture();
+  createMeadowGrassTexture();
+  createContactAOTexture();
   for (const surface of surfaces) surfaceTexture(surface);
+  for (const mode of ['motes', 'leaves', 'snow', 'rain', 'embers'] as const) weatherTexture(mode);
   spriteTexture('glowHaloTex');
-  spriteTexture('shadowBlobTex');
 }
 
 export function animateWaterTexture(t: number) {
@@ -236,6 +239,7 @@ export function glowHalo(size: number) {
   });
   const sprite = new THREE.Sprite(glowMaterial);
   sprite.scale.set(size, size, 1);
+  sprite.userData.sharedResources = true;
   return sprite;
 }
 

@@ -1142,7 +1142,7 @@ body,
   color: var(--gold-bright);
 }
 
-:is(.world-pad-tag, .world-camp-tag)[data-hud-clipped] {
+:is(.world-pad-tag, .world-camp-tag, .world-shout-bubble)[data-hud-clipped] {
   visibility: hidden;
   pointer-events: none;
 }
@@ -2683,18 +2683,16 @@ body,
   .battle-hud-top {
     top: 4px;
     flex-direction: row;
-    flex-wrap: nowrap;
-    justify-content: flex-start;
+    flex-wrap: wrap;
+    justify-content: space-between;
     align-items: center;
     padding: 0;
     gap: 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    pointer-events: auto;
+    overflow: visible;
   }
 
   .battle-hud-top .hud-left,
-  .battle-hud-top .hud-controls { flex: none; }
+  .battle-hud-top .hud-controls { flex: 0 1 auto; flex-wrap: wrap; }
 
   .battle-hud-top .hud-controls .hud-icon-btn,
   .battle-hud-top .hud-rush-btn {
@@ -2704,7 +2702,7 @@ body,
   }
 
   .battle-hud-top .keep-hp-box { padding: 3px 5px; gap: 3px; }
-  .battle-hud-top .hp-track { width: 62px; }
+  .battle-hud-top .hp-track { width: 76px; }
   .battle-hud-top .hud-stage-pill {
     max-width: 112px;
     overflow: hidden;
@@ -2712,25 +2710,26 @@ body,
   }
 
   .hud-sub-strip {
-    flex: 1 0 56px;
+    flex: 0 0 100%;
     min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
+    overflow: visible;
   }
 
-  .hud-status-row > :not(.auto-intent-pill) { flex: none; }
-  .hud-status-row .auto-intent-pill { flex: 0 0 min(140px, 100%); }
+  .hud-status-row,
+  .hud-bonds-inline { flex-wrap: wrap; overflow: visible; }
+  .hud-status-row > * { min-width: 0; max-width: 100%; }
+  .hud-status-row .auto-intent-pill { flex: 0 1 auto; }
   .camera-focus-detail { display: none; }
 
   #minimap-wrap {
-    top: 52px;
+    top: 64px;
     right: 6px;
     width: 64px;
     height: 64px;
   }
 
   #hud-combo {
-    top: 124px;
+    top: 136px;
     right: 6px;
     left: auto;
     font-size: 11px;
@@ -2757,7 +2756,7 @@ body,
     position: fixed;
     z-index: 12;
     left: 8px;
-    top: 48px;
+    top: 64px;
     flex-direction: column;
     width: auto;
   }
@@ -2787,7 +2786,7 @@ body,
   }
 
   #guide-bar.in-battle {
-    top: 46px;
+    top: 64px;
     bottom: auto;
     left: max(106px, calc((100% - 640px) / 2));
     right: max(112px, calc((100% - 640px) / 2));
@@ -2846,7 +2845,7 @@ body,
   }
 
   #battle-toast {
-    top: 50px;
+    top: 64px;
     left: 8px;
     right: 80px;
     width: max-content;
