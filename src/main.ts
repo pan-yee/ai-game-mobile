@@ -10,7 +10,7 @@ import { isAssets3DReady, preload3DAssets } from './game/assets3d.ts';
 import { AudioSystem } from './game/audio.ts';
 import { BATTLE_ROLE_LABELS, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage } from './game/campaigns50.ts';
 import { SIEGE_TACTICS, SIEGE_TACTIC_MAP, type TacticDoctrine } from './game/siegeTactics.ts';
-import { GRAND_SIEGE_COST } from './game/war3dEngine.ts';
+import { ARMY_BURST_ALLOWANCE, GRAND_SIEGE_COST, RECRUIT_SQUADS, type RecruitSquad } from './game/war3dEngine.ts';
 import {
   computeAccountPower,
   computeIdleGranaryReward,
@@ -100,6 +100,15 @@ const hudStagePill = $<HTMLElement>('hud-stage-pill');
 const hudKeepFill = $<HTMLElement>('hud-keep-fill');
 const hudKeepText = $<HTMLElement>('hud-keep-text');
 const hudGoldEl = $<HTMLElement>('hud-gold');
+const fortressStateEl = $<HTMLElement>('hud-fortress-state');
+const siegeReadyBanner = $<HTMLElement>('siege-ready-banner');
+const siegeReadyMessage = $<HTMLElement>('siege-ready-message');
+const expandDrawer = $<HTMLElement>('expand-drawer');
+const expandButton = $<HTMLButtonElement>('btn-expand');
+const prosperityButton = $<HTMLButtonElement>('btn-city-prosperity');
+const expandCityLevel = $<HTMLElement>('expand-city-level');
+const expandEconomySummary = $<HTMLElement>('expand-economy-summary');
+const recruitButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-recruit-squad]'));
 const hudCampsEl = $<HTMLElement>('hud-camps');
 const hudWaveLabel = $<HTMLElement>('hud-wave-label');
 const btnNextWave = $<HTMLButtonElement>('btn-next-wave');
@@ -595,6 +604,7 @@ async function startBattle(
   closeAllModals();
 
   engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
+  setExpandDrawer(false);
   battleWeaponBadge.textContent = HERO_WEAPON_MAP[engine.heroWeaponId].icon + ' ' + HERO_WEAPON_MAP[engine.heroWeaponId].name;
   hudStagePill.textContent =
     activeMode === 'daily'
@@ -683,12 +693,63 @@ function orderGrandSiege(): boolean {
   return launched;
 }
 
+function leadArmyToSiege(): boolean {
+  const launched = engine.leadArmyToSiege();
+  if (launched) setTacticTab('siege');
+  return launched;
+}
+
+function setExpandDrawer(open: boolean): void {
+  expandDrawer.classList.toggle('hidden', !open);
+  expandButton.setAttribute('aria-expanded', String(open));
+  if (open) {
+    if (engine.selectedPadId) engine.selectedPadId = null;
+    padDrawerEl.classList.add('hidden');
+    syncBattleHud();
+  }
+}
+
+function syncFortressHud(): void {
+  const readiness = engine.getFortressReadiness();
+  const economy = engine.getEconomyState();
+  const ready = readiness.isRockSolid;
+  const income = economy.goldPerSec.toFixed(1);
+  const population = `${economy.armyPopulation}/${economy.maxArmyCap}`;
+  const badge = `🏰 ${ready ? '固若金汤!' : `壁垒 ${readiness.score}%`}　💰 +${income}/s　🪖 ${population}`;
+  if (fortressStateEl.textContent !== badge) fortressStateEl.textContent = badge;
+  fortressStateEl.title = readiness.reason;
+  fortressStateEl.classList.toggle('rock-solid', ready);
+
+  const canAct = !engine.ended && !engine.paused && !engine.awaitingDraft;
+  const showPrompt = ready && engine.siegeReadyNotified && !engine.siegePromptDismissed && canAct;
+  if (showPrompt) {
+    const message = `🏰 家里已固若金汤（稳固度 ${readiness.score}% · 税入 +${income}🪙/秒）！兵精粮足，是否亲率大军攻取敌城？`;
+    if (siegeReadyMessage.textContent !== message) siegeReadyMessage.textContent = message;
+  }
+  siegeReadyBanner.classList.toggle('hidden', !showPrompt);
+
+  if (expandDrawer.classList.contains('hidden')) return;
+  const { cityLevel, capturedCitiesCount, totalCities, prosperityCost, gold } = economy;
+  expandCityLevel.textContent = `王城繁荣 Lv.${cityLevel}`;
+  expandEconomySummary.textContent = `实时税入 +${income}🪙/s · 已占城池 ${capturedCitiesCount}/${totalCities} · 现役兵力 ${population}`;
+  prosperityButton.textContent = prosperityCost === undefined
+    ? '🏛️ 王城繁荣已达上限'
+    : `🏛️ 扩建王城 Lv.${cityLevel}→${cityLevel + 1} ${prosperityCost}🪙`;
+  prosperityButton.disabled = !canAct || prosperityCost === undefined || gold < prosperityCost;
+  for (const button of recruitButtons) {
+    const squad = RECRUIT_SQUADS[button.dataset.recruitSquad as RecruitSquad];
+    button.disabled = !canAct || gold < squad.cost ||
+      economy.armyPopulation + squad.units.length > economy.maxArmyCap + ARMY_BURST_ALLOWANCE;
+  }
+}
+
 function renderPadDrawer(): void {
   const pad = engine.pads.find((p) => p.id === engine.selectedPadId);
   if (!pad) {
     padDrawerEl.classList.add('hidden');
     return;
   }
+  setExpandDrawer(false);
   padDrawerEl.classList.remove('hidden');
 
   const curTitle = pad.kind
@@ -741,6 +802,7 @@ function renderPadDrawer(): void {
 }
 
 function syncBattleHud(): void {
+  syncFortressHud();
   const hpPct = Math.max(0, Math.min(100, (engine.keepHp / Math.max(1, engine.keepMaxHp)) * 100));
   hudKeepFill.style.width = `${hpPct}%`;
   hudKeepText.textContent = `${Math.round(engine.keepHp)} / ${engine.keepMaxHp}`;
@@ -817,7 +879,7 @@ function syncBattleHud(): void {
   drawMinimap();
 
   const siegeButton = $<HTMLButtonElement>('btn-grand-siege');
-  siegeButton.disabled = engine.gold < GRAND_SIEGE_COST || engine.grandSiegeCd > 0 || engine.ended || engine.paused || engine.awaitingDraft;
+  siegeButton.disabled = !engine.canLaunchGrandSiege();
   siegeButton.textContent = engine.grandSiegeCd > 0 ? `📯 攻城 ${Math.ceil(engine.grandSiegeCd)}s` : `📯 大军攻城 · ${GRAND_SIEGE_COST}`;
 
   // Stratagem cooldowns & affordability
@@ -1808,6 +1870,27 @@ btnCounterAttack.addEventListener('click', () => {
 
 $<HTMLButtonElement>('btn-battle-allusions').addEventListener('click', openAllusionsModal);
 $<HTMLButtonElement>('btn-grand-siege').addEventListener('click', orderGrandSiege);
+expandButton.addEventListener('click', () => setExpandDrawer(expandDrawer.classList.contains('hidden')));
+$<HTMLButtonElement>('btn-close-expand').addEventListener('click', () => setExpandDrawer(false));
+$<HTMLButtonElement>('btn-lead-siege').addEventListener('click', leadArmyToSiege);
+$<HTMLButtonElement>('btn-dismiss-siege').addEventListener('click', () => {
+  engine.siegePromptDismissed = true;
+  syncBattleHud();
+});
+function recruitSquad(kind: RecruitSquad): boolean {
+  const recruited = engine.recruitSquad(kind);
+  if (inBattle) syncBattleHud();
+  return recruited;
+}
+function upgradeCityProsperity(): boolean {
+  const upgraded = engine.upgradeCityProsperity();
+  if (inBattle) syncBattleHud();
+  return upgraded;
+}
+for (const button of recruitButtons) {
+  button.addEventListener('click', () => recruitSquad(button.dataset.recruitSquad as RecruitSquad));
+}
+prosperityButton.addEventListener('click', upgradeCityProsperity);
 document.querySelectorAll<HTMLButtonElement>('[data-tactic-tab]').forEach(button =>
   button.addEventListener('click', () => setTacticTab(button.dataset.tacticTab as TacticTab)));
 $<HTMLButtonElement>('btn-battle-swap-strat').addEventListener('click', () => {
@@ -1893,6 +1976,11 @@ declare global {
       buildPad: (padId: string, kind: PadBuildingKind) => boolean;
       castStratagem: (id: string) => boolean;
       launchGrandSiege: () => boolean;
+      getFortressReadiness: War3DEngine['getFortressReadiness'];
+      getEconomyState: War3DEngine['getEconomyState'];
+      recruitSquad: War3DEngine['recruitSquad'];
+      upgradeCityProsperity: War3DEngine['upgradeCityProsperity'];
+      leadArmyToSiege: War3DEngine['leadArmyToSiege'];
       castTactic: (id: string) => boolean;
       setTacticTab: (tab: TacticTab) => void;
       castHeroUltimate: () => boolean;
@@ -1934,6 +2022,11 @@ window.__OHMYGAME_PLAYTEST__ = {
     return ok;
   },
   launchGrandSiege: orderGrandSiege,
+  getFortressReadiness: () => engine.getFortressReadiness(),
+  getEconomyState: () => engine.getEconomyState(),
+  recruitSquad,
+  upgradeCityProsperity,
+  leadArmyToSiege,
   castTactic: (id) => {
     const cast = engine.castTactic(id);
     if (inBattle) syncBattleHud();

@@ -1209,14 +1209,64 @@ body,
 
 .hud-sub-strip {
   position: absolute;
-  top: calc(max(8px, env(safe-area-inset-top)) + 44px);
-  left: 10px;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
   z-index: 9;
+  pointer-events: none;
+}
+
+.hud-status-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  pointer-events: none;
+}
+
+.fortress-state {
+  padding: 4px 8px;
+  border: 1px solid var(--border-gold);
+  border-radius: 999px;
+  background: #141811eb;
+  color: #f8e7b8;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fortress-state.rock-solid,
+.world-camp-tag.occupied {
+  background: #102c22e8;
+  color: #ffe59b;
+  border-color: #75c49b;
+  box-shadow: 0 0 12px #71ce8a40;
+}
+
+.siege-ready-banner {
+  width: min(440px, 100%);
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid #ffd466;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #342412f5, #191b13f5);
+  box-shadow: 0 0 18px #efb64555;
+  color: #ffe79e;
+  pointer-events: auto;
+}
+
+.siege-ready-banner p {
+  margin: 4px 0 8px;
+  font-size: 13px;
+}
+
+.siege-ready-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.siege-ready-actions button,
+#btn-expand {
+  min-height: 40px;
 }
 
 .auto-intent-pill {
@@ -2022,11 +2072,6 @@ body,
     width: 82px;
   }
 
-  .hud-sub-strip {
-    top: calc(max(8px, env(safe-area-inset-top)) + 108px);
-    max-width: calc(100% - 100px);
-  }
-
   .battle-toast {
     top: calc(max(8px, env(safe-area-inset-top)) + 116px);
     font-size: 12px;
@@ -2174,3 +2219,38 @@ body,
 }
 .btn-grand-siege:disabled { opacity: 0.52; box-shadow: none; cursor: default; }
 .dock-top-row { flex-wrap: wrap; }
+
+.battle-dock > .expand-drawer {
+  left: auto;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: min(420px, calc(100vw - 24px));
+  transform: none;
+}
+
+#expand-economy-summary {
+  margin: 6px 0 8px;
+  color: var(--gold-bright);
+  font-size: 12px;
+}
+
+.expand-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.expand-actions button {
+  min-height: 44px;
+  padding: 5px;
+  border: 1px solid var(--border-gold);
+  border-radius: 8px;
+  background: #33301f;
+  color: #fff0c3;
+  cursor: pointer;
+}
+
+.expand-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

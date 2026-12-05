@@ -1,0 +1,17 @@
+{
+  "prosperityCosts": [50, 90, 145],
+  "recruitSquads": {
+    "vanguard": {
+      "cost": 24,
+      "units": ["halberdier", "halberdier", "halberdier", "archer", "archer"]
+    },
+    "cavalry_chariot": {
+      "cost": 42,
+      "units": ["cavalry", "cavalry", "chariot"]
+    },
+    "siege_corps": {
+      "cost": 55,
+      "units": ["siege_ram", "siege_tower", "mohist_pyro"]
+    }
+  }
+}

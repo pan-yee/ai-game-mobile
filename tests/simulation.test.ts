@@ -50,6 +50,194 @@ describe('Warring States 3D — 36 Stratagems & 100 Allusions Integrity', () => 
   });
 });
 
+describe('City prosperity, occupation and army expansion', () => {
+  function newRun() {
+    const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    engine.autoBattle = false;
+    engine.autoUpgrade = false;
+    engine.gold = 500;
+    engine.prepTimer = 60;
+    engine.coins = [];
+    return engine;
+  }
+
+  function advance(engine: War3DEngine, seconds: number): void {
+    for (let tick = 0; tick < Math.round(seconds * 20); tick++) engine.step(0.05);
+  }
+
+  it('credits fractional taxes continuously and reports tax feedback every three seconds', () => {
+    const engine = newRun();
+    const multiplier = engine.getMods().goldGain;
+    expect(engine.computeGoldPerSec()).toBeCloseTo(2.4 * multiplier);
+    const farm = engine.pads.find(pad => pad.allowedKinds.includes('farm'))!;
+    expect(engine.buildOrUpgradePad(farm.id, 'farm')).toBe(true);
+    expect(engine.computeGoldPerSec()).toBeCloseTo((2.4 + 1.8) * multiplier);
+    expect(engine.upgradeCityProsperity()).toBe(true);
+    expect(engine.computeGoldPerSec()).toBeCloseTo((2.4 + 1.8 + 2.2) * multiplier);
+    engine.coins = [];
+    const before = engine.gold;
+    const tax = engine.goldPerSec;
+    advance(engine, 1);
+    expect(engine.gold).toBe(before + Math.floor(tax));
+    expect(engine.consumeTaxTicks()).toEqual([]);
+    advance(engine, 2);
+    expect(engine.gold).toBe(before + Math.floor(tax * 3));
+    expect(engine.enemies).toHaveLength(0);
+    expect(engine.consumeTaxTicks()).toEqual([{ x: 0, z: 0, kind: 'tax', amount: Math.floor(tax * 3) }]);
+  });
+
+  it('reaches rock-solid readiness with upgraded defenses and leads the vanguard to the nearest city', () => {
+    const engine = newRun();
+    engine.gold = 2000;
+    expect(engine.getFortressReadiness()).toMatchObject({ score: 19, label: '初筑篱落', isRockSolid: false });
+    let towers = 0;
+    let farms = 0;
+    for (const pad of engine.pads) {
+      const tower = pad.kind ?? pad.allowedKinds.find(kind => kind !== 'farm' && kind !== 'barracks');
+      if (farms < 2 && !pad.kind && pad.allowedKinds.includes('farm')) {
+        while (pad.level < 3) expect(engine.buildOrUpgradePad(pad.id, 'farm')).toBe(true);
+        farms++;
+      } else if (towers < 4 && tower && tower !== 'farm' && tower !== 'barracks') {
+        while (pad.level < 3) expect(engine.buildOrUpgradePad(pad.id, tower)).toBe(true);
+        towers++;
+      }
+    }
+    expect(engine.recruitSquad('vanguard')).toBe(true);
+    expect(engine.getFortressReadiness()).toMatchObject({ score: 90, label: '固若金汤', isRockSolid: true });
+    engine.keepHp *= 0.64;
+    expect(engine.getFortressReadiness()).toMatchObject({ label: '固若金汤', isRockSolid: false });
+    engine.keepHp = engine.keepMaxHp;
+    advance(engine, 0.05);
+    expect(engine.siegeReadyNotified).toBe(true);
+    const nearest = [...engine.camps].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+    expect(engine.leadArmyToSiege()).toBe(true);
+    expect(engine).toMatchObject({ counterAttackMode: true, siegePromptDismissed: true });
+    expect(engine.autoIntentText).toContain(nearest.name);
+    expect(engine.allies).toHaveLength(17);
+    expect(engine.allies.every(troop => troop.siegeCamp === nearest.id)).toBe(true);
+    expect(engine.grandSiegeCd).toBeGreaterThan(0);
+  });
+
+  it('rallies existing troops without charging gold when a Grand Siege cannot be funded', () => {
+    const engine = newRun();
+    expect(engine.recruitSquad('vanguard')).toBe(true);
+    engine.gold = 0;
+    expect(engine.leadArmyToSiege()).toBe(true);
+    expect(engine.gold).toBe(0);
+    expect(engine.grandSiegeCd).toBe(0);
+    expect(engine.allies).toHaveLength(5);
+    expect(engine.allies.every(troop => troop.siegeCamp)).toBe(true);
+  });
+
+  it('charges exact squad and prosperity costs and scales existing and newly recruited troops', () => {
+    const engine = newRun();
+    expect(engine.recruitSquad('vanguard')).toBe(true);
+    expect(engine.recruitSquad('cavalry_chariot')).toBe(true);
+    expect(engine.recruitSquad('siege_corps')).toBe(true);
+    expect(engine.gold).toBe(500 - 24 - 42 - 55);
+    expect(engine.allies.map(troop => troop.unitClass)).toEqual([
+      'halberdier', 'halberdier', 'halberdier', 'archer', 'archer',
+      'cavalry', 'cavalry', 'chariot', 'siege_ram', 'siege_tower', 'mohist_pyro'
+    ]);
+    const troop = engine.allies[0];
+    const { atk, maxHp } = troop;
+    const keepMaxHp = engine.keepMaxHp;
+    engine.keepHp -= 100;
+    expect(engine.upgradeCityProsperity()).toBe(true);
+    expect(engine.getEconomyState()).toMatchObject({ cityLevel: 2, armyPopulation: 11, maxArmyCap: 22, prosperityCost: 90 });
+    expect(engine.keepMaxHp).toBe(keepMaxHp + 250);
+    expect(engine.keepHp).toBe(keepMaxHp + 150);
+    expect(troop.atk).toBeCloseTo(atk * 1.18);
+    expect(troop.maxHp).toBeCloseTo(maxHp * 1.18);
+    expect(engine.recruitSquad('vanguard')).toBe(true);
+    expect(engine.allies[11].atk).toBe(Math.round(atk * 1.18));
+    expect(engine.upgradeCityProsperity()).toBe(true);
+    expect(engine.upgradeCityProsperity()).toBe(true);
+    expect(engine.upgradeCityProsperity()).toBe(false);
+    expect(engine.getEconomyState()).toMatchObject({ cityLevel: 4, maxArmyCap: 38, gold: 500 - 24 - 42 - 55 - 24 - 50 - 90 - 145 });
+  });
+
+  it('allows six extra burst recruits and prevents barracks from filling above standard capacity', () => {
+    const engine = newRun();
+    for (let squad = 0; squad < 4; squad++) expect(engine.recruitSquad('vanguard')).toBe(true);
+    const gold = engine.gold;
+    expect(engine.recruitSquad('cavalry_chariot')).toBe(false);
+    expect(engine.launchGrandSiege()).toBe(false);
+    expect(engine.gold).toBe(gold);
+    const barracks = engine.pads.find(pad => pad.allowedKinds.includes('barracks'))!;
+    expect(engine.buildOrUpgradePad(barracks.id, 'barracks')).toBe(true);
+    expect(engine.getMaxArmyCap()).toBe(18);
+    expect(engine.allies).toHaveLength(20);
+  });
+
+  it('grants capture loot, tribute, army capacity and a forward garrison after nine seconds', () => {
+    const engine = newRun();
+    const camp = [...engine.camps].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+    camp.hp = 1;
+    const initialTax = engine.goldPerSec;
+    const initialCap = engine.getMaxArmyCap();
+    const cost = SIEGE_TACTICS.find(card => card.id === 'siege_tunnel')!.cost;
+    expect(engine.castTactic('siege_tunnel')).toBe(true);
+    expect(camp).toMatchObject({ destroyed: true, captured: true, garrisonTimer: 9 });
+    expect(engine.gold).toBe(500 - cost + 35);
+    expect(engine.capturedCitiesCount).toBe(1);
+    expect(engine.getMaxArmyCap()).toBe(initialCap + 8);
+    expect(engine.goldPerSec).toBeCloseTo(initialTax + (3.2 + engine.stage.id * 0.08) * engine.getMods().goldGain);
+    expect(engine.consumeTaxTicks()).toContainEqual({ x: camp.x, z: camp.z, amount: 35, kind: 'capture' });
+    advance(engine, 8.95);
+    expect(engine.allies.filter(troop => troop.lifeTimer < 0)).toHaveLength(0);
+    expect(engine.consumeTaxTicks().some(tick => tick.kind === 'tribute' && tick.amount > 0)).toBe(true);
+    advance(engine, 0.05);
+    const garrison = engine.allies.find(troop => troop.lifeTimer < 0)!;
+    expect(garrison.unitClass).toBe('halberdier');
+    expect(Math.hypot(garrison.x - camp.x, garrison.z - camp.z)).toBeLessThan(4);
+    expect(engine.camps.find(city => city.id === garrison.siegeCamp)?.captured).toBe(false);
+  });
+
+  it('resets occupation and returns the enemy cities after the Endless rebuild interval', () => {
+    const engine = newRun();
+    engine.mode = 'endless';
+    const initialMaxHp = engine.camps.map(camp => camp.maxHp);
+    for (const camp of engine.camps) camp.hp = 1;
+    expect(engine.castTactic('siege_flood')).toBe(true);
+    advance(engine, 3);
+    expect(engine.capturedCitiesCount).toBe(engine.camps.length);
+    expect(engine.ended).toBe(false);
+    advance(engine, 9);
+    expect(engine.capturedCitiesCount).toBe(engine.camps.length);
+    expect(engine.allies.filter(troop => troop.lifeTimer < 0)).toHaveLength(engine.camps.length);
+    advance(engine, 3);
+    expect(engine.capturedCitiesCount).toBe(0);
+    expect(engine.camps.every(camp => !camp.destroyed && camp.hp > 0)).toBe(true);
+    expect(engine.camps.map(camp => camp.maxHp)).toEqual(initialMaxHp.map(hp => Math.round(hp * 1.45)));
+    expect(engine.getMaxArmyCap()).toBe(14);
+  });
+
+  it('records the final occupation before awarding campaign victory', () => {
+    const engine = newRun();
+    for (const camp of engine.camps) camp.hp = 1;
+    let occupiedAtVictory = 0;
+    engine.callbacks.onBattleEnd = () => { occupiedAtVictory = engine.capturedCitiesCount; };
+    expect(engine.castTactic('siege_flood')).toBe(true);
+    advance(engine, 3);
+    expect(engine.victory).toBe(true);
+    expect(occupiedAtVictory).toBe(engine.camps.length);
+  });
+
+  it('lets the autonomous steward build prosperity, rally an assault and recruit into capacity', () => {
+    const engine = newRun();
+    engine.autoBattle = true;
+    engine.autoUpgrade = true;
+    engine.gold = 1000;
+    advance(engine, 8);
+    expect(engine.cityLevel).toBe(4);
+    expect(engine.counterAttackMode).toBe(true);
+    expect(engine.allies.some(troop => troop.siegeCamp)).toBe(true);
+    expect(engine.getEconomyState().armyPopulation).toBeGreaterThan(12);
+    expect(engine.getEconomyState().armyPopulation).toBeLessThanOrEqual(engine.getMaxArmyCap());
+  });
+});
+
 describe('War3DEngine + @wardspire/core Simulation', () => {
   it('initializes Wardspire 24x24 elevation grid, 10 pads, and stage-specific camps', () => {
     const engine = new War3DEngine(structuredClone(DEFAULT_META));

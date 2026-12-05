@@ -283,17 +283,18 @@ function pavilion(g: THREE.Group, a: SceneArchetype, y: number, w: number, d: nu
   if (a === 'snow_pass') part(g, roofGeo, 0xe1edf3, 0, y + h + 0.028, 0, w * 1.03, w * 0.23, d * 0.79);
 }
 
-function flag(g: THREE.Group, flags: THREE.Object3D[], color: number, x: number, y: number, z: number, size = 1, char = '秦') {
-  beam(g, wood, [x, y, z], [x, y + size, z], size * 0.04, true);
+function flag(g: THREE.Group, flags: THREE.Object3D[], color: number, x: number, y: number, z: number, size = 1, char = '秦', occupation = false) {
+  if (!occupation) beam(g, wood, [x, y, z], [x, y + size, z], size * 0.04, true);
   const cloth = new THREE.Group();
   cloth.position.set(x, y + size * 0.91, z);
   cloth.scale.setScalar(size);
   box(cloth, gild, 0.27, 0, 0, 0.63, 0.038, 0.045);
-  const key = char + color;
+  const key = occupation ? 'occupation' : char + color;
   let textile = texturedMaterials.get(key);
   if (!textile) {
     textile = new THREE.MeshStandardMaterial({
-      map: bannerTex(char, '#' + color.toString(16).padStart(6, '0'), '#ba9746', '#f4d17d'),
+      map: occupation ? bannerTex('秦', '#99221d', '#ffd466', '#ffe79e')
+        : bannerTex(char, '#' + color.toString(16).padStart(6, '0'), '#ba9746', '#f4d17d'),
       roughness: 0.88
     });
     texturedMaterials.set(key, textile);
@@ -942,6 +943,16 @@ export function buildWarringPadStructure(kind: PadBuildingKind, level: number, a
   }
   batch(root);
   return { root, turretHead, crystalSpin, items };
+}
+
+export function buildOccupationStandard(flags: THREE.Object3D[]): THREE.Group {
+  const group = new THREE.Group();
+  flag(group, flags, 0x99221d, 0.73, 2.37, 0.62, 1.72, '秦', true);
+  const beacon = glowHalo(1.4);
+  beacon.position.set(0.73, 4.16, 0.62);
+  group.add(beacon);
+  group.visible = false;
+  return group;
 }
 
 export function buildWarringEnemyCamp(

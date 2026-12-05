@@ -28,6 +28,7 @@ import unitData from '../../data/warring-units.json';
 import { distanceToSiegeRoad, siegeRoadPoint } from './siegeRoutes.ts';
 import { SIEGE_TACTIC_MAP, type SiegePoint, type SiegeVfxEvent } from './siegeTactics.ts';
 import siegeData from '../../data/siege-towers.json';
+import expansionData from '../../data/city-expansion.json';
 
 export const GRID_SIZE = 24;
 export const CELL_WORLD = 2.0; // 24 * 2 = 48 world units (-24..+24)
@@ -51,6 +52,24 @@ export type PadBuildingKind = 'crossbow' | 'catapult' | 'beacon' | 'barracks' | 
 
 export type EnemyArchetype = 'infantry' | 'cavalry' | 'chariot' | 'heavy' | 'boss' | 'archer' | 'ram' | 'bannerman';
 export type AllyUnitClass = keyof typeof unitData.allied;
+export type RecruitSquad = keyof typeof expansionData.recruitSquads;
+const CITY_PROSPERITY_COSTS: readonly (number | undefined)[] = expansionData.prosperityCosts;
+export const RECRUIT_SQUADS = expansionData.recruitSquads as Readonly<Record<RecruitSquad, {
+  cost: number;
+  units: readonly AllyUnitClass[];
+}>>;
+export const ARMY_BURST_ALLOWANCE = 6;
+const GRAND_SIEGE_ROSTER: readonly AllyUnitClass[] = [
+  'halberdier', 'halberdier', 'halberdier', 'halberdier', 'archer', 'archer', 'archer',
+  'cavalry', 'cavalry', 'chariot', 'siege_ram', 'siege_tower'
+];
+
+interface TaxTick {
+  x: number;
+  z: number;
+  amount: number;
+  kind: 'tax' | 'tribute' | 'capture';
+}
 export const ALLIED_CLASSES = unitData.allied;
 export const ENEMY_ARCHETYPES = unitData.enemy;
 
@@ -225,6 +244,9 @@ export interface EnemyCamp {
   hp: number;
   maxHp: number;
   destroyed: boolean;
+  captured: boolean;
+  garrisonTimer: number;
+  tributeBank: number;
   hitFlash: number;
   preferredUnit: EnemyArchetype;
   nextVolley: number;
@@ -432,6 +454,16 @@ export class War3DEngine {
   gold = 42;
   keepHp = 1000;
   keepMaxHp = 1000;
+  cityLevel = 1;
+  siegePromptDismissed = false;
+  siegeReadyNotified = false;
+  private ledSiege = false;
+  private passiveGoldBank = 0;
+  private homeTaxBank = 0;
+  private taxTimer = 0;
+  private endlessOccupationTimer = 0;
+  private garrisonRotation = 0;
+  private taxTicks: TaxTick[] = [];
   keepHitFlash = 0;
 
   // Hero & controls
@@ -636,7 +668,7 @@ export class War3DEngine {
       towerRange,
       buildDiscount: Math.min(0.5, buildDiscount),
       goldGain,
-      allyPower,
+      allyPower: allyPower * this.cityArmyMultiplier,
       stratagemCd: Math.min(0.6, stratagemCd),
       critChance: Math.min(0.75, critChance),
       burnBonus
@@ -680,6 +712,10 @@ export class War3DEngine {
     this.prepTimer = 5;
     this.spawnQueue = [];
     this.counterAttackMode = false;
+    this.cityLevel = 1;
+    this.siegePromptDismissed = this.siegeReadyNotified = this.ledSiege = false;
+    this.passiveGoldBank = this.homeTaxBank = this.taxTimer = this.endlessOccupationTimer = this.garrisonRotation = 0;
+    this.taxTicks.length = 0;
     this.selectedPadId = null;
     this.paused = false;
     this.awaitingDraft = false;
@@ -793,6 +829,9 @@ export class War3DEngine {
         hp: c.hp,
         maxHp: c.hp,
         destroyed: false,
+        captured: false,
+        garrisonTimer: 0,
+        tributeBank: 0,
         hitFlash: 0,
         nextVolley: 0,
         gateBreached: false,
@@ -931,7 +970,7 @@ export class War3DEngine {
     const roster = this.allies.filter(a => a.padId === pad.id && a.hp > 0);
     const present = new Set(roster.map(a => a.unitClass));
     const choices = ALLY_ROTATION.slice(0, BARRACKS_UNLOCKS[pad.level - 1]);
-    const toAdd = Math.max(0, BARRACKS_CAPACITY[pad.level - 1] - roster.length);
+    const toAdd = Math.min(this.getMaxArmyCap() - this.getArmyPopulation(), BARRACKS_CAPACITY[pad.level - 1] - roster.length);
     const mods = this.getMods();
     for (let i = 0; i < toAdd; i++) {
       const ang = this.rand() * Math.PI * 2;
@@ -960,13 +999,20 @@ export class War3DEngine {
   }
 
   triggerNextWaveNow(): void {
-    if (this.waveActive || this.ended || this.awaitingDraft) return;
+    if (this.waveActive || this.ended || this.awaitingDraft || this.endlessOccupationTimer > 0) return;
     this.prepTimer = 0;
     this.startNextWave();
   }
 
   toggleCounterAttack(): boolean {
     this.counterAttackMode = !this.counterAttackMode;
+    if (!this.counterAttackMode && this.ledSiege) {
+      this.ledSiege = false;
+      this.autoPlanWaypoints = [];
+      this.hero.moveTargetX = this.hero.moveTargetZ = null;
+      this.autoIntentText = '召回先锋：回防王城';
+      for (const troop of this.allies) troop.siegeCamp = undefined;
+    }
     this.callbacks.onSfx?.('horn');
     this.callbacks.onToast?.(
       this.counterAttackMode ? '总攻' : '回防',
@@ -1003,6 +1049,148 @@ export class War3DEngine {
     this.autoIntentText = '手动接管中…';
   }
 
+  get capturedCitiesCount(): number {
+    return this.camps.filter(camp => camp.captured).length;
+  }
+
+  get goldPerSec(): number {
+    return this.computeGoldPerSec();
+  }
+
+  private get cityArmyMultiplier(): number {
+    return 1 + (this.cityLevel - 1) * 0.18;
+  }
+
+  private getArmyPopulation(): number {
+    let population = 0;
+    for (const troop of this.allies) if (troop.hp > 0) population++;
+    return population;
+  }
+
+  private homeTaxRate(): number {
+    let rate = 2.4 + (this.cityLevel - 1) * 2.2;
+    for (const pad of this.pads) if (pad.kind === 'farm') rate += 1.8 * pad.level;
+    return rate;
+  }
+
+  private tributeRate(): number {
+    return 3.2 + this.stage.id * 0.08;
+  }
+
+  computeGoldPerSec(): number {
+    return (this.homeTaxRate() + this.capturedCitiesCount * this.tributeRate()) * this.getMods().goldGain;
+  }
+
+  getMaxArmyCap(): number {
+    let capacity = 14 + (this.cityLevel - 1) * 8 + this.capturedCitiesCount * 8;
+    for (const pad of this.pads) if (pad.kind === 'barracks') capacity += pad.level * 4;
+    return capacity;
+  }
+
+  getEconomyState() {
+    return {
+      cityLevel: this.cityLevel, capturedCitiesCount: this.capturedCitiesCount,
+      totalCities: this.camps.length, goldPerSec: this.goldPerSec,
+      armyPopulation: this.getArmyPopulation(), maxArmyCap: this.getMaxArmyCap(),
+      prosperityCost: CITY_PROSPERITY_COSTS[this.cityLevel - 1],
+      gold: this.gold
+    };
+  }
+
+  getFortressReadiness(): { score: number; label: string; isRockSolid: boolean; reason: string } {
+    let defense = 0;
+    let economy = (this.cityLevel - 1) * 5;
+    let army = this.getArmyPopulation() * 2;
+    for (const pad of this.pads) {
+      if (pad.kind === 'farm') economy += pad.level * 5;
+      else if (pad.kind === 'barracks') army += pad.level * 4;
+      else if (pad.kind) defense += 5 + pad.level * 4;
+    }
+    const hpRatio = clamp(this.keepHp / this.keepMaxHp, 0, 1);
+    const points = [Math.min(45, defense), Math.min(25, economy), Math.min(20, army), Math.round(hpRatio * 10)];
+    const score = points.reduce((total, value) => total + value, 0);
+    const label = score < 35 ? '初筑篱落' : score < 60 ? '壁垒森严' : score < 80 ? '金城汤池' : '固若金汤';
+    const isRockSolid = score >= 80 && hpRatio >= 0.65 && this.camps.some(camp => !camp.destroyed);
+    const reason = `防御 ${points[0]}/45 · 经济 ${points[1]}/25 · 兵力 ${points[2]}/20 · 王城 ${Math.round(hpRatio * 100)}%`;
+    return { score, label, isRockSolid, reason };
+  }
+
+  recruitSquad(kind: RecruitSquad): boolean {
+    if (!this.canOrderSiege() || !Object.hasOwn(RECRUIT_SQUADS, kind)) return false;
+    const squad = RECRUIT_SQUADS[kind];
+    if (this.gold < squad.cost || this.getArmyPopulation() + squad.units.length > this.getMaxArmyCap() + ARMY_BURST_ALLOWANCE) return false;
+    this.gold -= squad.cost;
+    squad.units.forEach((unitClass, index) => {
+      const angle = index * Math.PI * 2 / squad.units.length;
+      this.summonGuardsAround(Math.cos(angle) * 2.4 - 2.2, Math.sin(angle) * 2.4, 1, -1, unitClass);
+    });
+    return true;
+  }
+
+  upgradeCityProsperity(): boolean {
+    const cost = CITY_PROSPERITY_COSTS[this.cityLevel - 1];
+    if (!this.canOrderSiege() || cost === undefined || this.gold < cost) return false;
+    this.gold -= cost;
+    const previousMultiplier = this.cityArmyMultiplier;
+    this.cityLevel++;
+    const growth = this.cityArmyMultiplier / previousMultiplier;
+    this.keepMaxHp += 250;
+    this.keepHp += 250;
+    for (const troop of this.allies) {
+      troop.hp *= growth;
+      troop.maxHp *= growth;
+      troop.atk *= growth;
+    }
+    return true;
+  }
+
+  consumeTaxTicks(): TaxTick[] {
+    return this.taxTicks.splice(0);
+  }
+
+  private queueTaxTick(tick: TaxTick): void {
+    if (this.taxTicks.length < 64) this.taxTicks.push(tick);
+  }
+
+  private nearestEnemyCity(x: number, z: number): EnemyCamp | undefined {
+    let nearest: EnemyCamp | undefined;
+    let best = Infinity;
+    for (const camp of this.camps) {
+      if (camp.destroyed) continue;
+      const distance = (camp.x - x) ** 2 + (camp.z - z) ** 2;
+      if (distance >= best) continue;
+      nearest = camp;
+      best = distance;
+    }
+    return nearest;
+  }
+
+  private targetHeroSiege(camp: EnemyCamp): void {
+    const point = this.fortressGate(camp, 3.8);
+    this.autoPlanWaypoints = this.buildSafeRoute(point.x, point.z);
+    this.hero.moveTargetX = this.autoPlanWaypoints[0].x;
+    this.hero.moveTargetZ = this.autoPlanWaypoints[0].z;
+    this.autoTargetPadId = this.autoTargetPadKind = null;
+    this.autoIntentText = `亲率先锋：直取「${camp.name}」`;
+  }
+
+  leadArmyToSiege(dismissPrompt = true): boolean {
+    const camp = this.nearestEnemyCity(this.hero.x, this.hero.z);
+    if (!camp || !this.canOrderSiege()) return false;
+    this.launchGrandSiegeAt(camp);
+    this.counterAttackMode = this.ledSiege = true;
+    if (dismissPrompt) this.siegePromptDismissed = true;
+    this.manualOverrideTimer = 0;
+    this.targetHeroSiege(camp);
+    for (const troop of this.allies) {
+      if (troop.hp <= 0 || troop.siegeCamp === camp.id) continue;
+      troop.siegeCamp = camp.id;
+      troop.siegeWaypoint = this.siegeRoad(camp).length - 1;
+    }
+    this.callbacks.onSfx?.('drum');
+    return true;
+  }
+
   consumeSiegeVfxEvents(): SiegeVfxEvent[] {
     return this.siegeVfxEvents.splice(0);
   }
@@ -1015,10 +1203,11 @@ export class War3DEngine {
     return this.siegeRoads.get(camp.roadId)!;
   }
 
-  private dispatchSiege(units: AllyUnitClass[], camp: EnemyCamp, breach = false): void {
+  private dispatchSiege(units: readonly AllyUnitClass[], camp: EnemyCamp, breach = false): void {
     const road = this.siegeRoad(camp);
     const origin = breach ? this.fortressGate(camp, 4.3) : road[0];
-    for (const [i, unitClass] of units.entries()) {
+    const available = Math.max(0, this.getMaxArmyCap() + ARMY_BURST_ALLOWANCE - this.getArmyPopulation());
+    for (const [i, unitClass] of units.slice(0, available).entries()) {
       this.summonGuardsAround(origin.x, origin.z, 1, 65, unitClass);
       const unit = this.allies[this.allies.length - 1];
       unit.x = origin.x + (i % 4 - 1.5) * 0.8;
@@ -1030,15 +1219,22 @@ export class War3DEngine {
     }
   }
 
+  canLaunchGrandSiege(): boolean {
+    return this.canOrderSiege() && this.grandSiegeCd <= 0 && this.gold >= GRAND_SIEGE_COST &&
+      this.getArmyPopulation() + GRAND_SIEGE_ROSTER.length <= this.getMaxArmyCap() + ARMY_BURST_ALLOWANCE &&
+      this.camps.some(camp => !camp.destroyed);
+  }
+
   launchGrandSiege(): boolean {
     const camp = this.camps.find(c => !c.destroyed);
-    if (!camp || !this.canOrderSiege() || this.grandSiegeCd > 0 || this.gold < GRAND_SIEGE_COST) return false;
+    return camp ? this.launchGrandSiegeAt(camp) : false;
+  }
+
+  private launchGrandSiegeAt(camp: EnemyCamp): boolean {
+    if (!this.canLaunchGrandSiege()) return false;
     this.grandSiegeCd = 28;
     this.gold -= GRAND_SIEGE_COST;
-    this.dispatchSiege([
-      'halberdier', 'halberdier', 'halberdier', 'halberdier', 'archer', 'archer', 'archer',
-      'cavalry', 'cavalry', 'chariot', 'siege_ram', 'siege_tower'
-    ], camp);
+    this.dispatchSiege(GRAND_SIEGE_ROSTER, camp);
     this.emitSiege({ kind: 'horn', from: { x: 0, z: 0 } });
     this.emitSiege({ kind: 'arrow', from: { x: 0, z: 0, y: 2.5 }, to: this.siegeRoad(camp)[4], count: 12 });
     this.callbacks.onSfx?.('horn');
@@ -1053,13 +1249,13 @@ export class War3DEngine {
     const card = Object.hasOwn(SIEGE_TACTIC_MAP, id) ? SIEGE_TACTIC_MAP[id] : undefined;
     const camps = this.camps.filter(c => !c.destroyed);
     if (!card || !this.canOrderSiege() || this.gold < card.cost || (this.tacticCooldowns[id] ?? 0) > 0 ||
-      (card.doctrine === 'siege' && !camps.length)) return false;
+      (card.doctrine === 'siege' && !camps.length) ||
+      (id === 'siege_ladders' && this.getArmyPopulation() + 7 > this.getMaxArmyCap() + ARMY_BURST_ALLOWANCE)) return false;
     this.gold -= card.cost;
     this.stats.stratagemsUsed++;
     this.tacticCooldowns[id] = card.cooldown;
     const home = { x: 0, z: 0 };
-    const nearest = camps.reduce<EnemyCamp | undefined>((best, camp) =>
-      !best || Math.hypot(camp.x - this.hero.x, camp.z - this.hero.z) < Math.hypot(best.x - this.hero.x, best.z - this.hero.z) ? camp : best, undefined);
+    const nearest = this.nearestEnemyCity(this.hero.x, this.hero.z);
     const enemies = this.enemies.filter(e => e.hp > 0 && e.charmTimer <= 0);
     const damageNear = (point: SiegePoint, radius: number, damage: number, stun = 0) => {
       for (const e of this.enemies) {
@@ -1232,10 +1428,10 @@ export class War3DEngine {
     }
     const camp = this.camps.find(c => c.id === a.siegeCamp && !c.destroyed);
     if (!camp) {
-      const next = this.camps.find(c => !c.destroyed);
+      const next = this.nearestEnemyCity(a.x, a.z);
       if (next) {
         a.siegeCamp = next.id;
-        a.siegeWaypoint = 0;
+        a.siegeWaypoint = this.siegeRoad(next).length - 1;
       }
       return;
     }
@@ -1648,27 +1844,76 @@ export class War3DEngine {
     }
     if (camp.hp <= 0) {
       camp.destroyed = true;
+      camp.captured = true;
+      camp.garrisonTimer = 9;
+      this.gold += 35;
+      this.queueTaxTick({ x: camp.x, z: camp.z, amount: 35, kind: 'capture' });
       this.emitSiege({ kind: 'collapse', from: camp });
       this.stats.campsDestroyed += 1;
       this.shake = Math.max(this.shake, 1.0);
       this.spawnVfx(camp.x, 1.8, camp.z, 0xff6d2e, 5.5, 0.8, 'explosion');
       this.dropCoins(camp.x, camp.z, 18, 3);
       this.callbacks.onSfx?.('capture');
-      this.callbacks.onToast?.('拔寨', `大捷！攻毁「${camp.name}」，爆出海量黄金刀币！`);
+      this.callbacks.onToast?.('占城战利品', `大捷！已占领「${camp.name}」，缴获 35 刀币！`);
 
       if (this.camps.every((c) => c.destroyed)) {
         if (this.mode === 'endless') {
           this.gold += 55;
           this.meta.tickets = (this.meta.tickets || 0) + 1;
           this.callbacks.onToast?.('无尽破营', '♾️ 荡平全图敌营！获赠 +55 刀币与 +1 虎符，敌军正重构更强营寨！');
-          for (const c of this.camps) {
-            c.maxHp = Math.round(c.maxHp * 1.45);
-            c.hp = c.maxHp;
-            c.destroyed = false;
-            c.gateBreached = false;
-          }
+          this.endlessOccupationTimer = 12;
         } else {
           this.finishBattle(true);
+        }
+      }
+    }
+  }
+
+  private updateEconomy(dt: number): void {
+    const goldMultiplier = this.getMods().goldGain;
+    const homeTax = this.homeTaxRate() * goldMultiplier * dt;
+    const tribute = this.tributeRate() * goldMultiplier * dt;
+    this.homeTaxBank += homeTax;
+    this.passiveGoldBank += homeTax;
+    this.taxTimer += dt;
+    const showTax = this.taxTimer >= 3 - 1e-9;
+    if (showTax) {
+      this.taxTimer -= 3;
+      this.queueTaxTick({ x: 0, z: 0, amount: Math.floor(this.homeTaxBank), kind: 'tax' });
+      this.homeTaxBank %= 1;
+    }
+    for (const camp of this.camps) {
+      if (!camp.captured) continue;
+      this.passiveGoldBank += tribute;
+      camp.tributeBank += tribute;
+      if (showTax) {
+        this.queueTaxTick({ x: camp.x, z: camp.z, amount: Math.floor(camp.tributeBank), kind: 'tribute' });
+        camp.tributeBank %= 1;
+      }
+      camp.garrisonTimer = Math.max(0, camp.garrisonTimer - dt);
+      if (camp.garrisonTimer > 1e-9 || this.getArmyPopulation() >= this.getMaxArmyCap()) continue;
+      const target = this.nearestEnemyCity(camp.x, camp.z) ?? (this.mode === 'endless' ? camp : undefined);
+      if (!target) continue;
+      const gate = this.fortressGate(camp, 3.2);
+      const classes = ['halberdier', 'archer', 'cavalry'] as const;
+      this.summonGuardsAround(gate.x - 2.2, gate.z, 1, -1, classes[this.garrisonRotation++ % classes.length]);
+      const troop = this.allies[this.allies.length - 1];
+      troop.siegeCamp = target.id;
+      troop.siegeWaypoint = this.siegeRoad(target).length - 1;
+      camp.garrisonTimer = 9;
+    }
+    const coins = Math.floor(this.passiveGoldBank);
+    this.gold += coins;
+    this.passiveGoldBank -= coins;
+    if (this.endlessOccupationTimer > 0) {
+      this.endlessOccupationTimer -= dt;
+      if (this.endlessOccupationTimer <= 1e-9) {
+        this.endlessOccupationTimer = 0;
+        for (const camp of this.camps) {
+          camp.maxHp = Math.round(camp.maxHp * 1.45);
+          camp.hp = camp.maxHp;
+          camp.destroyed = camp.captured = camp.gateBreached = false;
+          camp.tributeBank = camp.garrisonTimer = 0;
         }
       }
     }
@@ -1697,15 +1942,29 @@ export class War3DEngine {
     this.doubleLootTimer = Math.max(0, this.doubleLootTimer - dt);
     this.globalFearTimer = Math.max(0, this.globalFearTimer - dt);
     this.feverTimer = Math.max(0, this.feverTimer - dt);
+    this.updateEconomy(dt);
     this.updateTreasureChests(dt);
+    if (!this.siegeReadyNotified && !this.siegePromptDismissed && this.getFortressReadiness().isRockSolid) {
+      this.siegeReadyNotified = true;
+    }
     if (this.autoBattle && this.autoUpgrade) {
       this.autoUpgradeCd -= dt;
       if (this.autoUpgradeCd <= 0) {
         this.autoUpgradeCd = 1.75;
+        const expand = this.gold > 65 || this.getFortressReadiness().isRockSolid;
         const plan = this.getBestBuildRecommendation();
         // Steward auto-builds/upgrades when gold comfortably covers it (keeps hero moving smoothly!)
         if (plan && this.gold >= plan.cost) {
           this.buildOrUpgradePad(plan.pad.id, plan.kind);
+        }
+        if (expand) {
+          if (!this.upgradeCityProsperity()) {
+            const space = this.getMaxArmyCap() - this.getArmyPopulation();
+            if (space >= 3 && this.ledSiege && this.gold >= RECRUIT_SQUADS.siege_corps.cost) this.recruitSquad('siege_corps');
+            else if (space >= 5) this.recruitSquad('vanguard');
+            else if (space >= 3) this.recruitSquad('cavalry_chariot');
+          }
+          if (!this.ledSiege && (this.getArmyPopulation() > 0 || this.gold >= GRAND_SIEGE_COST)) this.leadArmyToSiege(false);
         }
       }
     }
@@ -1788,8 +2047,17 @@ export class War3DEngine {
       if (this.manualOverrideTimer > 0) {
         this.manualOverrideTimer = Math.max(0, this.manualOverrideTimer - dt);
       }
-      if (this.autoBattle && this.manualOverrideTimer <= 0) {
-        this.updateAutoCommander(dt);
+      if (this.manualOverrideTimer <= 0) {
+        const siegeTarget = this.ledSiege && this.counterAttackMode ? this.nearestEnemyCity(this.hero.x, this.hero.z) : undefined;
+        if (siegeTarget) {
+          this.autoDecisionCd -= dt;
+          if (this.autoDecisionCd <= 0) {
+            this.autoDecisionCd = 0.35;
+            this.targetHeroSiege(siegeTarget);
+          }
+        } else if (this.autoBattle) {
+          this.updateAutoCommander(dt);
+        }
       }
 
       if (this.hero.moveTargetX !== null && this.hero.moveTargetZ !== null) {
@@ -2680,6 +2948,7 @@ export class War3DEngine {
 
   private updateWaveDirector(dt: number): void {
     if (!this.waveActive) {
+      if (this.endlessOccupationTimer > 0) return;
       this.prepTimer -= dt;
       if (this.prepTimer <= 0) {
         this.startNextWave();

@@ -16,7 +16,7 @@ import {
 import type { GraphicsQuality } from './storage.ts';
 import {
   buildFireOx, buildHeroWeapon, buildHillBastion, buildWarringUnit, factionGlyph,
-  buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep,
+  buildOccupationStandard, buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep,
   buildWarringSceneTerrain, clearScenePropGroup, updateAnimatedSceneProps,
   type AnimatedSceneProp, type UnitRig
 } from './zhanguoProps3d.ts';
@@ -79,6 +79,10 @@ interface CampVisual {
   intactGroup: THREE.Group;
   gate: THREE.Object3D;
   flags: THREE.Object3D[];
+  occupation: THREE.Group;
+  occupationFlags: THREE.Object3D[];
+  nameEl: HTMLSpanElement;
+  barTrack: HTMLDivElement;
   labelObj: CSS2DObject;
   hpBarEl: HTMLDivElement;
   lastHpPct: number;
@@ -223,7 +227,7 @@ export class War3DScene {
   private heroLastX = 0;
   private heroLastZ = 5;
   private heroSwingPrev = 0;
-  private lastGoldSeen = 0;
+  private lastCoinsCollected = 0;
   private dustCooldown = 0;
 
   // Tactical Wardspire high-ground range indicator ring & Autonomous Route Trail
@@ -874,7 +878,7 @@ export class War3DScene {
 
     const profile = GENERAL_PROFILES[this.engine.generalId];
     (this.heroRing.material as THREE.MeshBasicMaterial).color.setHex(profile.color);
-    this.lastGoldSeen = this.engine.gold;
+    this.lastCoinsCollected = this.engine.stats.coinsCollected;
     this.renderer.shadowMap.needsUpdate = true;
 
     for (const pad of this.engine.pads) {
@@ -960,6 +964,9 @@ export class War3DScene {
       const group = new THREE.Group();
       const flags: THREE.Object3D[] = [];
       const intactGroup = buildWarringEnemyCamp(camp.color, sceneArchetype, flags, this.animatedSceneProps, camp.factionShort);
+      const occupationFlags: THREE.Object3D[] = [];
+      const occupation = buildOccupationStandard(occupationFlags);
+      intactGroup.add(occupation);
       const path = this.engine.pathsById.get(camp.roadId);
       const exit = path?.waypoints[1];
       if (exit) {
@@ -996,7 +1003,10 @@ export class War3DScene {
       group.add(intactGroup);
       group.position.set(camp.x, 0, camp.z);
       this.scene.add(group);
-      this.campVisuals.set(camp.id, { group, intactGroup, gate: intactGroup.getObjectByName('fortress-gate')!, flags, labelObj, hpBarEl, lastHpPct: 100 });
+      this.campVisuals.set(camp.id, {
+        group, intactGroup, gate: intactGroup.getObjectByName('fortress-gate')!, flags,
+        occupation, occupationFlags, nameEl: hpTextEl, barTrack, labelObj, hpBarEl, lastHpPct: 100
+      });
     }
   }
 
@@ -1133,13 +1143,15 @@ export class War3DScene {
     this.heroShieldMesh.rotation.y = t * 2.2;
 
     // Gold pickup floating popup
-    if (this.engine.gold > this.lastGoldSeen) {
-      const diff = this.engine.gold - this.lastGoldSeen;
-      if (diff <= 15) {
-        this.spawnPopup(hx, 2.3, hz, `+${diff}🪙`, 'gold');
-      }
+    const collected = this.engine.stats.coinsCollected;
+    const diff = collected - this.lastCoinsCollected;
+    if (diff > 0) this.spawnPopup(hx, 2.3, hz, `+${diff}🪙`, 'gold');
+    this.lastCoinsCollected = collected;
+    for (const tick of this.engine.consumeTaxTicks()) {
+      if (tick.amount <= 0) continue;
+      const label = tick.kind === 'capture' ? '占城战利品' : tick.kind === 'tribute' ? '城贡' : '赋税';
+      this.spawnPopup(tick.x, tick.kind === 'tax' ? 4.6 : 5.1, tick.z, `+${tick.amount}🪙 ${label}`, 'gold');
     }
-    this.lastGoldSeen = this.engine.gold;
 
     // Update Hero's CoinKeep gold coin stack on back!
     const stackCount = Math.min(40, Math.floor(this.engine.gold / 2));
@@ -1281,12 +1293,21 @@ export class War3DScene {
     for (const camp of this.engine.camps) {
       const vis = this.campVisuals.get(camp.id);
       if (!vis) continue;
-      vis.intactGroup.visible = !camp.destroyed;
-      vis.gate.visible = !camp.gateBreached;
-      vis.labelObj.visible = !camp.destroyed && camp.hitFlash > 0;
-      vis.intactGroup.scale.y = 1 + camp.hitFlash * 0.018;
+      vis.intactGroup.visible = !camp.destroyed || camp.captured;
+      vis.gate.visible = !camp.gateBreached || camp.captured;
+      vis.labelObj.visible = camp.captured || (!camp.destroyed && camp.hitFlash > 0);
+      vis.intactGroup.scale.y = camp.captured ? 1 : 1 + camp.hitFlash * 0.018;
+      if (vis.occupation.visible !== camp.captured) {
+        vis.occupation.visible = camp.captured;
+        for (const flag of vis.flags) flag.visible = !camp.captured;
+        vis.nameEl.textContent = camp.captured ? '🚩 已占领 · +税入' : `⛺ ${camp.name}`;
+        vis.labelObj.element.classList.toggle('occupied', camp.captured);
+        vis.barTrack.hidden = camp.captured;
+      }
+      for (const flag of camp.captured ? vis.occupationFlags : vis.flags) {
+        flag.rotation.y = Math.sin(t * 4.5 + camp.gx) * 0.25;
+      }
       if (!camp.destroyed) {
-        for (const f of vis.flags) f.rotation.y = Math.sin(t * 4.5 + camp.gx) * 0.25;
         const pct = Math.max(4, Math.round((camp.hp / camp.maxHp) * 100));
         if (vis.lastHpPct !== pct) {
           vis.lastHpPct = pct;
