@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { siegeRoadPoint } from './siegeRoutes.ts';
 import type { SiegePoint, SiegeVfxEvent } from './siegeTactics.ts';
-import { createFireBloomTexture } from './textures3d';
+import { createFireBloomTexture, createReliefTextures } from './textures3d';
 
 type Shape = 'arrow' | 'stone' | 'log' | 'wood' | 'ring' | 'fire' | 'smoke' | 'oil' | 'crater' | 'wave' | 'foam' | 'spike' | 'trail' | 'morale';
 type Motion = 'arc' | 'debris' | 'drift' | 'road' | 'ground' | 'hearth';
@@ -47,7 +47,7 @@ export class SiegeVfxSystem {
     this.makeBatch(scene, 'arrow', new THREE.CylinderGeometry(0.015, 0.032, 1.2, 5), 128, 0xffd187);
     this.makeBatch(scene, 'trail', new THREE.PlaneGeometry(1, 1), 160, 0xffbd52, fire, true);
     this.makeBatch(scene, 'morale', new THREE.RingGeometry(0.87, 1, 40), 24, 0xc38aff, undefined, true);
-    this.makeBatch(scene, 'stone', new THREE.IcosahedronGeometry(0.53, 0), 48, 0xf87035);
+    this.makeBatch(scene, 'stone', new THREE.IcosahedronGeometry(0.53, 1), 48, 0x746558);
     this.makeBatch(scene, 'log', new THREE.CylinderGeometry(0.22, 0.26, 1.7, 8), 24, 0x6e3f22);
     this.makeBatch(scene, 'wood', new THREE.BoxGeometry(0.11, 0.85, 0.18), 112, 0xb58548);
     this.makeBatch(scene, 'spike', new THREE.ConeGeometry(0.12, 0.8, 4), 80, 0x8d7961);
@@ -77,9 +77,13 @@ export class SiegeVfxSystem {
   private makeBatch(scene: THREE.Scene, shape: Shape, geometry: THREE.BufferGeometry, count: number, color: number,
     map?: THREE.Texture, additive = false): void {
     const translucent = Boolean(map) || additive;
-    const material = new THREE.MeshBasicMaterial({
+    const rock = shape === 'stone' ? createReliefTextures('cliffRock') : null;
+    const material = rock ? new THREE.MeshStandardMaterial({
+      color, map: rock.albedo, normalMap: rock.normalMap, roughness: 0.94,
+      emissive: 0x36190d, emissiveIntensity: 0.38, flatShading: true
+    }) : new THREE.MeshBasicMaterial({
       color, map, transparent: translucent, opacity: shape === 'wave' ? 0.64 : 1,
-      depthWrite: !translucent, side: (shape === 'ring' || shape === 'morale') ? THREE.DoubleSide : THREE.FrontSide,
+      depthWrite: !translucent,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       toneMapped: !additive
     });
@@ -93,7 +97,7 @@ export class SiegeVfxSystem {
       motion: 'ground', age: 0, life: 0, delay: 0, from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, size: 1, arc: 0, seed: 0, trail: 0
     }));
     const batch: Batch = { mesh, pool, active: 0 };
-    if (shape === 'smoke' || shape === 'fire') {
+    if (shape === 'smoke' || shape === 'fire' || shape === 'ring' || shape === 'morale') {
       batch.opacity = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute('particleOpacity', batch.opacity);
       material.onBeforeCompile = shader => {
@@ -359,7 +363,7 @@ export class SiegeVfxSystem {
         } else if (shape === 'oil' || shape === 'crater' || shape === 'ring' || shape === 'morale') {
           obj.rotation.x = -Math.PI / 2;
           obj.position.y = 0.08;
-          if (shape === 'ring' || shape === 'morale') scale *= 0.12 + 0.88 * t;
+          if (shape === 'ring' || shape === 'morale') scale *= 1 - 0.88 * (1 - t) ** 2;
         } else if (shape === 'spike' || shape === 'log') {
           obj.rotation.set(0.35, p.seed * Math.PI, shape === 'log' ? Math.PI / 2 : 0.65);
         }
@@ -372,7 +376,8 @@ export class SiegeVfxSystem {
         }
         if (batch.opacity) {
           const opacity = p.motion === 'hearth'
-            ? Math.min(1, t * 9) * (1 - t) * (shape === 'smoke' ? 0.45 : 0.95) : 1;
+            ? Math.min(1, t * 9) * (1 - t) * (shape === 'smoke' ? 0.45 : 0.95)
+            : shape === 'ring' || shape === 'morale' ? 0.68 * (1 - t) ** 2 : 1;
           batch.opacity.setX(visible, opacity);
         }
         obj.scale.setScalar(scale);

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BridgeDeck, WaterNav } from './waterNav.ts';
 import type { SceneArchetype } from './campaigns10.ts';
-import { bannerTex, contactShadow, fireGlowHalo, glowHalo, surfaceNormalMap, surfaceTexture, waterFlowTime } from './textures3d';
+import { bannerTex, contactShadow, createReliefTextures, fireGlowHalo, glowHalo, surfaceNormalMap, surfaceTexture, waterFlowTime } from './textures3d';
+import type { ReliefSurface } from './textures3d';
 import { applyVertexWind } from './wind3d';
 import type { HeroWeaponId } from './weapons';
 import type { AllyUnitClass, EnemyArchetype, GeneralId, PadBuildingKind } from './war3dEngine.ts';
@@ -28,6 +29,7 @@ export interface TerrainBuildContext {
   animatedSceneProps: AnimatedSceneProp[];
   rand: () => number;
   storm: boolean;
+  snow: boolean;
 }
 
 export interface AnimatedSceneProp {
@@ -674,6 +676,97 @@ export function buildHillBastion(a: VisualArchetype, height: number) {
   }
   root.add(contactShadow(6.1));
   batch(root, matte, undefined, true);
+  return root;
+}
+
+const plinthMaterials = new Map<string, THREE.MeshStandardMaterial>();
+function plinthMaterial(kind: ReliefSurface, color: number) {
+  const key = kind + '/' + color;
+  let material = plinthMaterials.get(key);
+  if (!material) {
+    const { albedo, normalMap } = createReliefTextures(kind);
+    material = new THREE.MeshStandardMaterial({ color, map: albedo, normalMap, roughness: 0.96 });
+    shared.add(material);
+    plinthMaterials.set(key, material);
+  }
+  return material;
+}
+
+function buildPlinth(sides: number, profile: readonly (readonly [number, number])[], height: number,
+  rim: THREE.MeshStandardMaterial, paving: THREE.MeshStandardMaterial, decorate?: (root: THREE.Group) => void) {
+  const root = new THREE.Group();
+  const wall = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y * height)), sides);
+  const floorRadius = profile[profile.length - 1][0];
+  const floor = new THREE.CircleGeometry(floorRadius, sides).rotateX(-Math.PI / 2).rotateY(Math.PI / 2);
+  // Lathe and floor are local inputs to the architectural batch.
+  for (const [geometry, material, y] of [[wall, rim, 0], [floor, paving, height * 0.88]] as const) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.y = y;
+    mesh.castShadow = true;
+    mesh.userData.recess = geometry === floor ? 0.09 : 0;
+    freeze(mesh);
+    root.add(mesh);
+  }
+  decorate?.(root);
+  batch(root, matte, undefined, true);
+  wall.dispose();
+  floor.dispose();
+  root.add(contactShadow(profile[0][0] * 2.32));
+  return root;
+}
+
+export function buildCourtyardTerrace(archetype: VisualArchetype, hillH: number) {
+  const cold = archetype === 'snow_pass' || archetype === 'storm_pass';
+  return buildPlinth(8, [[2.30, 0], [2.30, 0.17], [2.24, 0.31], [2.13, 0.31], [2.10, 0.76],
+    [2.16, 0.88], [2.10, 1], [1.94, 1], [1.89, 0.88]], hillH,
+    plinthMaterial('stoneBrick', cold ? 0x8193a6 : 0xa89a86),
+    plinthMaterial('flagstone', cold ? 0xb1bec8 : 0xe1cfb5), root => {
+      const metal = texturedStone(0xa79260, 'bronzeMetalTex', 0.82);
+      for (let i = 0; i < 4; i++) {
+        const angle = i * Math.PI / 2 + Math.PI / 4;
+        const x = Math.sin(angle) * 1.99;
+        const z = Math.cos(angle) * 1.99;
+        part(root, postGeo, metal, x, hillH + 0.023, z, 0.27, 0.055, 0.27);
+        part(root, taperGeo, metal, x, hillH + 0.101, z, 0.19, 0.12, 0.19);
+      }
+    });
+}
+
+export function buildEnemyCampPlinth(archetype: VisualArchetype) {
+  const cold = archetype === 'snow_pass' || archetype === 'storm_pass';
+  return buildPlinth(12, [[4.2, 0], [4.14, 0.49], [3.97, 0.78], [3.88, 1], [3.73, 0.88]], 0.16,
+    plinthMaterial('stoneBrick', cold ? 0x596575 : 0x6d5943),
+    plinthMaterial(cold ? 'flagstone' : 'meadow', cold ? 0xa5adb4 : 0xbba381));
+}
+
+export function buildTreasureChest() {
+  const root = new THREE.Group();
+  const lacquer = texturedStone(0xa34a39, 'timberWoodTex', 0.83);
+  const bronzeTrim = texturedStone(0xd5af64, 'bronzeMetalTex', 0.78);
+  box(root, lacquer, 0, 0.26, 0, 1.08, 0.43, 0.78);
+  const vault = new THREE.Shape();
+  vault.moveTo(-0.41, 0);
+  vault.quadraticCurveTo(-0.36, 0.28, 0, 0.28);
+  vault.quadraticCurveTo(0.36, 0.28, 0.41, 0);
+  vault.closePath();
+  const lid = new THREE.ExtrudeGeometry(vault, { depth: 1.08, bevelSize: 0.027, bevelThickness: 0.022,
+    bevelSegments: 1, curveSegments: 4 }).rotateY(Math.PI / 2).translate(-0.54, 0.46, 0);
+  const lidMesh = new THREE.Mesh(lid, lacquer);
+  lidMesh.castShadow = true;
+  freeze(lidMesh);
+  root.add(lidMesh);
+  box(root, bronzeTrim, 0, 0.46, 0, 1.13, 0.062, 0.84);
+  box(root, bronzeTrim, 0, 0.35, 0.406, 0.15, 0.17, 0.06);
+  for (const x of [-0.42, 0.42]) {
+    for (const y of [0.15, 0.38]) {
+      part(root, postGeo, bronzeTrim, x, y, 0.395, 0.067, 0.032, 0.067, Math.PI / 2);
+    }
+  }
+  batch(root, matte, undefined, true);
+  lid.dispose();
+  const halo = fireGlowHalo(3.2);
+  halo.position.y = 0.67;
+  root.add(halo);
   return root;
 }
 
@@ -1559,10 +1652,35 @@ function landmark(ctx: TerrainBuildContext, x: number, z: number, radius: number
 
 const canopyMaterials = new Map<number, THREE.MeshStandardMaterial>();
 const canopyDepth = applyVertexWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), 'canopy');
+const canopyGeometry = new THREE.IcosahedronGeometry(0.5, 1);
+{
+  const positions = canopyGeometry.attributes.position;
+  const colors = new Float32Array(positions.count * 3);
+  const color = new THREE.Color();
+  const shade = new THREE.Color(0.36, 0.51, 0.61);
+  const sun = new THREE.Color(1.12, 1.04, 0.85);
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i);
+    const y = positions.getY(i);
+    const z = positions.getZ(i);
+    const lobes = Math.sin(x * 13 + y * 4) * Math.sin(z * 15 - y * 6);
+    const radius = 0.97 + lobes * 0.12 + Math.cos(x * 7 - z * 9 + y * 7) * 0.085;
+    positions.setXYZ(i, x * radius, y * radius, z * radius);
+    const exposure = THREE.MathUtils.smoothstep(y + x * 0.18 - z * 0.2, -0.43, 0.37);
+    color.copy(shade).lerp(sun, exposure).multiplyScalar(0.94 + lobes * 0.06).toArray(colors, i * 3);
+  }
+  canopyGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
+
 function canopyMaterial(color: number) {
   let material = canopyMaterials.get(color);
   if (!material) {
-    material = applyVertexWind(paint(color).clone(), 'canopy');
+    const snow = color === 0xe4edf1;
+    const { albedo, normalMap } = createReliefTextures(snow ? 'snow' : 'leafCluster');
+    material = applyVertexWind(new THREE.MeshStandardMaterial({
+      color, vertexColors: true, map: albedo, normalMap, roughness: 0.95,
+      normalScale: new THREE.Vector2(0.65, 0.65)
+    }), 'canopy');
     canopyMaterials.set(color, material);
     shared.add(material);
   }
@@ -1580,21 +1698,28 @@ function tree(g: THREE.Group, grove: THREE.Group, kind: 'pine' | 'maple' | 'plum
     : kind === 'storm' ? [0x153a31, 0x235144, 0x376050]
     : [0x334e37, 0x4b6443, 0x59704b];
   const end: XYZ = [x + Math.cos(turn) * s * 0.22, s * 1.25, z + Math.sin(turn) * s * 0.22];
-  beam(g, wood, [x, 0, z], [x - s * 0.17, s * 0.58, z], s * 0.24, true);
-  beam(g, kind === 'scholar' ? 0xe3cda6 : timber, [x - s * 0.17, s * 0.54, z], end, s * 0.20, true);
+  const bark = texturedStone(0x9a8267, 'timberWoodTex', 0.90);
+  beam(grove, bark, [x, 0, z], [x - s * 0.17, s * 0.58, z], s * 0.24, true);
+  beam(grove, bark, [x - s * 0.17, s * 0.54, z], end, s * 0.20, true);
   for (let i = 0; i < 5; i++) {
     const angle = turn + i * 2.4;
     const reach = (pine ? 0.65 - i * 0.09 : 0.67) * s;
     const bx = end[0] + Math.cos(angle) * reach;
     const bz = end[2] + Math.sin(angle) * reach;
     const y = s * (0.86 + i * (pine ? 0.16 : 0.10));
-    beam(g, timber, [x - s * 0.12, y - s * 0.39, z], [bx, y, bz], s * 0.09, true);
+    beam(grove, bark, [x - s * 0.12, y - s * 0.39, z], [bx, y, bz], s * 0.09, true);
     for (let j = 0; j < 3; j++) {
       const px = bx + Math.cos(angle + j * 2.1) * s * 0.19;
       const pz = bz + Math.sin(angle + j * 2.1) * s * 0.19;
       const size = s * (pine ? 1.08 - i * 0.12 : 0.76);
-      part(grove, rockGeo, canopyMaterial(colors[(i + j) % colors.length]), px, y, pz, size, size * (pine ? 0.45 : 0.65), size, 0, angle);
-      if (kind === 'snow') part(grove, rockGeo, canopyMaterial(0xe4edf1), px, y + size * 0.15, pz, size * 0.92, size * 0.27, size * 0.88);
+      part(grove, canopyGeometry, canopyMaterial(colors[(i + j) % colors.length]), px, y, pz,
+        size, size * (pine ? 0.53 : 0.76), size, 0, angle + j, pine ? -0.12 : 0.06);
+      if (kind === 'snow') {
+        const cushion = canopyMaterial(0xe4edf1);
+        part(grove, canopyGeometry, cushion, px, y + size * 0.17, pz, size * 0.89, size * 0.28, size * 0.85, 0, angle + j);
+        if (j === 0) part(grove, canopyGeometry, cushion, px - size * 0.13, y + size * 0.28, pz,
+          size * 0.55, size * 0.18, size * 0.62, 0, angle);
+      }
     }
   }
 }
@@ -2050,7 +2175,7 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
     }
     decorated++;
   }
-  const treeKind = ctx.storm ? 'storm' : a === 'snow_pass' ? 'snow' : a === 'maling' ? 'maple' : 'pine';
+  const treeKind = ctx.storm ? 'storm' : ctx.snow ? 'snow' : a === 'maling' ? 'maple' : 'pine';
   for (let i = 0; i < 65; i++) {
     const angle = start + i * 2.39996;
     const radius = (a === 'xianyang' ? 18.3 : 13.9) + ctx.rand() * (a === 'xianyang' ? 5 : 12);

@@ -5,12 +5,13 @@ import { SpatialHashGrid } from '@wardspire/core';
 import { exportSaveCode, importSaveCode } from '../src/game/shareCard';
 import { DEFAULT_META, DEFAULT_SETTINGS, loadMeta, type MetaProgress } from '../src/game/storage';
 import { War3DEngine } from '../src/game/war3dEngine';
-import { BufferGeometry, Float32BufferAttribute, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
 import { createFireBloomTexture, createReliefTextures, surfaceNormalMap, surfaceTexture } from '../src/game/textures3d';
-import { applyBakedArchitecturalAO } from '../src/game/zhanguoProps3d';
+import { applyBakedArchitecturalAO, buildCourtyardTerrace, clearScenePropGroup } from '../src/game/zhanguoProps3d';
+import { LEVEL_SCRIPTS } from '../src/game/levels';
 
 describe('commercial polish regressions', () => {
-  it.each(['stoneBrick', 'roofTile', 'timberWood', 'bronzeMetal', 'flagstone', 'snow', 'cliffRock'] as const)(
+  it.each(['stoneBrick', 'roofTile', 'timberWood', 'bronzeMetal', 'flagstone', 'snow', 'cliffRock', 'meadow'] as const)(
     'caches a color-space-correct %s albedo and unit-length Sobel normal map',
     kind => {
       const pair = createReliefTextures(kind);
@@ -63,19 +64,67 @@ describe('commercial polish regressions', () => {
     geometry.dispose();
   });
 
-  it('keeps the package, app, service worker and asset queries on 3.0.5', () => {
+  it('keeps the package, app, service worker and asset queries on 3.0.6', () => {
     const read = (file: string) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-    expect(JSON.parse(read('package.json')).version).toBe('3.0.5');
-    expect(JSON.parse(read('package-lock.json')).packages[''].version).toBe('3.0.5');
-    expect(read('index.html')).toContain('<span>v3.0.5</span>');
-    expect(read('public/sw.js')).toContain("CACHE_NAME = 'zhanguo-3d-v3.0.5'");
-    expect(read('src/main.ts')).toContain('zhanguo-3d-v3.0.5-replay');
+    expect(JSON.parse(read('package.json')).version).toBe('3.0.6');
+    const lock = JSON.parse(read('package-lock.json'));
+    expect(lock.version).toBe('3.0.6');
+    expect(lock.packages[''].version).toBe('3.0.6');
+    expect(read('index.html')).toContain('<span>v3.0.6</span>');
+    expect(read('public/sw.js')).toContain("CACHE_NAME = 'zhanguo-3d-v3.0.6'");
+    expect(read('src/main.ts')).toContain('zhanguo-3d-v3.0.6-replay');
     for (const file of ['index.html', 'public/sw.js', 'src/style.css', 'src/game/assets3d.ts',
       'src/game/audio.ts', 'src/game/levels.ts', 'src/game/war3dEngine.ts']) {
       const queries = [...read(file).matchAll(/\?v=(\d+\.\d+\.\d+)/g)];
       expect(queries.length).toBeGreaterThan(0);
-      expect(new Set(queries.map(query => query[1]))).toEqual(new Set(['3.0.5']));
+      expect(new Set(queries.map(query => query[1]))).toEqual(new Set(['3.0.6']));
     }
+  });
+
+  it('batches the carved terrace by relief material and bakes its recessed foundation', () => {
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} })
+      })
+    });
+    try {
+      const terrace = buildCourtyardTerrace('hangu', 0.38);
+      try {
+        const opaque = terrace.children.filter(
+          (child): child is Mesh<BufferGeometry, MeshStandardMaterial> =>
+            child instanceof Mesh && child.material instanceof MeshStandardMaterial
+        );
+        expect(opaque).toHaveLength(3);
+        for (const kind of ['stoneBrick', 'flagstone', 'bronzeMetal'] as const) {
+          const pair = createReliefTextures(kind);
+          const mesh = opaque.find(part => part.material.normalMap === pair.normalMap)!;
+          expect(mesh.material.map).toBe(pair.albedo);
+          expect(mesh.material.vertexColors).toBe(true);
+          const color = mesh.geometry.getAttribute('color');
+          expect(color.count).toBe(mesh.geometry.getAttribute('position').count);
+          expect(color.getY(0)).toBeLessThan(1);
+        }
+        const floor = opaque.find(part => part.material.map?.name === 'flagstone')!;
+        const wall = opaque.find(part => part.material.map?.name === 'stoneBrick')!;
+        floor.geometry.computeBoundingBox();
+        wall.geometry.computeBoundingBox();
+        expect(floor.geometry.boundingBox!.max.y).toBeLessThan(wall.geometry.boundingBox!.max.y);
+        expect(terrace.children).toHaveLength(4);
+      } finally {
+        clearScenePropGroup(terrace);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('gives each milestone two opening lines and a distinct boss-wave alert', () => {
+    const scripts = [10, 20, 24, 30, 40, 50].map(stage => LEVEL_SCRIPTS[stage]);
+    for (const script of scripts) {
+      expect(script.pre_battle).toHaveLength(2);
+      expect(script.wave_alert[2]?.tone).toBe('enemy');
+    }
+    expect(new Set(scripts.map(script => script.wave_alert[2]?.text)).size).toBe(scripts.length);
   });
 
   it('queries across zero and reuses its output after clearing', () => {
@@ -236,7 +285,7 @@ describe('production PWA integrity', () => {
     };
     const caches = {
       open: vi.fn(async () => cache),
-      keys: async () => ['zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3', 'zhanguo-3d-v3.0.5', 'another-app'],
+      keys: async () => ['zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3', 'zhanguo-3d-v3.0.5', 'zhanguo-3d-v3.0.6', 'another-app'],
       delete: vi.fn()
     };
     const fetch = vi.fn(async () => new Response('network shell'));
@@ -258,9 +307,9 @@ describe('production PWA integrity', () => {
       expect.objectContaining({ url: scope + 'icons/icon-512.png' })
     ]));
     expect(caches.delete.mock.calls.flat()).toEqual([
-      'zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3'
+      'zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3', 'zhanguo-3d-v3.0.5'
     ]);
-    expect(caches.open).toHaveBeenCalledWith('zhanguo-3d-v3.0.5');
+    expect(caches.open).toHaveBeenCalledWith('zhanguo-3d-v3.0.6');
     expect(claim).toHaveBeenCalledOnce();
     function request(url: string, mode = 'same-origin', method = 'GET') {
       let response: Promise<Response> | undefined;

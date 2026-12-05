@@ -1,4 +1,5 @@
 import handcraftedData from '../../data/level-scripts.json';
+import milestoneData from '../../data/milestone-dialogue.json';
 import { BASE_CAMPAIGNS, type CampaignCampSpec, type CampaignStage } from './campaignTemplates.ts';
 import type { DialogueLine } from './dialogue.ts';
 import type { EnemyArchetype } from './war3dEngine.ts';
@@ -42,6 +43,10 @@ export interface LevelNarrativeConfig {
 }
 
 const handcrafted = handcraftedData as unknown as Readonly<Partial<Record<number, HandcraftedLevel>>>;
+const milestones = milestoneData as unknown as Readonly<Partial<Record<number, {
+  preBattle: readonly [LineSpec, LineSpec];
+  bossWave: LineSpec;
+}>>>;
 const tacticalAdvice = {
   defend: '先架高弩扼住官道，再遣兵拔营。',
   siege: '集冲车沿大道进兵，先破最薄一营。',
@@ -64,21 +69,24 @@ export function applyLevelSetting(stage: CampaignStage): CampaignStage {
 function buildLevelScript(stage: CampaignStage): LevelNarrativeConfig {
   const script = handcrafted[stage.id];
   const { name } = stage;
+  const milestone = milestones[stage.id];
   const voices = {
-    baiqi: { speaker: '白起', title: '秦军主将', portrait: './assets/general-baiqi.webp?v=3.0.5', tone: 'ally' },
-    sunbin: { speaker: '孙膑', title: '齐军军师', portrait: './assets/general-sunbin.webp?v=3.0.5', tone: 'ally' },
+    baiqi: { speaker: '白起', title: '秦军主将', portrait: './assets/general-baiqi.webp?v=3.0.6', tone: 'ally' },
+    sunbin: { speaker: '孙膑', title: '齐军军师', portrait: './assets/general-sunbin.webp?v=3.0.6', tone: 'ally' },
     advisor: { speaker: '军师', title: '中军参谋', portrait: './assets/dialogue-banner-seal.svg', tone: 'advisor' },
     enemy: { speaker: stage.bossName, title: '敌军统帅', portrait: './assets/dialogue-banner-seal.svg', tone: 'enemy' }
   } satisfies Record<Voice, Omit<DialogueLine, 'text'>>;
   const line = ([voice, text]: LineSpec): DialogueLine => ({ ...voices[voice], text });
+  const milestoneOpening = milestone?.preBattle.map(([voice, text], index): LineSpec =>
+    [voice, index === 0 ? `${stage.eraYear}·${name}，${stage.bossName}列阵。 ${text}` : text]);
   const waves = script?.waves ?? [];
   const waveAlerts: Partial<Record<number, DialogueLine>> = {};
   for (const [index, wave] of waves.entries()) {
     if (wave.alert) waveAlerts[index + 1] = line(wave.alert);
   }
-  if (!script) waveAlerts[stage.id >= 8 ? 2 : 3] = line(['enemy', `诸军听令！合兵一处，夺下${name}！`]);
+  if (!script) waveAlerts[stage.id >= 8 ? 2 : 3] = line(milestone?.bossWave ?? ['enemy', `诸军听令！合兵一处，夺下${name}！`]);
   return {
-    pre_battle: (script?.preBattle ?? [
+    pre_battle: (script?.preBattle ?? milestoneOpening ?? [
       ['advisor', `${stage.eraYear}，${name}烽烟骤起。敌将${stage.bossName}已列阵。`],
       ['advisor', tacticalAdvice[stage.battleRole]]
     ] satisfies LineSpec[]).map(line),

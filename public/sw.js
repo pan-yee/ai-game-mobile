@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'zhanguo-3d-';
-const CACHE_NAME = 'zhanguo-3d-v3.0.5';
+const CACHE_NAME = 'zhanguo-3d-v3.0.6';
 const SHELL = new URL('./index.html', self.registration.scope);
 const CORE = [
   SHELL.href,
@@ -8,12 +8,12 @@ const CORE = [
   './icons/favicon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './assets/hero-banner.webp?v=3.0.5',
-  './assets/general-baiqi.webp?v=3.0.5',
-  './assets/general-limu.webp?v=3.0.5',
-  './assets/general-sunbin.webp?v=3.0.5',
-  './assets/zhanguo-pack.zgz?v=3.0.5',
-  './assets/bgm-warring-states.mp3?v=3.0.5',
+  './assets/hero-banner.webp?v=3.0.6',
+  './assets/general-baiqi.webp?v=3.0.6',
+  './assets/general-limu.webp?v=3.0.6',
+  './assets/general-sunbin.webp?v=3.0.6',
+  './assets/zhanguo-pack.zgz?v=3.0.6',
+  './assets/bgm-warring-states.mp3?v=3.0.6',
   .../* Vite bundles */ [],
 ];
 

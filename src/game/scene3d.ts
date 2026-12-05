@@ -19,14 +19,14 @@ import type { GraphicsQuality } from './storage.ts';
 import { hasGoldenRankInsignia } from './ranks20';
 import {
   buildFireOx, buildHeroWeapon, buildMountedWarringGeneral, buildTaxCaravan3D, buildHillBastion, buildWarringUnit, factionGlyph,
-  buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep,
-  buildWarringSceneTerrain, buildOilBarrel3D, clearScenePropGroup, updateAnimatedSceneProps,
+  buildCourtyardTerrace, buildEnemyCampPlinth, buildTreasureChest, buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep,
+  buildWarringSceneTerrain, buildOilBarrel3D, clearScenePropGroup, texturedStone, updateAnimatedSceneProps,
   type AnimatedSceneProp, type UnitRig, type VisualArchetype
 } from './zhanguoProps3d.ts';
 
 import {
-  animateWaterTexture, contactShadow, createContactAOTexture, createMeadowGrassTexture, createReliefTextures,
-  glowHalo, preloadProceduralTextures, weatherTexture, type WeatherMode
+  animateWaterTexture, contactShadow, createContactAOTexture, createFireBloomTexture, createReliefTextures,
+  fireGlowHalo, glowHalo, preloadProceduralTextures, weatherTexture, type WeatherMode
 } from './textures3d';
 import { applyVertexWind, uWindTime } from './wind3d';
 import { SiegeVfxSystem } from './siegeVfx3d.ts';
@@ -125,11 +125,17 @@ interface CampVisual {
   lastHpPct: number;
 }
 
+type RingVfx = THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+type CombatVfx = RingVfx | THREE.Sprite;
+
+const bossCrimson = new THREE.Color(0xd4273e);
+const bossGold = new THREE.Color(0xffc458);
+
 interface EnemyVisual {
   rig: UnitRig;
   meter: THREE.Group;
   hpBar: THREE.Mesh;
-  aura?: THREE.Mesh;
+  aura?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   lastX: number;
   lastZ: number;
   stride: number;
@@ -191,18 +197,17 @@ function groundMaterial(layer: string, relief: number, soil = true, snow = false
   const key = snow ? layer + '-snow' : layer;
   const cached = terrainMaterials.get(key);
   if (cached) return cached;
-  const pair = snow ? createReliefTextures('snow') : soil ? null : createReliefTextures('flagstone');
-  const map = pair?.albedo ?? createMeadowGrassTexture();
+  const pair = createReliefTextures(snow ? 'snow' : soil ? 'meadow' : 'flagstone');
   const material = new THREE.MeshStandardMaterial({
-    map, normalMap: pair?.normalMap ?? null, bumpMap: pair ? null : map, bumpScale: 0.032,
-    roughness: snow ? 0.55 : 0.91
+    map: pair.albedo, normalMap: pair.normalMap, metalness: 0,
+    roughness: snow ? 0.55 : 0.96
   });
   material.customProgramCacheKey = () => snow ? 'terrain-snow' : soil ? 'terrain-gravel' : 'terrain-paving';
   material.onBeforeCompile = shader => {
     shader.uniforms.terrainRelief = { value: relief };
     shader.vertexShader = 'varying vec2 terrainPoint;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\nterrainPoint = (modelMatrix * vec4(position, 1.0)).xz;\nvMapUv = terrainPoint * 0.36;\n#ifdef USE_BUMPMAP\nvBumpMapUv = vMapUv;\n#endif\n#ifdef USE_NORMALMAP\nvNormalMapUv = vMapUv;\n#endif'
+      '#include <begin_vertex>\nterrainPoint = (modelMatrix * vec4(position, 1.0)).xz;\nvMapUv = terrainPoint * 0.36;\n#ifdef USE_NORMALMAP\nvNormalMapUv = vMapUv;\n#endif'
     );
     shader.fragmentShader = `varying vec2 terrainPoint;
       uniform float terrainRelief;
@@ -355,14 +360,15 @@ export class War3DScene {
 
   private padVisuals = new Map<string, PadVisual>();
   private campVisuals = new Map<string, CampVisual>();
+  private readonly plinths = new THREE.Group();
   private enemyVisuals = new Map<number, EnemyVisual>();
   private allyVisuals = new Map<number, AllyVisual>();
   private projMeshes = new Map<number, THREE.Object3D>();
   private oxMeshes = new Map<number, MovingUnitVisual>();
-  private vfxMeshes = new Map<number, THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>>();
-  private readonly vfxPool: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
-  private readonly ringVfxGeometry = new THREE.RingGeometry(0.6, 1.0, 20);
-  private readonly burstVfxGeometry = new THREE.IcosahedronGeometry(0.75, 1);
+  private vfxMeshes = new Map<number, CombatVfx>();
+  private readonly ringVfxPool: RingVfx[] = [];
+  private readonly bloomVfxPool: THREE.Sprite[] = [];
+  private readonly ringVfxGeometry = new THREE.RingGeometry(0.90, 1.0, 48);
   private readonly projectileMaterials = new Map<number, THREE.MeshBasicMaterial>();
   private chestMeshes = new Map<number, THREE.Group>();
 
@@ -504,7 +510,8 @@ export class War3DScene {
     this.sun.color.set(look.sun);
     this.sun.intensity = look.key;
 
-    const meadow = groundMaterial('meadow', 0.18, true, this.chapter === 3);
+    const snow = this.chapter === 3 || sceneArchetype === 'snow_pass';
+    const meadow = groundMaterial('meadow', 0.18, true, snow);
     const forest = groundMaterial('forest', 0.12, true, this.chapter === 3);
     const courtRim = groundMaterial('court-rim', 0.12, true, this.chapter === 3);
     const plaza = groundMaterial('plaza', 0.12, false);
@@ -707,7 +714,7 @@ export class War3DScene {
       waterNav: this.engine.waterNav,
       terrainGroup: this.terrainGroup, isClearOfKeySpots, rand,
       roads: Array.from(this.engine.pathsById.values(), path => path.waypoints.map(p => gridToWorld(p.x, p.y))),
-      pads: this.engine.pads, camps: this.engine.camps, animatedSceneProps: props, storm: this.chapter === 4
+      pads: this.engine.pads, camps: this.engine.camps, animatedSceneProps: props, storm: this.chapter === 4, snow
     });
     this.animatedSceneProps.push(...props);
   }
@@ -1356,25 +1363,27 @@ export class War3DScene {
       clearScenePropGroup(v.group);
     }
     this.campVisuals.clear();
+    clearScenePropGroup(this.plinths);
+    this.scene.add(this.plinths);
+    const plinthArchetype = winter ? 'snow_pass' : sceneArchetype;
+    const courtyardHeight = 0.38;
+    const courtyardPads = this.engine.pads.filter(pad => pad.elevation === 2);
+    if (courtyardPads.length) {
+      this.instancePlinth(buildCourtyardTerrace(plinthArchetype, courtyardHeight), courtyardPads);
+    }
+    if (this.engine.camps.length) {
+      this.instancePlinth(buildEnemyCampPlinth(plinthArchetype), this.engine.camps);
+    }
 
     this.lastCoinsCollected = this.engine.stats.coinsCollected;
     this.renderer.shadowMap.needsUpdate = true;
 
     for (const pad of this.engine.pads) {
       const group = new THREE.Group();
-      const hillH = pad.elevation >= 3 ? 1.45 : pad.elevation === 2 ? 0.38 : 0.02;
+      const hillH = pad.elevation >= 3 ? 1.45 : pad.elevation === 2 ? courtyardHeight : 0.02;
 
       if (pad.elevation >= 3) {
         group.add(buildHillBastion(sceneArchetype, hillH));
-      } else if (pad.elevation === 2) {
-        const terrace = new THREE.Mesh(
-          new THREE.CylinderGeometry(2.05, 2.3, hillH, 8),
-          new THREE.MeshStandardMaterial({ color: this.chapter === 4 ? '#455660' : sceneArchetype === 'xianyang' ? '#eee4d4' : theme.hillCapColor, roughness: 0.92 })
-        );
-        terrace.position.y = hillH * 0.5;
-        terrace.receiveShadow = true;
-        freezeStatic(terrace);
-        group.add(terrace);
       }
 
       const frame = new THREE.Mesh(
@@ -1457,15 +1466,6 @@ export class War3DScene {
         intactGroup.rotation.y = Math.atan2(point.x - camp.x, point.z - camp.z);
       }
 
-      const dirt = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.8, 4.2, 0.14, 12),
-        new THREE.MeshStandardMaterial({ color: '#8f7754', roughness: 0.96 })
-      );
-      dirt.position.y = 0.07;
-      dirt.receiveShadow = true;
-      freezeStatic(dirt);
-      group.add(dirt);
-
       const campEl = document.createElement('button');
       campEl.type = 'button';
       campEl.className = 'world-camp-tag';
@@ -1496,6 +1496,24 @@ export class War3DScene {
         defendersGroup: intactGroup.getObjectByName('enemy-defenders') ?? null,
         labelObj, hpBarEl, lastHpPct: 100
       });
+    }
+  }
+
+  private instancePlinth(template: THREE.Group, sites: ReadonlyArray<{ x: number; z: number }>): void {
+    const matrix = new THREE.Matrix4();
+    for (const part of template.children) {
+      if (!(part instanceof THREE.Mesh)) continue;
+      part.updateMatrix();
+      const instances = new THREE.InstancedMesh(part.geometry, part.material, sites.length);
+      instances.castShadow = part.castShadow;
+      instances.receiveShadow = part.receiveShadow;
+      instances.userData.sharedResources = part.userData.sharedResources;
+      sites.forEach(({ x, z }, index) => {
+        matrix.makeTranslation(x, 0, z).multiply(part.matrix);
+        instances.setMatrixAt(index, matrix);
+      });
+      instances.instanceMatrix.needsUpdate = true;
+      this.plinths.add(instances);
     }
   }
 
@@ -2396,11 +2414,11 @@ export class War3DScene {
     const alive = new Set<number>();
     for (const e of this.engine.enemies) {
       if (e.hp <= 0) continue;
+      const boss = e.archetype === 'boss' || e.isBoss === true;
       alive.add(e.id);
       let vis = this.enemyVisuals.get(e.id);
       if (!vis) {
         const rig = buildWarringUnit(e.archetype, e.color, factionGlyph(e.factionShort));
-        const boss = e.archetype === 'boss';
         const meter = new THREE.Group();
         meter.position.y = boss ? 2.95 : e.archetype === 'chariot' || e.archetype === 'cavalry' ? 2.25 : 1.87;
         const width = boss ? 1.55 : 0.94;
@@ -2410,10 +2428,24 @@ export class War3DScene {
           new THREE.MeshBasicMaterial({ color: boss ? 0xffb733 : 0xf47858 }));
         meter.add(background, hpBar);
         rig.root.add(meter);
-        let aura: THREE.Mesh | undefined;
+        let aura: EnemyVisual['aura'];
         if (boss) {
-          aura = new THREE.Mesh(new THREE.RingGeometry(0.91, 1.03, 24),
-            new THREE.MeshBasicMaterial({ color: 0xff6434, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false }));
+          const ring = new THREE.RingGeometry(1.02, 1.17, 48, 3);
+          const positions = ring.attributes.position;
+          const colors = new Float32Array(positions.count * 3);
+          const color = new THREE.Color();
+          for (let i = 0; i < positions.count; i++) {
+            const radius = Math.hypot(positions.getX(i), positions.getY(i));
+            const edge = THREE.MathUtils.smoothstep(radius, 1.11, 1.17);
+            color.copy(bossCrimson).lerp(bossGold, edge).toArray(colors, i * 3);
+          }
+          ring.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+          aura = new THREE.Mesh(ring,
+            new THREE.MeshBasicMaterial({
+              vertexColors: true, transparent: true, blending: THREE.AdditiveBlending,
+              depthWrite: false, toneMapped: false
+            }));
+          aura.name = 'boss-authority-ring';
           aura.rotation.x = -Math.PI / 2;
           aura.position.y = 0.042;
           rig.root.add(aura);
@@ -2439,8 +2471,12 @@ export class War3DScene {
       vis.meter.visible = e.hitFlash > 0.03 || e.charmTimer > 0;
       vis.meter.rotation.y = this.activeCamera.rotation.y - e.yaw;
       vis.hpBar.scale.x = Math.max(0.04, e.hp / e.maxHp);
-      (vis.hpBar.material as THREE.MeshBasicMaterial).color.setHex(e.charmTimer > 0 ? 0xc586ff : e.archetype === 'boss' ? 0xffb733 : 0xf47858);
-      if (vis.aura) vis.aura.visible = e.hitFlash > 0 || (e.bossSkillCd ?? 9) > 8;
+      (vis.hpBar.material as THREE.MeshBasicMaterial).color.setHex(e.charmTimer > 0 ? 0xc586ff : boss ? 0xffb733 : 0xf47858);
+      if (vis.aura) {
+        const pulse = 0.5 + Math.sin(this.lastRenderTime * 0.004 + e.id) * 0.5;
+        vis.aura.scale.setScalar(1 + pulse * 0.09);
+        vis.aura.material.opacity = 0.58 + pulse * 0.30;
+      }
     }
 
     for (const [id, vis] of this.enemyVisuals) {
@@ -2529,12 +2565,10 @@ export class War3DScene {
           this.projectileMaterials.set(p.color, color);
         }
         if (p.kind === 'boulder') {
-          const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 0), color);
-          effect.add(rock, glowHalo(1.1));
+          const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), texturedStone(0x746558, 'cliffGrainTex', 0.94));
+          effect.add(rock, fireGlowHalo(1.1));
         } else if (p.kind === 'flame' || p.kind === 'beacon') {
-          const flame = new THREE.Mesh(new THREE.ConeGeometry(0.23, 0.92, 8, 1, true), color);
-          flame.rotation.x = Math.PI / 2;
-          effect.add(flame, glowHalo(1.45));
+          effect.add(fireGlowHalo(1.65));
         } else if (p.kind === 'slash' || p.kind === 'wave') {
           const edge = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.095, 4, 15, Math.PI * 1.1), color);
           edge.rotation.set(0.45, 0.25, Math.PI);
@@ -2604,42 +2638,7 @@ export class War3DScene {
       alive.add(ch.id);
       let g = this.chestMeshes.get(ch.id);
       if (!g) {
-        g = new THREE.Group();
-        const box = new THREE.Mesh(
-          new THREE.BoxGeometry(1.1, 0.78, 0.82),
-          new THREE.MeshStandardMaterial({ color: '#b82924', roughness: 0.45, metalness: 0.3 })
-        );
-        box.position.y = 0.48;
-        box.castShadow = true;
-        g.add(box);
-
-        const goldBand = new THREE.Mesh(
-          new THREE.BoxGeometry(1.16, 0.22, 0.88),
-          new THREE.MeshStandardMaterial({
-            color: '#ffd859',
-            emissive: '#b57b00',
-            emissiveIntensity: 0.45,
-            metalness: 0.8,
-            roughness: 0.2
-          })
-        );
-        goldBand.position.y = 0.62;
-        g.add(goldBand);
-
-        // Tall vertical golden sky-beam so player spots treasure drops immediately!
-        const beam = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.18, 0.55, 6.5, 10, 1, true),
-          new THREE.MeshBasicMaterial({
-            color: '#ffe478',
-            transparent: true,
-            opacity: 0.28,
-            side: THREE.DoubleSide,
-            depthWrite: false
-          })
-        );
-        beam.position.y = 3.4;
-        g.add(beam);
-
+        g = buildTreasureChest();
         this.chestMeshes.set(ch.id, g);
         this.scene.add(g);
       }
@@ -2664,20 +2663,27 @@ export class War3DScene {
       alive.add(v.id);
       let mesh = this.vfxMeshes.get(v.id);
       if (!mesh) {
-        const ring = v.kind === 'ring';
-        const geometry = ring ? this.ringVfxGeometry : this.burstVfxGeometry;
-        mesh = this.vfxPool.pop() ?? new THREE.Mesh(
-          geometry, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide })
-        );
-        mesh.geometry = geometry;
+        const additive = { transparent: true, blending: THREE.AdditiveBlending, toneMapped: false, depthWrite: false };
+        if (v.kind === 'ring') {
+          mesh = this.ringVfxPool.pop() ?? new THREE.Mesh(
+            this.ringVfxGeometry, new THREE.MeshBasicMaterial(additive)
+          );
+          mesh.rotation.x = -Math.PI / 2;
+        } else {
+          mesh = this.bloomVfxPool.pop() ?? new THREE.Sprite(
+            new THREE.SpriteMaterial({ ...additive, map: createFireBloomTexture('neutral') })
+          );
+        }
         mesh.material.color.setHex(v.color);
-        mesh.rotation.x = ring ? -Math.PI / 2 : 0;
         this.vfxMeshes.set(v.id, mesh);
         this.scene.add(mesh);
       }
+      const remaining = 1 - Math.max(0, prog);
+      const expansion = 1 - remaining * remaining;
+      const scale = 0.35 + expansion * v.radius;
       mesh.position.set(v.x, v.y, v.z);
-      mesh.scale.setScalar(0.35 + prog * v.radius);
-      mesh.material.opacity = Math.max(0, 0.82 * (1 - prog));
+      mesh.scale.setScalar(mesh instanceof THREE.Sprite ? scale * 2.7 : scale);
+      mesh.material.opacity = remaining * remaining * (mesh instanceof THREE.Sprite ? 0.92 : 0.68);
     }
     for (const [id, m] of this.vfxMeshes) {
       if (!alive.has(id)) {
@@ -2687,9 +2693,15 @@ export class War3DScene {
     }
   }
 
-  private releaseVfxMesh(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>): void {
+  private releaseVfxMesh(mesh: CombatVfx): void {
     mesh.removeFromParent();
-    if (this.vfxPool.length < 32) this.vfxPool.push(mesh);
-    else mesh.material.dispose();
+    if (mesh instanceof THREE.Sprite) {
+      if (this.bloomVfxPool.length < 32) this.bloomVfxPool.push(mesh);
+      else mesh.material.dispose();
+    } else if (this.ringVfxPool.length < 32) {
+      this.ringVfxPool.push(mesh);
+    } else {
+      mesh.material.dispose();
+    }
   }
 }

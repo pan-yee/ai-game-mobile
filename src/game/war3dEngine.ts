@@ -123,7 +123,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'baiqi',
     name: '白起',
     title: '大秦武安君 · 杀神',
-    portrait: './assets/general-baiqi.webp?v=3.0.5',
+    portrait: './assets/general-baiqi.webp?v=3.0.6',
     color: 0xd93829,
     heroAtkMult: 1.25,
     heroSpeedMult: 1.05,
@@ -138,7 +138,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'sunbin',
     name: '孙膑',
     title: '齐国军师 · 兵圣',
-    portrait: './assets/general-sunbin.webp?v=3.0.5',
+    portrait: './assets/general-sunbin.webp?v=3.0.6',
     color: 0x3c8ce7,
     heroAtkMult: 1.08,
     heroSpeedMult: 1.1,
@@ -153,7 +153,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'limu',
     name: '李牧',
     title: '大赵武安君 · 军神',
-    portrait: './assets/general-limu.webp?v=3.0.5',
+    portrait: './assets/general-limu.webp?v=3.0.6',
     color: 0x2fa4b8,
     heroAtkMult: 1.14,
     heroSpeedMult: 1.24,
@@ -291,6 +291,7 @@ export interface EnemyCamp {
 }
 
 export interface EnemyUnit {
+  isBoss?: boolean;
   crowdSlot?: number;
   heavyHitCount?: number;
   id: number;
