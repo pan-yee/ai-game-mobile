@@ -884,13 +884,14 @@ body,
 
 .cutin-banner {
   position: absolute;
-  top: 26%;
-  left: 0;
-  right: 0;
+  top: 13%;
+  left: 12%;
+  right: 12%;
   z-index: 25;
-  padding: 14px 20px;
+  padding: 8px 18px;
+  border-radius: 10px;
   text-align: center;
-  background: linear-gradient(90deg, transparent 0%, rgba(28, 12, 8, 0.92) 18%, rgba(168, 34, 24, 0.92) 50%, rgba(28, 12, 8, 0.92) 82%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(28, 12, 8, 0.84) 18%, rgba(168, 34, 24, 0.86) 50%, rgba(28, 12, 8, 0.84) 82%, transparent 100%);
   border-top: 2px solid #ffd859;
   border-bottom: 2px solid #ffd859;
   pointer-events: none;
@@ -2141,3 +2142,35 @@ body,
   .guide-roster section:first-child { grid-row: auto; }
   .battle-weapon-badge { font-size: 0.68rem; }
 }
+
+.chapter-tabs, .tactic-tabs {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+.chapter-tabs { margin: 0.55rem 0; }
+.tactic-tabs { justify-content: center; margin-bottom: 0.25rem; }
+.chapter-tabs button, .tactic-tabs button, .btn-grand-siege {
+  border: 1px solid #ad814f88;
+  background: #231a18;
+  color: #f4dfb7;
+  border-radius: 0.45rem;
+  padding: 0.34rem 0.58rem;
+  font: inherit;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chapter-tabs button[aria-pressed="true"], .tactic-tabs button[aria-pressed="true"] {
+  background: #5c3524;
+  border-color: #edbc75;
+  color: #fff3ce;
+}
+.btn-grand-siege {
+  font-weight: 800;
+  background: linear-gradient(135deg, #943c1c, #57291e);
+  border-color: #f0b476;
+  box-shadow: 0 0 0.7rem #ff8f4666;
+}
+.btn-grand-siege:disabled { opacity: 0.52; box-shadow: none; cursor: default; }
+.dock-top-row { flex-wrap: wrap; }

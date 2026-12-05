@@ -1,3 +1,4 @@
+import { TOTAL_CAMPAIGN_STAGES } from './campaigns50.ts';
 import { DEFAULT_LOADOUT_IDS } from './stratagems36.ts';
 
 import { isHeroWeaponId, type HeroWeaponId } from './weapons';
@@ -10,7 +11,7 @@ export interface MetaProgress {
   jade: number;
   wins: number;
   bestWave: number;
-  unlockedLevel: number; // 1..10
+  unlockedLevel: number;
   levelStars: Record<number, number>; // levelId -> 1..3 stars
   discoveredAllusions: number[]; // IDs 1..100 permanently unlocked in Codex
   equippedStratagems: [string, string, string]; // 3 IDs from STRATAGEMS_36
@@ -307,7 +308,7 @@ export function loadMeta(): MetaProgress {
       bestWave: typeof parsed.bestWave === 'number' ? parsed.bestWave : 0,
       unlockedLevel:
         typeof parsed.unlockedLevel === 'number'
-          ? Math.max(1, Math.min(10, parsed.unlockedLevel))
+          ? Math.max(1, Math.min(TOTAL_CAMPAIGN_STAGES, Math.floor(parsed.unlockedLevel)))
           : 1,
       levelStars:
         parsed.levelStars && typeof parsed.levelStars === 'object' ? parsed.levelStars : {},

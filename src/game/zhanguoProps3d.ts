@@ -709,12 +709,60 @@ function horse(g: THREE.Group, legs: THREE.Group[], x: number, z: number, coat: 
   }
 }
 
+export function buildFireOx(color: number): UnitRig {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  const legs: THREE.Group[] = [];
+  root.add(body, contactShadow(1.85, 2.62));
+  horse(body, legs, 0, 0, color);
+  part(body, rockGeo, color, 0, 1.14, 0.63, 0.62, 0.46, 0.57);
+  part(body, rockGeo, 0x69402c, 0, 1.02, 0.92, 0.48, 0.27, 0.35);
+  for (const side of [-1, 1]) {
+    beam(body, 0xe9c592, [side * 0.22, 1.33, 0.65], [side * 0.55, 1.44, 0.72], 0.11);
+    beam(body, 0xf7ddad, [side * 0.55, 1.44, 0.72], [side * 0.65, 1.65, 0.78], 0.072);
+  }
+  beam(body, 0xd99a56, [0, 0.94, -0.54], [0, 0.94, -0.96], 0.21);
+  batch(body);
+  return { root, body, legs, wheels: [], flags: [] };
+}
+
 export function buildWarringUnit(kind: UnitModel, color: number, faction: string): UnitRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   const flags: THREE.Object3D[] = [];
   const wheels: THREE.Group[] = [];
   const legs: THREE.Group[] = [];
+  if (kind === 'siege_ram') return buildWarringUnit('ram', color, faction);
+  if (kind === 'siege_tower') {
+    root.add(body, contactShadow(2.8, 2.6));
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        const axle = new THREE.Group();
+        axle.rotation.y = Math.PI / 2;
+        axle.position.set(side * 0.92, 0.4, end * 0.78);
+        wheels.push(wheel(axle, 0, 0, 0, 0.92, timber));
+        body.add(axle);
+        beam(body, timber, [side * 0.81, 0.5, end * 0.83], [side * 0.64, 3.55, end * 0.65], 0.16);
+      }
+      beam(body, wood, [side * 0.81, 0.55, -0.83], [side * 0.64, 3.42, 0.65], 0.13);
+      beam(body, wood, [side * 0.81, 0.55, 0.83], [side * 0.64, 3.42, -0.65], 0.13);
+      beam(body, timber, [side * 0.3, 0.4, -1.05], [side * 0.3, 3.63, -0.83], 0.085);
+      box(body, wood, side * 0.67, 3.47, 0, 0.085, 0.46, 1.55);
+    }
+    for (let i = 0; i < 10; i++) box(body, timber, 0, 0.56 + i * 0.31, -1.04 + i * 0.02, 0.67, 0.07, 0.09);
+    for (let i = 0; i < 6; i++) {
+      box(body, wood, 0, 0.58, (i - 2.5) * 0.27, 1.68, 0.16, 0.26);
+      box(body, timber, 0, 3.17, (i - 2.5) * 0.25, 1.61, 0.14, 0.24);
+    }
+    for (const x of [-0.56, 0, 0.56]) box(body, color, x, 3.48, 0.72, 0.37, 0.48, 0.12);
+    flag(body, flags, color, 0.53, 3.6, -0.58, 1.06, factionGlyph(faction));
+    batch(body);
+    const guard = buildWarringUnit('archer', color, faction);
+    guard.root.position.set(0, 3.24, 0.23);
+    guard.root.scale.setScalar(0.67);
+    body.add(guard.root);
+    return { root, body, flags, wheels, legs };
+  }
   const mounted = kind === 'cavalry' || kind === 'boss';
   root.add(body, contactShadow(kind === 'chariot' || kind === 'ram' ? 2.7 : mounted ? 1.9 : 1.25,
     kind === 'chariot' ? 3.45 : mounted ? 2.3 : 1.34));
@@ -929,6 +977,31 @@ export function buildWarringEnemyCamp(
     part(g, postGeo, i % 2 ? wood : timber, x, height / 2 + 0.1, z, 0.33, height, 0.33);
     part(g, spikeGeo, timber, x, height + 0.22, z, 0.32, 0.25, 0.32);
   }
+  for (const side of [-1, 1]) {
+    box(g, 0x786953, side * 2.02, 1.25, 2.34, 2.18, 2.45, 0.79);
+    box(g, 0x8d795e, side * 2.02, 2.52, 2.34, 2.26, 0.16, 0.99);
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 5; col++) {
+        const x = 1.14 + col * 0.42 + (row % 2) * 0.09;
+        box(g, [0x9b8565, 0x86745a, 0xa28c70][(row + col) % 3], side * x, 0.28 + row * 0.445, 2.745, 0.393, 0.414, 0.13);
+      }
+    }
+    for (let i = 0; i < 4; i++) box(g, 0xa38a65, side * (1.12 + 0.58 * i), 2.78, 2.66, 0.29, 0.42, 0.38);
+    box(g, 0x665740, side * 0.98, 1.39, 2.45, 0.33, 2.7, 0.9);
+    const guard = buildWarringUnit('archer', color, faction);
+    guard.root.position.set(side * 1.83, 2.6, 2.43);
+    g.add(guard.root);
+  }
+  box(g, 0x8b7555, 0, 2.61, 2.4, 2.1, 0.42, 0.94);
+  const gate = new THREE.Group();
+  gate.name = 'fortress-gate';
+  for (let i = 0; i < 12; i++) box(gate, i % 2 ? timber : wood, (i - 5.5) * 0.143, 1.16, 2.35, 0.137, 2.27, 0.22);
+  for (const y of [0.54, 1.64]) {
+    box(gate, bronze, 0, y, 2.5, 1.75, 0.13, 0.09);
+    for (const x of [-0.67, -0.21, 0.21, 0.67]) part(gate, rockGeo, gild, x, y, 2.56, 0.08, 0.08, 0.06);
+  }
+  batch(gate);
+  g.add(gate);
   brazier(g, -0.65, 0.14, 1.72, 0.68, items, a === 'changping' ? 2 : 0);
   drum(g, 0.98, 0.15, 1.64, 0.75);
   batch(g);

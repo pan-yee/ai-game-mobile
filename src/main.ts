@@ -8,7 +8,9 @@ import {
 } from './game/allusions100.ts';
 import { isAssets3DReady, preload3DAssets } from './game/assets3d.ts';
 import { AudioSystem } from './game/audio.ts';
-import { CAMPAIGNS_10, getCampaignStage } from './game/campaigns10.ts';
+import { BATTLE_ROLE_LABELS, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage } from './game/campaigns50.ts';
+import { SIEGE_TACTICS, SIEGE_TACTIC_MAP, type TacticDoctrine } from './game/siegeTactics.ts';
+import { GRAND_SIEGE_COST } from './game/war3dEngine.ts';
 import {
   computeAccountPower,
   computeIdleGranaryReward,
@@ -55,7 +57,12 @@ import { ALLIED_CLASSES, ENEMY_ARCHETYPES, PAD_KIND_LIST } from './game/war3dEng
 
 let meta: MetaProgress = loadMeta();
 let selectedGeneral: GeneralId = 'baiqi';
-let selectedLevel = Math.min(10, Math.max(1, meta.unlockedLevel));
+let selectedLevel = Math.min(TOTAL_CAMPAIGN_STAGES, Math.max(1, meta.unlockedLevel));
+let activeChapter = getCampaignStage(selectedLevel).chapter;
+const chapterLabels = ['一·关中 1-10', '二·合纵 11-20', '三·鏖兵 21-30', '四·灭国 31-40', '五·终章 41-50'];
+type TacticTab = TacticDoctrine | 'stratagem';
+let tacticTab: TacticTab = 'stratagem';
+const tacticPages = { siege: 0, defense: 0 };
 let activeMode: BattleMode = 'campaign';
 let activeDailyMutators: DailyMutator[] = [];
 let inBattle = false;
@@ -188,7 +195,7 @@ const engine = new War3DEngine(meta, {
       } else {
         const prevStars = meta.levelStars[engine.levelId] ?? 0;
         meta.levelStars[engine.levelId] = Math.max(prevStars, stars);
-        if (engine.levelId >= meta.unlockedLevel && engine.levelId < CAMPAIGNS_10.length) {
+        if (engine.levelId >= meta.unlockedLevel && engine.levelId < TOTAL_CAMPAIGN_STAGES) {
           meta.unlockedLevel = engine.levelId + 1;
         }
       }
@@ -377,9 +384,9 @@ for (const location of ['lobby', 'guide']) {
 
 const guideSections = [
   { title: '战场设施 · 7', entries: PAD_KIND_LIST.map(id => [PAD_CONFIGS[id].name, PAD_CONFIGS[id].desc]) },
-  { title: '己方兵种 · 5', entries: Object.entries(ALLIED_CLASSES).map(([id, unit]) => [unit.name,
+  { title: '己方兵种 · 7', entries: Object.entries(ALLIED_CLASSES).map(([id, unit]) => [unit.name,
     ({ halberdier: '一阶 · 持盾抗线', archer: '一阶 · 远程射击', cavalry: '二阶 · 快速冲锋',
-       chariot: '三阶 · 范围碾压', mohist_pyro: '三阶 · 投掷火罐' } as const)[id as keyof typeof ALLIED_CLASSES]]) },
+       chariot: '三阶 · 范围碾压', mohist_pyro: '三阶 · 投掷火罐', siege_ram: '攻城军 · 冲撞城门', siege_tower: '攻城军 · 高台齐射与登城先锋' } as const)[id as keyof typeof ALLIED_CLASSES]]) },
   { title: '敌军兵种 · 8', entries: Object.entries(ENEMY_ARCHETYPES).map(([id, unit]) => [unit.name,
     ({ infantry: '近战主力', cavalry: '快速突进', heavy: '重甲抗线', chariot: '重型快攻',
        boss: '战吼召援', archer: '远程射击', ram: '冲撞主城，2.5 倍攻城伤害',
@@ -418,9 +425,9 @@ for (const button of [$('btn-lobby-field-guide'), $('btn-pad-field-guide'), batt
 function renderLobby(): void {
   refreshWeaponChoices();
   ensureDailyReset(meta);
-  const totalStars = Object.values(meta.levelStars).reduce((a, b) => a + b, 0);
+  const totalStars = CAMPAIGNS_50.reduce((total, stage) => total + (meta.levelStars[stage.id] ?? 0), 0);
   metaPowerEl.textContent = computeAccountPower(meta).toLocaleString();
-  metaStarsEl.textContent = `${totalStars} / ${CAMPAIGNS_10.length * 3}`;
+  metaStarsEl.textContent = `${totalStars} / ${TOTAL_CAMPAIGN_STAGES * 3}`;
   metaJadeEl.textContent = String(meta.jade);
   metaTicketsEl.textContent = String(meta.tickets);
   metaCodexEl.textContent = `${meta.discoveredAllusions.length} / 100`;
@@ -468,7 +475,7 @@ function renderLobby(): void {
   btnStartBattleEl.textContent = `🥁 出征第 ${curStage.id} 关 · 【${curStage.name}】`;
 
   const unlockBtn = $<HTMLButtonElement>('btn-unlock-all-stages');
-  unlockBtn.classList.toggle('hidden', meta.unlockedLevel >= CAMPAIGNS_10.length);
+  unlockBtn.classList.toggle('hidden', meta.unlockedLevel >= TOTAL_CAMPAIGN_STAGES);
 
   // Commercial red dots for Achievements & Daily Supply
   const claimableAch = countClaimableAchievements(meta);
@@ -482,9 +489,9 @@ function renderLobby(): void {
   const dailyBtn = $<HTMLButtonElement>('btn-daily-supply');
   dailyBtn.firstChild!.textContent = dailyReady ? '🎁 每日军饷 ' : `✅ 已领(${meta.dailyStreak}天) `;
 
-  // 10-Stage Horizontal Strip
+  renderChapterTabs('campaign-chapters', renderLobby);
   campaignStripEl.innerHTML = '';
-  for (const st of CAMPAIGNS_10) {
+  for (const st of CAMPAIGNS_50.filter(stage => stage.chapter === activeChapter)) {
     const locked = st.id > meta.unlockedLevel;
     const stars = meta.levelStars[st.id] ?? 0;
     const starText = stars > 0 ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : locked ? '🔒' : st.difficulty;
@@ -495,7 +502,7 @@ function renderLobby(): void {
     chip.innerHTML = `
       <div class="sc-top"><span>第${st.id}关</span><span>${starText}</span></div>
       <div class="sc-name">${st.name}</div>
-      <div class="sc-meta"><span>${st.theme.name}</span><span>⛺${st.camps.length}营</span></div>
+      <div class="sc-meta"><span>${BATTLE_ROLE_LABELS[st.battleRole]}</span><span>⛺${st.camps.length}城</span></div>
     `;
     chip.addEventListener('click', () => {
       if (locked) return;
@@ -565,6 +572,7 @@ async function startBattle(
   activeMode = mode;
   activeDailyMutators = mutators;
   if (levelOverride !== undefined) selectedLevel = levelOverride;
+  activeChapter = getCampaignStage(selectedLevel).chapter;
   const startBtn = $<HTMLButtonElement>('btn-start-battle');
   const origLabel = startBtn.textContent;
 
@@ -593,7 +601,7 @@ async function startBattle(
       ? `🗓️ 今日奇局 · ${engine.stage.name}`
       : activeMode === 'endless'
         ? `♾️ 无尽烽火 · ${engine.stage.name}`
-        : `第${engine.stage.id}关 · ${engine.stage.name}`;
+        : `第${engine.stage.id}关 · ${engine.stage.name} · ${BATTLE_ROLE_LABELS[engine.stage.battleRole]}`;
   const gProf = GENERAL_PROFILES[selectedGeneral];
   ultIconEl.textContent = gProf.ultimateIcon;
   ultNameEl.textContent = gProf.ultimateName;
@@ -629,12 +637,17 @@ let lastPadDrawerKey = '';
 
 function renderBattleStratagemDock(): void {
   stratagemSlotsEl.innerHTML = '';
-  meta.equippedStratagems.forEach((sid, idx) => {
-    const s = STRATAGEM_MAP[sid] ?? STRATAGEMS_36[idx];
+  document.querySelectorAll<HTMLButtonElement>('[data-tactic-tab]').forEach(button =>
+    button.setAttribute('aria-pressed', String(button.dataset.tacticTab === tacticTab)));
+  const cards = tacticTab === 'stratagem'
+    ? meta.equippedStratagems.map((sid, idx) => STRATAGEM_MAP[sid] ?? STRATAGEMS_36[idx])
+    : SIEGE_TACTICS.filter(card => card.doctrine === tacticTab).slice(tacticPages[tacticTab] * 3, tacticPages[tacticTab] * 3 + 3);
+  cards.forEach((s, idx) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'strat-btn';
     btn.dataset.stratId = s.id;
+    if ('description' in s && typeof s.description === 'string') btn.title = s.description;
     btn.innerHTML = `
       <span class="sb-key">${idx + 1}</span>
       <span class="sb-icon">${s.icon}</span>
@@ -643,7 +656,7 @@ function renderBattleStratagemDock(): void {
       <span class="sb-cd-overlay hidden"></span>
     `;
     btn.addEventListener('click', () => {
-      if (engine.castStratagem(s.id)) {
+      if (castDockCard(s.id)) {
         controlsHintEl.classList.add('hidden');
         syncBattleHud();
       } else {
@@ -652,6 +665,22 @@ function renderBattleStratagemDock(): void {
     });
     stratagemSlotsEl.appendChild(btn);
   });
+}
+
+function castDockCard(id: string): boolean {
+  return SIEGE_TACTIC_MAP[id] ? engine.castTactic(id) : engine.castStratagem(id);
+}
+
+function setTacticTab(tab: TacticTab): void {
+  tacticTab = tab;
+  renderBattleStratagemDock();
+  if (inBattle) syncBattleHud();
+}
+
+function orderGrandSiege(): boolean {
+  const launched = engine.launchGrandSiege();
+  if (inBattle) syncBattleHud();
+  return launched;
 }
 
 function renderPadDrawer(): void {
@@ -787,13 +816,17 @@ function syncBattleHud(): void {
   // Redraw Tactical Minimap Radar
   drawMinimap();
 
+  const siegeButton = $<HTMLButtonElement>('btn-grand-siege');
+  siegeButton.disabled = engine.gold < GRAND_SIEGE_COST || engine.grandSiegeCd > 0 || engine.ended || engine.paused || engine.awaitingDraft;
+  siegeButton.textContent = engine.grandSiegeCd > 0 ? `📯 攻城 ${Math.ceil(engine.grandSiegeCd)}s` : `📯 大军攻城 · ${GRAND_SIEGE_COST}`;
+
   // Stratagem cooldowns & affordability
   const buttons = stratagemSlotsEl.querySelectorAll<HTMLButtonElement>('.strat-btn');
   buttons.forEach((btn) => {
     const sid = btn.dataset.stratId!;
-    const s = STRATAGEM_MAP[sid];
+    const s = SIEGE_TACTIC_MAP[sid] ?? STRATAGEM_MAP[sid];
     if (!s) return;
-    const cd = engine.stratagemCooldowns[sid] ?? 0;
+    const cd = (SIEGE_TACTIC_MAP[sid] ? engine.tacticCooldowns[sid] : engine.stratagemCooldowns[sid]) ?? 0;
     const cdOverlay = btn.querySelector<HTMLElement>('.sb-cd-overlay')!;
     if (cd > 0.05) {
       cdOverlay.textContent = `${Math.ceil(cd)}s`;
@@ -801,7 +834,7 @@ function syncBattleHud(): void {
       btn.disabled = true;
     } else {
       cdOverlay.classList.add('hidden');
-      btn.disabled = engine.gold < s.cost || engine.ended;
+      btn.disabled = engine.gold < s.cost || engine.ended || engine.paused || engine.awaitingDraft;
     }
   });
 
@@ -1131,11 +1164,31 @@ function renderTechModal(): void {
 }
 
 // ==================== MODAL: 10 CAMPAIGN STAGES ====================
+function renderChapterTabs(id: string, refresh: () => void): void {
+  const parent = $<HTMLElement>(id);
+  parent.replaceChildren();
+  chapterLabels.forEach((label, index) => {
+    const chapter = getCampaignStage(index * 10 + 1).chapter;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.setAttribute('aria-pressed', String(activeChapter === chapter));
+    button.addEventListener('click', () => {
+      activeChapter = chapter;
+      refresh();
+      if (id === 'campaign-modal-chapters') renderLobby();
+      parent.querySelectorAll('button')[index]?.focus();
+    });
+    parent.appendChild(button);
+  });
+}
+
 function openCampaignsModal(): void {
   modalCampaigns.classList.remove('hidden');
+  renderChapterTabs('campaign-modal-chapters', openCampaignsModal);
   const grid = $<HTMLElement>('campaign-modal-grid');
   grid.innerHTML = '';
-  for (const st of CAMPAIGNS_10) {
+  for (const st of CAMPAIGNS_50.filter(stage => stage.chapter === activeChapter)) {
     const locked = st.id > meta.unlockedLevel;
     const stars = meta.levelStars[st.id] ?? 0;
     const card = document.createElement('div');
@@ -1143,7 +1196,7 @@ function openCampaignsModal(): void {
     card.innerHTML = `
       <div class="cc-head">
         <span class="cc-title">第${String(st.id).padStart(2, '0')}关 · ${st.name}</span>
-        <span class="cc-tag">${st.theme.name} · ${st.difficulty}</span>
+        <span class="cc-tag">${BATTLE_ROLE_LABELS[st.battleRole]} · ${st.difficulty}</span>
       </div>
       <div class="cc-quote">${st.eraYear} · 统帅 Boss：${st.bossName}</div>
       <div class="cc-desc">${st.subtitle}</div>
@@ -1467,7 +1520,7 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
     : `坚守至第 ${stats.wave} 波，已获和氏璧 +${rewardJade}，速往变法科技馆强军再战！`;
 
   const nextStageBtn = $<HTMLButtonElement>('btn-next-stage');
-  const hasNext = victory && engine.levelId < CAMPAIGNS_10.length;
+  const hasNext = victory && engine.levelId < TOTAL_CAMPAIGN_STAGES;
   nextStageBtn.classList.toggle('hidden', !hasNext);
   if (hasNext) {
     const nxt = getCampaignStage(engine.levelId + 1);
@@ -1525,9 +1578,10 @@ window.addEventListener('keydown', (e) => {
   keysDown.add(e.code);
   syncHeroInput();
 
-  if (e.code === 'Digit1') engine.castStratagem(meta.equippedStratagems[0]);
-  if (e.code === 'Digit2') engine.castStratagem(meta.equippedStratagems[1]);
-  if (e.code === 'Digit3') engine.castStratagem(meta.equippedStratagems[2]);
+  if (/^Digit[1-3]$/.test(e.code)) {
+    const card = stratagemSlotsEl.querySelectorAll<HTMLButtonElement>('.strat-btn')[Number(e.code.slice(-1)) - 1];
+    card?.click();
+  }
   if (e.code === 'KeyQ') engine.castHeroUltimate();
   if (e.code === 'Space') {
     e.preventDefault();
@@ -1596,7 +1650,7 @@ $<HTMLButtonElement>('btn-start-daily').addEventListener('click', () => {
   startBattle('daily', dc.stageId, dc.mutators);
 });
 $<HTMLButtonElement>('btn-start-endless').addEventListener('click', () => {
-  startBattle('endless', Math.min(10, Math.max(2, meta.unlockedLevel)));
+  startBattle('endless', Math.min(TOTAL_CAMPAIGN_STAGES, Math.max(2, meta.unlockedLevel)));
 });
 btnClaimIdleEl.addEventListener('click', () => {
   const idle = computeIdleGranaryReward(meta);
@@ -1654,13 +1708,13 @@ $<HTMLButtonElement>('btn-claim-grand-chest').addEventListener('click', () => {
 });
 $<HTMLButtonElement>('btn-open-campaigns').addEventListener('click', openCampaignsModal);
 $<HTMLButtonElement>('btn-unlock-all-stages').addEventListener('click', () => {
-  meta.unlockedLevel = CAMPAIGNS_10.length;
+  meta.unlockedLevel = TOTAL_CAMPAIGN_STAGES;
   saveMeta(meta);
   audio.play('victory');
   renderLobby();
 });
 $<HTMLButtonElement>('btn-next-stage').addEventListener('click', () => {
-  if (engine.levelId < CAMPAIGNS_10.length) {
+  if (engine.levelId < TOTAL_CAMPAIGN_STAGES) {
     selectedLevel = engine.levelId + 1;
     startBattle();
   }
@@ -1753,7 +1807,17 @@ btnCounterAttack.addEventListener('click', () => {
 });
 
 $<HTMLButtonElement>('btn-battle-allusions').addEventListener('click', openAllusionsModal);
-$<HTMLButtonElement>('btn-battle-swap-strat').addEventListener('click', openStratagemsModal);
+$<HTMLButtonElement>('btn-grand-siege').addEventListener('click', orderGrandSiege);
+document.querySelectorAll<HTMLButtonElement>('[data-tactic-tab]').forEach(button =>
+  button.addEventListener('click', () => setTacticTab(button.dataset.tacticTab as TacticTab)));
+$<HTMLButtonElement>('btn-battle-swap-strat').addEventListener('click', () => {
+  if (tacticTab === 'stratagem') {
+    openStratagemsModal();
+  } else {
+    tacticPages[tacticTab] = 1 - tacticPages[tacticTab];
+    setTacticTab(tacticTab);
+  }
+});
 
 $<HTMLInputElement>('allusion-search').addEventListener('input', renderAllusionsModal);
 
@@ -1828,6 +1892,9 @@ declare global {
       startBattle: () => Promise<void>;
       buildPad: (padId: string, kind: PadBuildingKind) => boolean;
       castStratagem: (id: string) => boolean;
+      launchGrandSiege: () => boolean;
+      castTactic: (id: string) => boolean;
+      setTacticTab: (tab: TacticTab) => void;
       castHeroUltimate: () => boolean;
       fillRage: () => void;
       triggerWave: () => void;
@@ -1846,8 +1913,9 @@ window.__OHMYGAME_PLAYTEST__ = {
     await startBattle();
   },
   selectLevel: (levelId: number) => {
-    meta.unlockedLevel = Math.max(meta.unlockedLevel, Math.min(10, levelId));
-    selectedLevel = Math.max(1, Math.min(10, levelId));
+    meta.unlockedLevel = Math.max(meta.unlockedLevel, Math.min(TOTAL_CAMPAIGN_STAGES, levelId));
+    selectedLevel = Math.max(1, Math.min(TOTAL_CAMPAIGN_STAGES, levelId));
+    activeChapter = getCampaignStage(selectedLevel).chapter;
     renderLobby();
   },
   setSeed: (seed: number) => engine.setSeed(seed),
@@ -1865,6 +1933,13 @@ window.__OHMYGAME_PLAYTEST__ = {
     syncBattleHud();
     return ok;
   },
+  launchGrandSiege: orderGrandSiege,
+  castTactic: (id) => {
+    const cast = engine.castTactic(id);
+    if (inBattle) syncBattleHud();
+    return cast;
+  },
+  setTacticTab,
   castStratagem: (id) => {
     const ok = engine.castStratagem(id);
     syncBattleHud();

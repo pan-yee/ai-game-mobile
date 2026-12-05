@@ -1,5 +1,7 @@
 {
   "allied": {
+    "siege_ram": { "name": "攻城冲车", "hp": 3.2, "speed": 4.8, "attack": 2, "range": 2.8 },
+    "siege_tower": { "name": "云梯井阑车", "hp": 2.7, "speed": 4.7, "attack": 1.45, "range": 7 },
     "halberdier": {
       "name": "持戈盾锐士",
       "hp": 1.45,

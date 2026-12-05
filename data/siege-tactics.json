@@ -1,0 +1,110 @@
+[
+  {
+    "id": "siege_fire_oxen",
+    "name": "火牛冲阵",
+    "icon": "🔥",
+    "cost": 22,
+    "cooldown": 18,
+    "description": "八头火牛冲向敌阵",
+    "doctrine": "siege"
+  },
+  {
+    "id": "siege_ladders",
+    "name": "云梯蚁附",
+    "icon": "🪜",
+    "cost": 32,
+    "cooldown": 20,
+    "description": "调度井阑、冲车与先锋攻城",
+    "doctrine": "siege"
+  },
+  {
+    "id": "siege_fire_rain",
+    "name": "霹雳火雨",
+    "icon": "☄️",
+    "cost": 34,
+    "cooldown": 23,
+    "description": "十六枚火石轰击敌城",
+    "doctrine": "siege"
+  },
+  {
+    "id": "siege_flood",
+    "name": "水淹大梁",
+    "icon": "🌊",
+    "cost": 28,
+    "cooldown": 22,
+    "description": "洪涛沿道路冲向敌城",
+    "doctrine": "siege"
+  },
+  {
+    "id": "siege_tunnel",
+    "name": "暗度地道",
+    "icon": "🕳️",
+    "cost": 26,
+    "cooldown": 21,
+    "description": "破城并调遣四名精锐",
+    "doctrine": "siege"
+  },
+  {
+    "id": "siege_surround_song",
+    "name": "四面楚歌",
+    "icon": "🎺",
+    "cost": 20,
+    "cooldown": 19,
+    "description": "策反城外敌军，八秒内攻城伤害提高四成",
+    "doctrine": "siege"
+  },
+  {
+    "id": "def_rolling_logs",
+    "name": "滚木礌石",
+    "icon": "🪨",
+    "cost": 17,
+    "cooldown": 13,
+    "description": "沿道路滚落木石，击退来敌",
+    "doctrine": "defense"
+  },
+  {
+    "id": "def_boiling_oil",
+    "name": "城头火油",
+    "icon": "🔥",
+    "cost": 20,
+    "cooldown": 16,
+    "description": "点燃城前道路七秒",
+    "doctrine": "defense"
+  },
+  {
+    "id": "def_arrow_rain",
+    "name": "万弩齐发",
+    "icon": "🏹",
+    "cost": 21,
+    "cooldown": 15,
+    "description": "齐射三十六支飞矢",
+    "doctrine": "defense"
+  },
+  {
+    "id": "def_pit_traps",
+    "name": "陷马拒马阵",
+    "icon": "🕸️",
+    "cost": 18,
+    "cooldown": 18,
+    "description": "布置拒马，克制骑兵和战车",
+    "doctrine": "defense"
+  },
+  {
+    "id": "def_smoke_screen",
+    "name": "烟火迷城",
+    "icon": "🌫️",
+    "cost": 18,
+    "cooldown": 17,
+    "description": "七秒内削弱敌军，提高城塔攻速",
+    "doctrine": "defense"
+  },
+  {
+    "id": "def_mohist_wall",
+    "name": "墨守金汤",
+    "icon": "🛡️",
+    "cost": 22,
+    "cooldown": 21,
+    "description": "修复220城防，击退城下敌军",
+    "doctrine": "defense"
+  }
+]

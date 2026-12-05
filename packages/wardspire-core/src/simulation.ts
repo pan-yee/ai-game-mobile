@@ -39,7 +39,13 @@ interface SetEnemySpeedCommand {
   readonly speed: number;
 }
 
-export type SimulationCommand = SpawnEnemyCommand | DamageEnemyCommand | SetEnemySpeedCommand;
+interface PushEnemyBackCommand {
+  readonly type: "push-enemy-back";
+  readonly enemyId: string;
+  readonly distance: number;
+}
+
+export type SimulationCommand = SpawnEnemyCommand | DamageEnemyCommand | SetEnemySpeedCommand | PushEnemyBackCommand;
 
 export type CommandRejectionReason =
   | {
@@ -224,6 +230,14 @@ function parseCommand(value: unknown): ParsedCommand {
     return { ok: true, command: { type: "set-enemy-speed", enemyId, speed } };
   }
 
+  if (value["type"] === "push-enemy-back") {
+    const { enemyId, distance } = value;
+    if (typeof enemyId !== "string" || typeof distance !== "number" || !Number.isSafeInteger(distance) || distance < 0) {
+      return { ok: false, commandType: "push-enemy-back" };
+    }
+    return { ok: true, command: { type: "push-enemy-back", enemyId, distance } };
+  }
+
   if (value["type"] === "damage-enemy") {
     if (
       typeof value["enemyId"] !== "string" ||
@@ -375,6 +389,12 @@ class DeterministicSimulation implements Simulation {
         const id = createEntityId(command.enemyId);
         const enemy = id.ok ? this.#enemies.get(id.value) : undefined;
         if (enemy) enemy.speedOverride = command.speed;
+        return;
+      }
+      case "push-enemy-back": {
+        const id = createEntityId(command.enemyId);
+        const enemy = id.ok ? this.#enemies.get(id.value) : undefined;
+        if (enemy) enemy.pathDistance = Math.max(0, enemy.pathDistance - command.distance);
         return;
       }
       case "damage-enemy":

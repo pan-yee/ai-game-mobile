@@ -15,13 +15,14 @@ import {
 } from './war3dEngine.ts';
 import type { GraphicsQuality } from './storage.ts';
 import {
-  buildHeroWeapon, buildHillBastion, buildWarringUnit, factionGlyph,
+  buildFireOx, buildHeroWeapon, buildHillBastion, buildWarringUnit, factionGlyph,
   buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep,
   buildWarringSceneTerrain, clearScenePropGroup, updateAnimatedSceneProps,
   type AnimatedSceneProp, type UnitRig
 } from './zhanguoProps3d.ts';
 
 import { animateWaterTexture, glowHalo, preloadProceduralTextures, surfaceTexture } from './textures3d';
+import { SiegeVfxSystem } from './siegeVfx3d.ts';
 import type { HeroWeaponId } from './weapons';
 
 export interface Scene3DHandlers {
@@ -76,6 +77,7 @@ interface PadVisual {
 interface CampVisual {
   group: THREE.Group;
   intactGroup: THREE.Group;
+  gate: THREE.Object3D;
   flags: THREE.Object3D[];
   labelObj: CSS2DObject;
   hpBarEl: HTMLDivElement;
@@ -193,6 +195,7 @@ export class War3DScene {
   private labelRenderer: CSS2DRenderer;
   private scene: THREE.Scene;
   private camera: THREE.OrthographicCamera;
+  private siegeVfx: SiegeVfxSystem;
   private hemi!: THREE.HemisphereLight;
   private sun!: THREE.DirectionalLight;
   private terrainGroup = new THREE.Group();
@@ -233,7 +236,7 @@ export class War3DScene {
   private enemyVisuals = new Map<number, EnemyVisual>();
   private allyVisuals = new Map<number, AllyVisual>();
   private projMeshes = new Map<number, THREE.Object3D>();
-  private oxMeshes = new Map<number, THREE.Group>();
+  private oxMeshes = new Map<number, AllyVisual>();
   private vfxMeshes = new Map<number, THREE.Mesh>();
   private chestMeshes = new Map<number, THREE.Group>();
 
@@ -274,6 +277,7 @@ export class War3DScene {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#346a2e');
 
+    this.siegeVfx = new SiegeVfxSystem(this.scene);
     this.camera = new THREE.OrthographicCamera(-18, 18, 12, -12, 0.5, 160);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -842,6 +846,7 @@ export class War3DScene {
 
   // ==================== 6. BUILD PADS & ENEMY CAMPS ====================
   rebuildWorldHooks(): void {
+    this.siegeVfx.reset();
     this.scene.remove(this.keepGroup);
     clearScenePropGroup(this.keepGroup);
     this.keepFlags.length = 0;
@@ -991,7 +996,7 @@ export class War3DScene {
       group.add(intactGroup);
       group.position.set(camp.x, 0, camp.z);
       this.scene.add(group);
-      this.campVisuals.set(camp.id, { group, intactGroup, flags, labelObj, hpBarEl, lastHpPct: 100 });
+      this.campVisuals.set(camp.id, { group, intactGroup, gate: intactGroup.getObjectByName('fortress-gate')!, flags, labelObj, hpBarEl, lastHpPct: 100 });
     }
   }
 
@@ -1154,13 +1159,15 @@ export class War3DScene {
     this.camLookTarget.x += (targetX - this.camLookTarget.x) * 0.1;
     this.camLookTarget.z += (targetZ - this.camLookTarget.z) * 0.1;
 
+    for (const event of this.engine.consumeSiegeVfxEvents()) this.siegeVfx.dispatch(event);
+    this.siegeVfx.update(animDt, this.camera);
     const shakeX = this.engine.shake > 0.02 ? (Math.random() - 0.5) * this.engine.shake * 0.8 : 0;
     const shakeZ = this.engine.shake > 0.02 ? (Math.random() - 0.5) * this.engine.shake * 0.8 : 0;
 
     this.camera.position.set(
-      this.camLookTarget.x + CAM_OFFSET.x + shakeX,
+      this.camLookTarget.x + CAM_OFFSET.x + shakeX + this.siegeVfx.shakeX,
       CAM_OFFSET.y,
-      this.camLookTarget.z + CAM_OFFSET.z + shakeZ
+      this.camLookTarget.z + CAM_OFFSET.z + shakeZ + this.siegeVfx.shakeZ
     );
     this.camera.lookAt(this.camLookTarget.x, 0, this.camLookTarget.z);
 
@@ -1275,7 +1282,9 @@ export class War3DScene {
       const vis = this.campVisuals.get(camp.id);
       if (!vis) continue;
       vis.intactGroup.visible = !camp.destroyed;
-      vis.labelObj.visible = !camp.destroyed;
+      vis.gate.visible = !camp.gateBreached;
+      vis.labelObj.visible = !camp.destroyed && camp.hitFlash > 0;
+      vis.intactGroup.scale.y = 1 + camp.hitFlash * 0.018;
       if (!camp.destroyed) {
         for (const f of vis.flags) f.rotation.y = Math.sin(t * 4.5 + camp.gx) * 0.25;
         const pct = Math.max(4, Math.round((camp.hp / camp.maxHp) * 100));
@@ -1291,7 +1300,7 @@ export class War3DScene {
     this.syncAllies();
     this.syncCoins(t);
     this.syncProjectiles();
-    this.syncFireOxen(t);
+    this.syncFireOxen();
     this.syncVfx();
     this.syncChests(t);
     this.syncAutoRoute(t);
@@ -1437,6 +1446,7 @@ export class War3DScene {
   private syncProjectiles(): void {
     const alive = new Set<number>();
     for (const p of this.engine.projectiles) {
+      if (p.siegeVisual) continue;
       alive.add(p.id);
       let mesh = this.projMeshes.get(p.id);
       if (!mesh) {
@@ -1485,53 +1495,27 @@ export class War3DScene {
     }
   }
 
-  private syncFireOxen(t: number): void {
+  private syncFireOxen(): void {
     const alive = new Set<number>();
     for (const ox of this.engine.fireOxen) {
       alive.add(ox.id);
-      let mesh = this.oxMeshes.get(ox.id);
-      if (!mesh) {
-        mesh = new THREE.Group();
-        const body = new THREE.Mesh(
-          new THREE.BoxGeometry(0.9, 0.78, 1.5),
-          new THREE.MeshStandardMaterial({
-            color: '#c44b19',
-            emissive: '#ff4800',
-            emissiveIntensity: 0.75,
-            roughness: 0.6
-          })
-        );
-        body.position.y = 0.65;
-        body.castShadow = true;
-        mesh.add(body);
-
-        const hornMat = new THREE.MeshStandardMaterial({ color: '#ffd866', metalness: 0.7 });
-        for (const sx of [-0.36, 0.36]) {
-          const horn = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.55, 5), hornMat);
-          horn.position.set(sx, 1.0, 0.78);
-          horn.rotation.x = Math.PI * 0.35;
-          mesh.add(horn);
-        }
-
-        const flame = new THREE.Mesh(
-          new THREE.ConeGeometry(0.7, 1.5, 6),
-          new THREE.MeshBasicMaterial({ color: '#ffcf40' })
-        );
-        flame.position.set(0, 1.25, -0.45);
-        flame.rotation.x = -0.5;
-        mesh.add(flame);
-
-        this.oxMeshes.set(ox.id, mesh);
-        this.scene.add(mesh);
+      let visual = this.oxMeshes.get(ox.id);
+      if (!visual) {
+        const rig = buildFireOx(ox.id % 2 ? 0x573b2d : 0x48352c);
+        visual = { rig, lastX: ox.x, lastZ: ox.z, stride: ox.id };
+        this.oxMeshes.set(ox.id, visual);
+        this.scene.add(rig.root);
       }
-      mesh.position.set(ox.x, 0.15 + Math.abs(Math.sin(t * 18 + ox.id)) * 0.28, ox.z);
-      mesh.rotation.y = ox.yaw;
+      this.animateUnit(visual, ox.x, ox.z, ox.yaw);
+      if ((this.frameNo + ox.id) % 5 === 0) this.siegeVfx.spawnOxTrail({
+        x: ox.x - Math.sin(ox.yaw) * 0.7, z: ox.z - Math.cos(ox.yaw) * 0.7, y: 0.8
+      });
     }
-    for (const [id, m] of this.oxMeshes) {
-      if (!alive.has(id)) {
-        this.scene.remove(m);
-        this.oxMeshes.delete(id);
-      }
+    for (const [id, visual] of this.oxMeshes) {
+      if (alive.has(id)) continue;
+      visual.rig.root.removeFromParent();
+      clearScenePropGroup(visual.rig.root);
+      this.oxMeshes.delete(id);
     }
   }
 

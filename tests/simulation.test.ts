@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALLUSIONS_100, BOND_INFO } from '../src/game/allusions100.ts';
-import { CAMPAIGNS_10 } from '../src/game/campaigns10.ts';
+import { CAMPAIGNS_10, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage } from '../src/game/campaigns10.ts';
+import { SIEGE_TACTICS } from '../src/game/siegeTactics.ts';
 import {
   computeAccountPower,
   computeIdleGranaryReward,
@@ -299,7 +300,7 @@ describe('Warring States equipment and combined arms', () => {
     if (kind === 'farm') {
       expect(engine.coins.length).toBeGreaterThan(0);
     } else if (kind === 'barracks') {
-      expect(new Set(engine.allies.map(a => a.unitClass))).toEqual(new Set(Object.keys(ALLIED_CLASSES)));
+      expect(new Set(engine.allies.map(a => a.unitClass))).toEqual(new Set(['halberdier', 'archer', 'cavalry', 'chariot', 'mohist_pyro']));
     } else {
       engine.hero.attackCd = 100;
       engine.triggerNextWaveNow();
@@ -334,5 +335,111 @@ describe('Warring States equipment and combined arms', () => {
     expect(engine.stats.ticks).toBeGreaterThan(200);
     expect(engine.allies.every(a => Number.isFinite(a.hp) && a.range > 0)).toBe(true);
     expect(engine.stats.enemiesSlain > 0 || engine.keepHp < engine.keepMaxHp).toBe(true);
+  });
+});
+
+describe('50-stage campaign and siege doctrines', () => {
+  function siegeRun(level = 12) {
+    const engine = new War3DEngine(structuredClone(DEFAULT_META));
+    engine.startNewRun('baiqi', structuredClone(DEFAULT_META), level);
+    engine.autoBattle = false;
+    engine.gold = 500;
+    return engine;
+  }
+
+  it('loads all 50 stages, retaining the original ten and validating each map', () => {
+    expect(TOTAL_CAMPAIGN_STAGES).toBe(50);
+    expect(CAMPAIGNS_10).toEqual(CAMPAIGNS_50.slice(0, 10));
+    expect(CAMPAIGNS_50.map(s => s.id)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    expect(new Set(CAMPAIGNS_50.map(s => s.name)).size).toBe(50);
+    expect(new Set(CAMPAIGNS_50.map(s => s.sceneArchetype)).size).toBe(6);
+    expect(new Set(CAMPAIGNS_50.map(s => s.battleRole)).size).toBe(3);
+    const engine = siegeRun();
+    for (const stage of CAMPAIGNS_50) {
+      expect(getCampaignStage(stage.id)).toBe(stage);
+      expect(stage.chapter).toBe(Math.ceil(stage.id / 10));
+      engine.startNewRun('baiqi', structuredClone(DEFAULT_META), stage.id);
+      expect(engine.pathsById.size).toBe(stage.camps.length);
+      expect(new Set(engine.pads.map(pad => pad.id)).size).toBe(10);
+      for (const camp of stage.camps) {
+        expect(camp.waypoints[0]).toEqual({ x: camp.gx, y: camp.gy });
+        expect(engine.pathsById.get(camp.roadId)?.totalLength).toBeGreaterThan(0);
+      }
+      for (const pad of stage.pads) {
+        expect(pad.gx).toBeGreaterThanOrEqual(0);
+        expect(pad.gx).toBeLessThan(24);
+        expect(pad.gy).toBeGreaterThanOrEqual(0);
+        expect(pad.gy).toBeLessThan(24);
+        expect(pad.allowedKinds.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('launches all five corps, marches to the fortress, trades volleys and breaches its gate', () => {
+    const engine = siegeRun(2);
+    expect(Object.keys(ALLIED_CLASSES)).toHaveLength(7);
+    expect(engine.launchGrandSiege()).toBe(true);
+    expect(engine.allies.map(ally => ally.unitClass)).toEqual([
+      'halberdier', 'halberdier', 'halberdier', 'halberdier', 'archer', 'archer', 'archer',
+      'cavalry', 'cavalry', 'chariot', 'siege_ram', 'siege_tower'
+    ]);
+    expect(engine.launchGrandSiege()).toBe(false);
+    expect(engine.consumeSiegeVfxEvents().map(event => event.kind)).toEqual(['horn', 'arrow']);
+    const camp = engine.camps[0];
+    const events = [];
+    for (let i = 0; i < 520 && !camp.destroyed; i++) {
+      if (engine.awaitingDraft) engine.pickAllusion(ALLUSIONS_100[i % ALLUSIONS_100.length].id);
+      engine.step(0.05);
+      events.push(...engine.consumeSiegeVfxEvents());
+    }
+    expect(camp.gateBreached).toBe(true);
+    expect(events.some(event => event.kind === 'arrow' && event.from.y === 3.6)).toBe(true);
+    expect(events.some(event => event.kind === 'breach')).toBe(true);
+    expect(events.some(event => event.kind === 'collapse')).toBe(true);
+  });
+
+  it('autonomously dispatches an assault and casts a supporting tactic during a grand battle', () => {
+    const engine = siegeRun(12);
+    engine.autoBattle = true;
+    engine.autoUpgrade = false;
+    engine.triggerNextWaveNow();
+    engine.step(0.05);
+    const kinds = engine.consumeSiegeVfxEvents().map(event => event.kind);
+    expect(kinds).toContain('trebuchet');
+    expect(kinds).toContain('horn');
+    expect(kinds).toContain('morale');
+    expect(engine.grandSiegeCd).toBeGreaterThan(0);
+    expect(engine.tacticCooldowns.siege_surround_song).toBeGreaterThan(0);
+  });
+
+  const expected: Record<string, string> = {
+    siege_fire_oxen: 'oxen', siege_ladders: 'horn', siege_fire_rain: 'trebuchet',
+    siege_flood: 'flood', siege_tunnel: 'tunnel', siege_surround_song: 'morale',
+    def_rolling_logs: 'logs', def_boiling_oil: 'oil', def_arrow_rain: 'arrow',
+    def_pit_traps: 'traps', def_smoke_screen: 'smoke', def_mohist_wall: 'barrier'
+  };
+
+  it.each(SIEGE_TACTICS)('casts $name, charges gold, emits its effect and runs the simulation', card => {
+    const engine = siegeRun();
+    engine.keepHp -= 280;
+    const initialHp = engine.keepHp;
+    const initialCampHp = engine.camps.reduce((hp, camp) => hp + camp.hp, 0);
+    expect(engine.castTactic(card.id)).toBe(true);
+    expect(engine.gold).toBe(500 - card.cost);
+    expect(engine.castTactic(card.id)).toBe(false);
+    expect(engine.tacticCooldowns[card.id]).toBe(card.cooldown);
+    const events = engine.consumeSiegeVfxEvents().filter(event => event.kind === expected[card.id]);
+    expect(events.length).toBeGreaterThan(0);
+    if (card.id === 'siege_fire_oxen') expect(engine.fireOxen).toHaveLength(8);
+    if (card.id === 'siege_ladders') expect(engine.allies).toHaveLength(7);
+    if (card.id === 'siege_tunnel') expect(engine.allies).toHaveLength(4);
+    if (card.id === 'siege_fire_rain') expect(events).toHaveLength(16);
+    if (card.id === 'def_arrow_rain') expect(events).toHaveLength(36);
+    if (card.id === 'def_mohist_wall') expect(engine.keepHp).toBe(initialHp + 220);
+    for (let i = 0; i < 70; i++) engine.step(0.05);
+    if (['siege_fire_oxen', 'siege_fire_rain', 'siege_flood', 'siege_tunnel'].includes(card.id)) {
+      expect(engine.camps.reduce((hp, camp) => hp + camp.hp, 0)).toBeLessThan(initialCampHp);
+    }
+    expect(engine.tacticCooldowns[card.id]).toBeLessThan(card.cooldown);
   });
 });

@@ -32,7 +32,7 @@
               <div class="meta-chip power">⚔️ 战力 <strong id="meta-power">1060</strong></div>
               <div class="meta-chip">🪙 和氏璧 <strong id="meta-jade">150</strong></div>
               <div class="meta-chip">🐅 虎符 <strong id="meta-tickets">5</strong></div>
-              <div class="meta-chip">🗺️ 星数 <strong id="meta-stars">0 / 30</strong></div>
+              <div class="meta-chip">⭐ <strong id="meta-stars">0 / 150</strong></div>
               <div class="meta-chip">📚 百典 <strong id="meta-codex">3 / 100</strong></div>
               <button id="btn-claim-idle" class="meta-chip idle-btn" type="button">
                 🌾 离线屯田 <strong id="idle-jade-preview">+60🪙</strong>
@@ -68,12 +68,13 @@
 
           <section class="lobby-section compact">
             <div class="section-head">
-              <h2>🗺️ 战国十大战役（1~10 关）</h2>
+              <h2>🗺️ 战国战役 · 五章五十关</h2>
               <div class="stage-head-actions">
-                <button id="btn-unlock-all-stages" class="link-btn" type="button">🔓 解锁全10关试玩</button>
-                <button id="btn-open-campaigns" class="link-btn" type="button">全部10关详情 ▸</button>
+                <button id="btn-unlock-all-stages" class="link-btn" type="button">🔓 解锁全50关试玩</button>
+                <button id="btn-open-campaigns" class="link-btn" type="button">全部50关详情 ▸</button>
               </div>
             </div>
+            <nav id="campaign-chapters" class="chapter-tabs" aria-label="战役章节"></nav>
             <div id="campaign-strip" class="campaign-strip"></div>
           </section>
 
@@ -246,8 +247,9 @@
         <div class="battle-dock">
           <div class="dock-top-row">
             <button id="btn-quick-build" class="btn-quick-build" type="button" title="傻瓜式一键在最优位置建塔或升级">
-              ⚡ 一键升级
+              ⚡ 一键建/升
             </button>
+            <button id="btn-grand-siege" class="btn-grand-siege" type="button">📯 大军攻城</button>
             <button id="btn-counter-attack" class="btn-counter" type="button">
               ⚔️ 全军反攻
             </button>
@@ -259,6 +261,11 @@
             </button>
           </div>
           <button id="btn-battle-weapon" type="button" class="guide-link battle-weapon-badge" aria-label="切换主公神兵">神兵</button>
+          <nav class="tactic-tabs" aria-label="计策类别">
+            <button type="button" data-tactic-tab="siege">⚔️ 攻城计</button>
+            <button type="button" data-tactic-tab="defense">🛡️ 守城计</button>
+            <button type="button" data-tactic-tab="stratagem">📜 36计</button>
+          </nav>
           <div class="dock-bottom-row">
             <button id="btn-hero-ult" class="hero-ult-btn" type="button" title="快捷键 Q 施放主公无双大招">
               <span class="sb-key">Q</span>
@@ -373,11 +380,12 @@
         <div class="modal-card modal-wide">
           <div class="modal-header">
             <div>
-              <h2>🗺️ 战国十大战役 · 全 10 关征战图</h2>
+              <h2>🗺️ 战国战役 · 五十关征战图</h2>
               <p class="modal-sub">涵盖春原、金秋、海滨、石峡、太行冬雪、赤土黄昏与咸阳终极决战（共 30 星）</p>
             </div>
             <button class="modal-close" data-close-modal="modal-campaigns" type="button">✕</button>
           </div>
+          <nav id="campaign-modal-chapters" class="chapter-tabs" aria-label="战役章节"></nav>
           <div id="campaign-modal-grid" class="codex-grid campaign-modal-grid"></div>
         </div>
       </div>
