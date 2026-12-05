@@ -43,7 +43,10 @@ export interface CampaignPadSpec {
   allowedKinds: PadBuildingKind[];
 }
 
+export type SceneArchetype = 'hangu' | 'maling' | 'coast' | 'changping' | 'snow_pass' | 'xianyang';
+
 export interface CampaignStage {
+  sceneArchetype: SceneArchetype;
   id: number; // 1..10
   name: string;
   eraYear: string;
@@ -125,27 +128,6 @@ const BIOME_COAST: BiomeTheme = {
   sunIntensity: 2.7
 };
 
-const BIOME_CANYON: BiomeTheme = {
-  name: '伊阙石峡',
-  skyBg: '#3e443d',
-  groundColor: '#6f7858',
-  forestColor: '#4d5740',
-  courtColor: '#c4b89d',
-  courtRimColor: '#877d69',
-  roadColor: '#bab095',
-  roadRimColor: '#857d68',
-  waterColor: '#2b7c96',
-  waterBankColor: '#8c8370',
-  hillRockColor: '#6e6c68',
-  hillCapColor: '#ada693',
-  grassColors: ['#5f6e49', '#77875c', '#4e5c3b', '#87966a'],
-  hemiSky: '#d9e6f2',
-  hemiGround: '#4a4e42',
-  hemiIntensity: 1.38,
-  sunColor: '#ffe7c4',
-  sunIntensity: 2.55
-};
-
 const BIOME_SNOW: BiomeTheme = {
   name: '太行雪岭',
   skyBg: '#4c6578',
@@ -167,25 +149,25 @@ const BIOME_SNOW: BiomeTheme = {
   sunIntensity: 2.5
 };
 
-const BIOME_DUSK_FIRE: BiomeTheme = {
+const BIOME_DUSK: BiomeTheme = {
   name: '长平赤土',
-  skyBg: '#3b241d',
-  groundColor: '#85583c',
-  forestColor: '#5c3927',
-  courtColor: '#c7a47d',
-  courtRimColor: '#8a6747',
-  roadColor: '#b59069',
-  roadRimColor: '#7d5b3e',
-  waterColor: '#63493d',
-  waterBankColor: '#825d43',
-  hillRockColor: '#5e463a',
-  hillCapColor: '#ab8765',
-  grassColors: ['#996238', '#b07641', '#784626', '#bd8348'],
-  hemiSky: '#ffcca3',
-  hemiGround: '#4f2c1f',
-  hemiIntensity: 1.32,
-  sunColor: '#ffb169',
-  sunIntensity: 2.85
+  skyBg: '#5d6b75',
+  groundColor: '#9d8c72',
+  forestColor: '#58675c',
+  courtColor: '#c5b494',
+  courtRimColor: '#8e806b',
+  roadColor: '#b8a482',
+  roadRimColor: '#97846c',
+  waterColor: '#63889a',
+  waterBankColor: '#8e8d80',
+  hillRockColor: '#68727a',
+  hillCapColor: '#a8a7a0',
+  grassColors: ['#5b6f52', '#70825b', '#877a58', '#4f6349'],
+  hemiSky: '#d6e3ee',
+  hemiGround: '#5d5a52',
+  hemiIntensity: 1.38,
+  sunColor: '#ffdfad',
+  sunIntensity: 2.4
 };
 
 const BIOME_IMPERIAL_FINAL: BiomeTheme = {
@@ -269,6 +251,7 @@ const PATH_WEST = [
 export const CAMPAIGNS_10: readonly CampaignStage[] = [
   {
     id: 1,
+    sceneArchetype: 'hangu',
     name: '函谷初试',
     eraYear: '前361年',
     subtitle: '商鞅初入秦，魏韩两路前哨试探函谷关，先筑高台连弩稳守反推！',
@@ -311,6 +294,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
   },
   {
     id: 2,
+    sceneArchetype: 'hangu',
     name: '桂陵围魏',
     eraYear: '前353年',
     subtitle: '庞涓率魏武卒三路合围，善用「围魏救赵」直捣敌营与高台重炮！',
@@ -365,6 +349,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
   },
   {
     id: 3,
+    sceneArchetype: 'maling',
     name: '马陵伏击',
     eraYear: '前342年',
     subtitle: '金秋峡谷万弩齐发！四座 z=3 绝壁高台居高临下，迎击魏军铁骑突袭。',
@@ -419,6 +404,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
   },
   {
     id: 4,
+    sceneArchetype: 'coast',
     name: '即墨火牛',
     eraYear: '前279年',
     subtitle: '田单孤城反攻！胶东金沙海岸迎战燕军铁骑，火牛与火攻计大放异彩！',
@@ -473,6 +459,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
   },
   {
     id: 5,
+    sceneArchetype: 'maling',
     name: '五国伐齐',
     eraYear: '前284年',
     subtitle: '乐毅统率燕赵韩魏四面压境！首场 4 路合围大战，考验屯田与兵营反推节奏。',
@@ -539,6 +526,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
   },
   {
     id: 6,
+    sceneArchetype: 'changping',
     name: '伊阙血战',
     eraYear: '前293年',
     subtitle: '白起扬威之战！青石河谷重甲与战车并进，以烽火减速阵+霹雳车轰穿敌阵！',
@@ -550,7 +538,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
     waveBaseCount: 10,
     rewardJade: 300,
     hasRiver: true,
-    theme: BIOME_CANYON,
+    theme: BIOME_DUSK,
     pads: STD_PADS,
     camps: [
       {
@@ -593,6 +581,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
   },
   {
     id: 7,
+    sceneArchetype: 'snow_pass',
     name: '阏与奇袭',
     eraYear: '前269年',
     subtitle: '太行雪岭冰原鏖战！大雪封山敌骑疾驰，高台连弩与急行军反攻决胜负！',
@@ -647,6 +636,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
   },
   {
     id: 8,
+    sceneArchetype: 'changping',
     name: '长平决战',
     eraYear: '前260年',
     subtitle: '丹水赤土四十万大军生死决！四座大营连番猛攻，请尽施三十六计与典故羁绊！',
@@ -658,7 +648,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
     waveBaseCount: 11,
     rewardJade: 400,
     hasRiver: false,
-    theme: BIOME_DUSK_FIRE,
+    theme: BIOME_DUSK,
     pads: FOUR_FRONT_PADS,
     camps: [
       {
@@ -713,6 +703,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
   },
   {
     id: 9,
+    sceneArchetype: 'xianyang',
     name: '邯郸保卫',
     eraYear: '前258年',
     subtitle: '冰原孤城血战！信陵君窃符救赵前夕，四面强敌重压，守城反击缺一不可！',
@@ -724,7 +715,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
     waveBaseCount: 12,
     rewardJade: 480,
     hasRiver: false,
-    theme: BIOME_SNOW,
+    theme: BIOME_IMPERIAL_FINAL,
     pads: FOUR_FRONT_PADS,
     camps: [
       {
@@ -779,6 +770,7 @@ export const CAMPAIGNS_10: readonly CampaignStage[] = [
   },
   {
     id: 10,
+    sceneArchetype: 'xianyang',
     name: '合纵终战·一统天下',
     eraYear: '前241年',
     subtitle: '六国合纵终极决战！四座六国总营齐压咸阳，荡平四营即铸就千古一帝霸业！',

@@ -59,6 +59,12 @@ describe('War3DEngine + @wardspire/core Simulation', () => {
 
   it('validates all 10 Warring States campaign stages, Wardspire paths, camps & waves', () => {
     expect(CAMPAIGNS_10).toHaveLength(10);
+    const archetypes = CAMPAIGNS_10.map(stage => stage.sceneArchetype);
+    expect(archetypes).toEqual([
+      'hangu', 'hangu', 'maling', 'coast', 'maling',
+      'changping', 'snow_pass', 'changping', 'xianyang', 'xianyang'
+    ]);
+    expect(new Set(archetypes).size).toBe(6);
     const ids = new Set(CAMPAIGNS_10.map((s) => s.id));
     expect(ids.size).toBe(10);
 
