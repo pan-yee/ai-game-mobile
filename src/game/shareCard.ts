@@ -1,5 +1,5 @@
 import { TOTAL_CAMPAIGN_STAGES } from './campaigns50';
-import { DEFAULT_META, type MetaProgress } from './storage';
+import { DEFAULT_META, normalizeSettings, type MetaProgress } from './storage';
 import { STRATAGEM_MAP } from './stratagems36';
 import { isHeroWeaponId } from './weapons';
 import { hasGoldenRankInsignia } from './ranks20';
@@ -168,6 +168,11 @@ function mergeSaveFields(defaults: Record<string, unknown>, input: Record<string
   for (const [key, fallback] of Object.entries(defaults)) {
     if (!Object.hasOwn(input, key)) continue;
     const value = input[key];
+    if (key === 'settings') {
+      merged[key] = normalizeSettings(value);
+      continue;
+    }
+    if (key === 'dailyStreak' && !isCount(value, 7)) throw new Error('Invalid daily streak');
     if (!validSaveField(key, value, fallback)) throw new Error('Invalid save field');
 
     if (isRecord(fallback)) {
@@ -181,6 +186,9 @@ function mergeSaveFields(defaults: Record<string, unknown>, input: Record<string
         }
         merged[key] = value;
       } else {
+        if (key === 'techLevels' && Object.keys(fallback).some(tech => Object.hasOwn(value, tech) && !isCount(value[tech], 5))) {
+          throw new Error('Invalid technology level');
+        }
         merged[key] = mergeSaveFields(fallback, value);
       }
     } else {

@@ -195,7 +195,7 @@ function instanceStatic(group: THREE.Group) {
   }
 }
 
-export function clearScenePropGroup(group: THREE.Group) {
+export function clearScenePropGroup(group: THREE.Object3D) {
   const geometries = new Set<THREE.BufferGeometry>();
   const localMaterials = new Set<THREE.Material>();
   group.traverse(object => {

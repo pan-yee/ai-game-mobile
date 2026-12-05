@@ -1009,6 +1009,7 @@ export class War3DScene {
 
   // ==================== 5. FLOATING POPUPS, WEATHER & DUST JUICE ====================
   spawnDamagePopup(x: number, z: number, amount: number, isCrit: boolean): void {
+    if (!this.engine.meta.settings.showDamageNumbers) return;
     this.spawnPopup(
       x + (Math.random() - 0.5) * 0.6,
       isCrit ? 2.5 : 2.1,
@@ -1145,11 +1146,47 @@ export class War3DScene {
     this.manualChevronOutlines.count = this.manualChevrons.count = 0;
     this.manualRipple.visible = false;
     if (this.renderedGeneral !== this.engine.generalId) this.buildHero();
+    for (const visuals of [this.enemyVisuals, this.allyVisuals, this.oxMeshes]) {
+      for (const { rig } of visuals.values()) {
+        rig.root.removeFromParent();
+        clearScenePropGroup(rig.root);
+      }
+      visuals.clear();
+    }
     for (const rig of this.caravanVisuals.values()) {
       rig.root.removeFromParent();
       clearScenePropGroup(rig.root);
     }
+    for (const mesh of this.projMeshes.values()) {
+      mesh.removeFromParent();
+      clearScenePropGroup(mesh);
+    }
+    for (const mesh of this.chestMeshes.values()) {
+      mesh.removeFromParent();
+      clearScenePropGroup(mesh);
+    }
+    for (const mesh of this.vfxMeshes.values()) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
+    for (const { mesh } of this.dustPuffs) {
+      mesh.removeFromParent();
+      (mesh.material as THREE.Material).dispose();
+    }
+    for (const { el, obj } of this.popups) {
+      el.remove();
+      obj.removeFromParent();
+    }
     this.caravanVisuals.clear();
+    this.projMeshes.clear();
+    this.chestMeshes.clear();
+    this.vfxMeshes.clear();
+    this.popups.length = this.dustPuffs.length = 0;
+    this.coinsMesh.count = this.heroStackMesh.count = 0;
+    this.dustCooldown = 0;
+    this.heroLastX = this.engine.hero.x;
+    this.heroLastZ = this.engine.hero.z;
     for (const bubble of this.shoutBubbles) bubble.label.removeFromParent();
     this.shoutBubbles.length = 0;
     this.camLookTarget.set(0, 0, 1.5);
@@ -1752,16 +1789,17 @@ export class War3DScene {
 
     for (const event of this.engine.consumeSiegeVfxEvents()) this.siegeVfx.dispatch(event);
     this.siegeVfx.update(animDt, activeCamera);
-    const shakeX = this.engine.shake > 0.02 ? (Math.random() - 0.5) * this.engine.shake * 0.8 : 0;
-    const shakeZ = this.engine.shake > 0.02 ? (Math.random() - 0.5) * this.engine.shake * 0.8 : 0;
+    const shake = this.engine.meta.settings.screenShake ? this.engine.shake : 0;
+    const shakeX = shake > 0.02 ? (Math.random() - 0.5) * shake * 0.8 : 0;
+    const shakeZ = shake > 0.02 ? (Math.random() - 0.5) * shake * 0.8 : 0;
 
     const offset = this.cameraMode === 'perspective' ? PERSPECTIVE_OFFSET : CAM_OFFSET;
     const distance = this.cameraMode === 'perspective' ? Math.hypot(offset.x, offset.z) : CAM_DISTANCE;
     const yaw = this.camYaw + Math.atan2(offset.x, offset.z) - HOME_CAM_YAW;
     activeCamera.position.set(
-      this.camLookTarget.x + Math.sin(yaw) * distance + shakeX + this.siegeVfx.shakeX,
+      this.camLookTarget.x + Math.sin(yaw) * distance + shakeX + (this.engine.meta.settings.screenShake ? this.siegeVfx.shakeX : 0),
       offset.y,
-      this.camLookTarget.z + Math.cos(yaw) * distance + shakeZ + this.siegeVfx.shakeZ
+      this.camLookTarget.z + Math.cos(yaw) * distance + shakeZ + (this.engine.meta.settings.screenShake ? this.siegeVfx.shakeZ : 0)
     );
     activeCamera.lookAt(this.camLookTarget.x, this.cameraMode === 'perspective' ? (focusCamp ? 0.85 : 1.25) : 0, this.camLookTarget.z);
 
@@ -2051,7 +2089,9 @@ export class War3DScene {
     for (let i = this.popups.length - 1; i >= 0; i--) {
       const p = this.popups[i];
       p.life += dt;
-      if (p.life >= p.maxLife) {
+      const damageHidden = !this.engine.meta.settings.showDamageNumbers &&
+        (p.el.classList.contains('dmg') || p.el.classList.contains('crit'));
+      if (p.life >= p.maxLife || damageHidden) {
         p.el.remove();
         this.scene.remove(p.obj);
         this.popups.splice(i, 1);
@@ -2112,7 +2152,7 @@ export class War3DScene {
         vis = { rig, meter, hpBar, aura, lastX: e.x, lastZ: e.z, stride: e.id, heavyHitCount: 0, flashUntil: 0 };
         this.enemyVisuals.set(e.id, vis);
       }
-      this.animateUnit(vis, e.x, e.z, e.yaw);
+      this.animateCrowdedUnit(vis, e);
       const heavyHits = e.heavyHitCount ?? 0;
       if (heavyHits !== vis.heavyHitCount) {
         vis.heavyHitCount = heavyHits;
@@ -2154,7 +2194,7 @@ export class War3DScene {
         vis = { rig, feastGlow, lastX: a.x, lastZ: a.z, stride: a.id };
         this.allyVisuals.set(a.id, vis);
       }
-      this.animateUnit(vis, a.x, a.z, a.yaw);
+      this.animateCrowdedUnit(vis, a);
       const mountedAura = this.engine.generalId === 'limu' &&
         (a.unitClass === 'cavalry' || a.unitClass === 'chariot') &&
         Math.hypot(a.x - this.engine.hero.x, a.z - this.engine.hero.z) <= 9.5;
@@ -2177,6 +2217,17 @@ export class War3DScene {
       clearScenePropGroup(vis.rig.root);
       this.allyVisuals.delete(id);
     }
+  }
+
+  private animateCrowdedUnit(
+    visual: Parameters<War3DScene['animateUnit']>[0],
+    unit: { x: number; z: number; yaw: number; crowdSlot?: number }
+  ): void {
+    // Spread overlapping models while keeping road progress and combat hit points at their simulation positions.
+    const slot = unit.crowdSlot ?? 0;
+    const radius = Math.min(2.4, Math.sqrt(slot) * 0.48);
+    const angle = slot * Math.PI * (3 - Math.sqrt(5));
+    this.animateUnit(visual, unit.x + Math.cos(angle) * radius, unit.z + Math.sin(angle) * radius, unit.yaw);
   }
 
   private syncCoins(t: number): void {
@@ -2319,6 +2370,7 @@ export class War3DScene {
     for (const [id, m] of this.chestMeshes) {
       if (!alive.has(id)) {
         this.scene.remove(m);
+        clearScenePropGroup(m);
         this.chestMeshes.delete(id);
       }
     }

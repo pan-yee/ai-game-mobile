@@ -5,7 +5,39 @@ import { isHeroWeaponId, type HeroWeaponId } from './weapons';
 
 export type GraphicsQuality = 'high' | 'eco';
 
+export const DEFAULT_SETTINGS = {
+  masterVolume: 0.85,
+  bgmVolume: 0.65,
+  sfxVolume: 0.90,
+  screenShake: true,
+  showDamageNumbers: true,
+  rememberBattleMode: false,
+  preferredAutoBattle: true
+};
+export type GameSettings = typeof DEFAULT_SETTINGS;
+
+export function normalizeSettings(value: unknown): GameSettings {
+  const input = value && typeof value === 'object' ? value as Partial<GameSettings> : {};
+  const volume = (key: 'masterVolume' | 'bgmVolume' | 'sfxVolume') => {
+    const level = input[key];
+    return typeof level === 'number' && Number.isFinite(level)
+      ? Math.max(0, Math.min(1, level)) : DEFAULT_SETTINGS[key];
+  };
+  const flag = (key: 'screenShake' | 'showDamageNumbers' | 'rememberBattleMode' | 'preferredAutoBattle') =>
+    typeof input[key] === 'boolean' ? input[key] : DEFAULT_SETTINGS[key];
+  return {
+    masterVolume: volume('masterVolume'),
+    bgmVolume: volume('bgmVolume'),
+    sfxVolume: volume('sfxVolume'),
+    screenShake: flag('screenShake'),
+    showDamageNumbers: flag('showDamageNumbers'),
+    rememberBattleMode: flag('rememberBattleMode'),
+    preferredAutoBattle: flag('preferredAutoBattle')
+  };
+}
+
 export interface MetaProgress {
+  settings: GameSettings;
   equippedWeapon: HeroWeaponId;
   weaponCustomized?: boolean;
   jade: number;
@@ -170,6 +202,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
 const STORAGE_KEY = 'zhanguo_3d_wardspire_meta_v3';
 
 export const DEFAULT_META: MetaProgress = {
+  settings: { ...DEFAULT_SETTINGS },
   equippedWeapon: 'goujian_sword',
   jade: 150,
   wins: 0,
@@ -289,77 +322,86 @@ export function ensureDailyReset(meta: MetaProgress): void {
   }
 }
 
+function count(value: unknown, fallback = 0, max = Number.MAX_SAFE_INTEGER): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? Math.min(value, max) : fallback;
+}
+
+function levels(value: unknown, max: number, validKey: (key: string) => boolean): Record<string, number> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([key, level]) => validKey(key) && count(level, -1, max) === level));
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string'))] : [];
+}
+
 export function loadMeta(): MetaProgress {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem('zhanguo_3d_wardspire_meta_v2')
+      ?? localStorage.getItem('zhanguo_3d_wardspire_meta_v1');
     if (!raw) {
       const fresh = structuredClone(DEFAULT_META);
       ensureDailyReset(fresh);
       return fresh;
     }
-    const parsed = JSON.parse(raw) as Partial<MetaProgress>;
+    const data: unknown = JSON.parse(raw);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new TypeError('Invalid save');
+    const parsed = data as Partial<MetaProgress>;
     const equipped =
-      Array.isArray(parsed.equippedStratagems) && parsed.equippedStratagems.length === 3
+      Array.isArray(parsed.equippedStratagems) && parsed.equippedStratagems.length === 3 &&
+      parsed.equippedStratagems.every(id => typeof id === 'string')
         ? (parsed.equippedStratagems as [string, string, string])
         : ([...DEFAULT_LOADOUT_IDS] as [string, string, string]);
     const loaded: MetaProgress = {
+      settings: normalizeSettings(parsed.settings),
       equippedWeapon: isHeroWeaponId(parsed.equippedWeapon) ? parsed.equippedWeapon : DEFAULT_META.equippedWeapon,
       weaponCustomized: isHeroWeaponId(parsed.equippedWeapon) && parsed.weaponCustomized === true,
-      jade: typeof parsed.jade === 'number' ? parsed.jade : DEFAULT_META.jade,
-      wins: typeof parsed.wins === 'number' ? parsed.wins : 0,
-      bestWave: typeof parsed.bestWave === 'number' ? parsed.bestWave : 0,
-      unlockedLevel:
-        typeof parsed.unlockedLevel === 'number'
-          ? Math.max(1, Math.min(TOTAL_CAMPAIGN_STAGES, Math.floor(parsed.unlockedLevel)))
-          : 1,
-      levelStars:
-        parsed.levelStars && typeof parsed.levelStars === 'object' ? parsed.levelStars : {},
+      jade: count(parsed.jade, DEFAULT_META.jade),
+      wins: count(parsed.wins),
+      bestWave: count(parsed.bestWave),
+      unlockedLevel: Math.max(1, count(parsed.unlockedLevel, 1, TOTAL_CAMPAIGN_STAGES)),
+      levelStars: levels(parsed.levelStars, 3, key => /^[1-9]\d*$/.test(key) && Number(key) <= TOTAL_CAMPAIGN_STAGES),
       discoveredAllusions: Array.isArray(parsed.discoveredAllusions)
-        ? [...new Set(parsed.discoveredAllusions)]
+        ? [...new Set(parsed.discoveredAllusions.filter(id => count(id, -1, 100) === id && id > 0))]
         : [...DEFAULT_META.discoveredAllusions],
       equippedStratagems: equipped,
       techLevels: {
-        ...DEFAULT_META.techLevels,
-        ...(parsed.techLevels || {})
+        crossbowMastery: count(parsed.techLevels?.crossbowMastery, 0, 5),
+        heroMight: count(parsed.techLevels?.heroMight, 0, 5),
+        shangYangTax: count(parsed.techLevels?.shangYangTax, 0, 5),
+        moziFortify: count(parsed.techLevels?.moziFortify, 0, 5)
       },
       totalCampsDestroyed: Number.isSafeInteger(parsed.totalCampsDestroyed) && (parsed.totalCampsDestroyed ?? 0) >= 0
         ? parsed.totalCampsDestroyed : 0,
-      totalKills: typeof parsed.totalKills === 'number' ? parsed.totalKills : 0,
-      totalStratagems: typeof parsed.totalStratagems === 'number' ? parsed.totalStratagems : 0,
-      totalCoins: typeof parsed.totalCoins === 'number' ? parsed.totalCoins : 0,
-      totalUltimates: typeof parsed.totalUltimates === 'number' ? parsed.totalUltimates : 0,
-      claimedAchievements: Array.isArray(parsed.claimedAchievements)
-        ? [...new Set(parsed.claimedAchievements)]
-        : [],
+      totalKills: count(parsed.totalKills),
+      totalStratagems: count(parsed.totalStratagems),
+      totalCoins: count(parsed.totalCoins),
+      totalUltimates: count(parsed.totalUltimates),
+      claimedAchievements: strings(parsed.claimedAchievements),
       lastDailyDate: typeof parsed.lastDailyDate === 'string' ? parsed.lastDailyDate : '',
-      dailyStreak: typeof parsed.dailyStreak === 'number' ? parsed.dailyStreak : 0,
+      dailyStreak: count(parsed.dailyStreak, 0, 7),
       graphicsQuality: parsed.graphicsQuality === 'eco' ? 'eco' : 'high',
-      tickets: typeof parsed.tickets === 'number' ? parsed.tickets : DEFAULT_META.tickets,
-      relicLevels:
-        parsed.relicLevels && typeof parsed.relicLevels === 'object' ? parsed.relicLevels : {},
-      bestEndlessWave: typeof parsed.bestEndlessWave === 'number' ? parsed.bestEndlessWave : 0,
+      tickets: count(parsed.tickets, DEFAULT_META.tickets),
+      relicLevels: levels(parsed.relicLevels, 5, key => /^[a-z][a-z0-9_]*$/i.test(key) && !Object.hasOwn(Object.prototype, key)),
+      bestEndlessWave: count(parsed.bestEndlessWave),
       dailyChallengeClearedDate:
         typeof parsed.dailyChallengeClearedDate === 'string'
           ? parsed.dailyChallengeClearedDate
           : '',
-      lastIdleClaimMs:
-        typeof parsed.lastIdleClaimMs === 'number'
-          ? parsed.lastIdleClaimMs
-          : Date.now() - 45 * 60 * 1000,
+      lastIdleClaimMs: count(parsed.lastIdleClaimMs, Date.now() - 45 * 60 * 1000),
       dailyProgressDate:
         typeof parsed.dailyProgressDate === 'string' ? parsed.dailyProgressDate : '',
-      onboardingDone: Boolean(parsed.onboardingDone),
+      onboardingDone: parsed.onboardingDone === true,
       dailyProgress:
         parsed.dailyProgress && typeof parsed.dailyProgress === 'object'
           ? {
-              kills: parsed.dailyProgress.kills || 0,
-              stratagems: parsed.dailyProgress.stratagems || 0,
-              ultimates: parsed.dailyProgress.ultimates || 0,
-              battles: parsed.dailyProgress.battles || 0,
-              claimedQuestIds: Array.isArray(parsed.dailyProgress.claimedQuestIds)
-                ? parsed.dailyProgress.claimedQuestIds
-                : [],
-              claimedGrandChest: Boolean(parsed.dailyProgress.claimedGrandChest)
+              kills: count(parsed.dailyProgress.kills),
+              stratagems: count(parsed.dailyProgress.stratagems),
+              ultimates: count(parsed.dailyProgress.ultimates),
+              battles: count(parsed.dailyProgress.battles),
+              claimedQuestIds: strings(parsed.dailyProgress.claimedQuestIds),
+              claimedGrandChest: parsed.dailyProgress.claimedGrandChest === true
             }
           : structuredClone(DEFAULT_META.dailyProgress)
     };

@@ -81,9 +81,23 @@ let pendingPowerWarning: number | undefined;
 let appToastTimer: number | undefined;
 
 const audio = new AudioSystem();
+audio.applySettings(meta.settings);
 
 // ==================== DOM REFS ====================
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const modalSettings = $('modal-settings');
+let settingsTrigger: HTMLElement | null = null;
+let pausedBeforeSettings = false;
+const volumeKeys = ['masterVolume', 'bgmVolume', 'sfxVolume'] as const;
+const flagKeys = ['screenShake', 'showDamageNumbers', 'rememberBattleMode'] as const;
+const lastPurchaseClick = new Map<string, number>();
+
+function purchaseClick(key: string, purchase: () => void): void {
+  const now = performance.now();
+  if (now - (lastPurchaseClick.get(key) ?? -Infinity) < 300) return;
+  lastPurchaseClick.set(key, now);
+  purchase();
+}
 
 const screenLobby = $<HTMLElement>('screen-lobby');
 const screenBattle = $<HTMLElement>('screen-battle');
@@ -708,6 +722,12 @@ async function startBattle(
   window.clearTimeout(pendingBattleResult);
   pendingBattleResult = undefined;
   engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
+  engine.setAutoBattle(!meta.settings.rememberBattleMode || meta.settings.preferredAutoBattle);
+  keysDown.clear();
+  resetJoystick();
+  lastPurchaseClick.clear();
+  $('btn-speed').textContent = '1x';
+  $('btn-speed').classList.remove('active');
   showToast('战场目标', BATTLE_OBJECTIVES[engine.stage.battleRole]);
   const recommendedPower = getRecommendedPower(engine.stage.id);
   pendingPowerWarning = computeAccountPower(meta) < recommendedPower * 0.75 ? recommendedPower : undefined;
@@ -867,7 +887,7 @@ function syncFortressHud(): void {
     ? '🏛️ 王城繁荣已达上限'
     : `🏛️ 扩建王城 Lv.${cityLevel}→${cityLevel + 1} ${prosperityCost}🪙`;
   prosperityButton.disabled = !canAct || prosperityCost === undefined || gold < prosperityCost;
-  feastButton.disabled = !canAct || gold < 35;
+  feastButton.disabled = !canAct || gold < 35 || engine.armyFeastTimer > 0;
   feastButton.textContent = engine.armyFeastTimer > 0
     ? `🔥 犒赏三军 35🪙 · ${Math.ceil(engine.armyFeastTimer)}s`
     : '🔥 犒赏三军 35🪙';
@@ -927,13 +947,13 @@ function renderPadDrawer(): void {
         <div class="pb-top"><span>${cfg.icon} ${actionLabel}</span><span class="pb-cost">🪙 ${cost}</span></div>
         <div class="pb-desc">${cfg.desc}</div>
       `;
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', () => purchaseClick(`pad:${pad.id}`, () => {
         if (engine.buildOrUpgradePad(pad.id, kind)) {
           lastPadDrawerKey = '';
           renderPadDrawer();
           syncBattleHud();
         }
-      });
+      }));
     }
     padDrawerActions.appendChild(btn);
   }
@@ -944,7 +964,7 @@ function renderPadDrawer(): void {
     demolish.className = 'pad-build-btn';
     demolish.textContent = `♻️ 拆除返还 ${engine.getDemolitionRefund(pad)}🪙`;
     demolish.disabled = engine.ended || engine.paused || engine.awaitingDraft;
-    demolish.addEventListener('click', () => demolishPad(pad.id));
+    demolish.addEventListener('click', () => purchaseClick(`pad:${pad.id}`, () => demolishPad(pad.id)));
     padDrawerActions.appendChild(demolish);
   }
 }
@@ -1809,6 +1829,8 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
 }
 
 function closeAllModals(): void {
+  modalSettings.classList.add('hidden');
+  settingsTrigger = null;
   modalStratagems.classList.add('hidden');
   modalAllusions.classList.add('hidden');
   modalDraft.classList.add('hidden');
@@ -1846,6 +1868,19 @@ function syncHeroInput(): void {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (!modalSettings.classList.contains('hidden')) {
+    if (e.code === 'Escape') closeSettings();
+    if (e.code === 'Tab') {
+      const controls = [...modalSettings.querySelectorAll<HTMLElement>('button, input, summary, a')]
+        .filter(control => control.getClientRects().length > 0);
+      const boundary = e.shiftKey ? controls[0] : controls.at(-1);
+      if (document.activeElement === boundary) {
+        e.preventDefault();
+        (e.shiftKey ? controls.at(-1) : controls[0])?.focus();
+      }
+    }
+    return;
+  }
   const target = e.target instanceof HTMLElement ? e.target : undefined;
   if (!inBattle || engine.ended || fieldGuide.open ||
       isBattleTypingTarget(target?.tagName, target?.isContentEditable) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1948,12 +1983,12 @@ $<HTMLButtonElement>('btn-replay-guide').addEventListener('click', () => {
   audio.play('ui');
   showGuideStep(1);
 });
-btnQuickBuildEl.addEventListener('click', () => {
+btnQuickBuildEl.addEventListener('click', () => purchaseClick('quick-build', () => {
   if (engine.quickBestBuildOrUpgrade()) {
     syncBattleHud();
     if (guideStep === 3) showGuideStep(4);
   }
-});
+}));
 btnGuideNextEl.addEventListener('click', () => {
   audio.play('ui');
   if (!inBattle && (guideStep === 2 ||
@@ -2014,6 +2049,7 @@ $('btn-import-save-code').addEventListener('click', () => {
     return;
   }
   meta = engine.meta = restored;
+  audio.applySettings(meta.settings);
   selectedLevel = meta.unlockedLevel;
   activeChapter = getCampaignStage(selectedLevel).chapter;
   lobbyFullExpanded = false;
@@ -2096,11 +2132,13 @@ btnGrid.addEventListener('click', () => {
 
 btnAutoBattleEl.addEventListener('click', () => {
   engine.toggleAutoBattle();
+  rememberBattleMode();
   syncBattleHud();
 });
 
 $<HTMLButtonElement>('btn-return-auto').addEventListener('click', () => {
   engine.setAutoBattle(true);
+  rememberBattleMode();
   syncBattleHud();
   btnAutoBattleEl.focus();
 });
@@ -2118,11 +2156,59 @@ $<HTMLButtonElement>('btn-speed').addEventListener('click', (e) => {
   (e.currentTarget as HTMLButtonElement).classList.toggle('active', engine.speedMult > 1);
 });
 
-$<HTMLButtonElement>('btn-pause').addEventListener('click', (e) => {
-  engine.paused = !engine.paused;
-  (e.currentTarget as HTMLButtonElement).textContent = engine.paused ? '▶' : '⏸';
-  (e.currentTarget as HTMLButtonElement).classList.toggle('active', engine.paused);
-});
+function rememberBattleMode(): void {
+  if (!meta.settings.rememberBattleMode) return;
+  meta.settings.preferredAutoBattle = engine.autoBattle;
+  saveMeta(meta);
+}
+
+function openSettings(event: Event): void {
+  settingsTrigger = event.currentTarget as HTMLElement;
+  pausedBeforeSettings = engine.paused;
+  if (inBattle) {
+    engine.paused = true;
+    keysDown.clear();
+    resetJoystick();
+  }
+  for (const key of volumeKeys) $<HTMLInputElement>(key).valueAsNumber = meta.settings[key];
+  for (const key of flagKeys) $<HTMLInputElement>(key).checked = meta.settings[key];
+  $('settings-battle-actions').classList.toggle('hidden', !inBattle);
+  $<HTMLDetailsElement>('settings-controls').open = !inBattle;
+  setArmoryPopover(false);
+  modalSettings.classList.remove('hidden');
+  $('btn-close-settings').focus();
+}
+
+function closeSettings(resume = false): void {
+  modalSettings.classList.add('hidden');
+  if (inBattle && !engine.awaitingDraft && !engine.ended) engine.paused = !resume && pausedBeforeSettings;
+  settingsTrigger?.focus();
+  settingsTrigger = null;
+}
+
+for (const id of ['btn-open-settings', 'btn-pause', 'btn-battle-settings']) {
+  $(id).addEventListener('click', openSettings);
+}
+$('btn-close-settings').addEventListener('click', () => closeSettings());
+$('btn-settings-resume').addEventListener('click', () => closeSettings(true));
+$('btn-settings-restart').addEventListener('click', () => void startBattle(activeMode, selectedLevel, activeDailyMutators));
+$('btn-settings-lobby').addEventListener('click', returnToLobby);
+for (const key of volumeKeys) {
+  const slider = $<HTMLInputElement>(key);
+  slider.addEventListener('input', () => {
+    meta.settings[key] = slider.valueAsNumber;
+    audio.applySettings(meta.settings);
+  });
+  slider.addEventListener('change', () => saveMeta(meta));
+}
+for (const key of flagKeys) {
+  const checkbox = $<HTMLInputElement>(key);
+  checkbox.addEventListener('change', () => {
+    meta.settings[key] = checkbox.checked;
+    if (key === 'rememberBattleMode' && inBattle) rememberBattleMode();
+    saveMeta(meta);
+  });
+}
 
 $<HTMLButtonElement>('btn-mute').addEventListener('click', (e) => {
   const muted = audio.toggleMute();
@@ -2206,8 +2292,8 @@ function toggleCameraMode(): ReturnType<War3DScene['toggleCameraMode']> {
   return mode;
 }
 
-feastButton.addEventListener('click', feastArmy);
-forgeButton.addEventListener('click', forgeWeapons);
+feastButton.addEventListener('click', () => purchaseClick('feast', feastArmy));
+forgeButton.addEventListener('click', () => purchaseClick('forge', forgeWeapons));
 cameraModeButton.addEventListener('click', toggleCameraMode);
 
 function recruitSquad(kind: RecruitSquad): boolean {
@@ -2223,7 +2309,7 @@ function upgradeCityProsperity(): boolean {
 for (const button of recruitButtons) {
   button.addEventListener('click', () => recruitSquad(button.dataset.recruitSquad as RecruitSquad));
 }
-prosperityButton.addEventListener('click', upgradeCityProsperity);
+prosperityButton.addEventListener('click', () => purchaseClick('prosperity', upgradeCityProsperity));
 document.querySelectorAll<HTMLButtonElement>('[data-tactic-tab]').forEach(button =>
   button.addEventListener('click', () => setTacticTab(button.dataset.tacticTab as TacticTab)));
 $<HTMLButtonElement>('btn-battle-swap-strat').addEventListener('click', () => {

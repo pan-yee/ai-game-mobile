@@ -1,0 +1,36 @@
+{
+  "capturedAt": "2026-12-05T07:39:56.993Z",
+  "node": "v26.14.0",
+  "tickHz": 20,
+  "steps": 80,
+  "results": [
+    {
+      "activeUnits": 50,
+      "finalActiveUnits": 50,
+      "avgTickMs": 0.09801624999999774,
+      "p99TickMs": 0.40270000000003847,
+      "heapDeltaKB": -493.578125
+    },
+    {
+      "activeUnits": 100,
+      "finalActiveUnits": 100,
+      "avgTickMs": 0.15104625000000027,
+      "p99TickMs": 0.3091999999999757,
+      "heapDeltaKB": 2171.953125
+    },
+    {
+      "activeUnits": 300,
+      "finalActiveUnits": 300,
+      "avgTickMs": 0.7110887500000047,
+      "p99TickMs": 0.9588999999999714,
+      "heapDeltaKB": 5241.484375
+    },
+    {
+      "activeUnits": 500,
+      "finalActiveUnits": 500,
+      "avgTickMs": 2.345060000000001,
+      "p99TickMs": 3.004699999999957,
+      "heapDeltaKB": 3913.65625
+    }
+  ]
+}

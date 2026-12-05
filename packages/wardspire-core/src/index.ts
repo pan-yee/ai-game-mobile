@@ -69,3 +69,4 @@ export {
 } from "./replay.js";
 
 export type { Result } from "./result.js";
+export { SpatialHashGrid } from "./spatialHash.js";

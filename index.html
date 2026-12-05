@@ -31,6 +31,7 @@
             <div class="meta-bar">
               <button id="btn-open-ranks" class="meta-chip rank-plaque" type="button" aria-controls="modal-ranks">🎖️ 公士</button>
               <button id="btn-open-save" class="meta-chip" type="button" aria-controls="modal-save-transfer">💾 存档</button>
+              <button id="btn-open-settings" class="meta-chip" type="button" aria-controls="modal-settings">⚙️ 设置</button>
               <div class="meta-chip power">⚔️ 战力 <strong id="meta-power">1060</strong></div>
               <div class="meta-chip">🪙 和氏璧 <strong id="meta-jade">150</strong></div>
               <div class="meta-chip">🐅 虎符 <strong id="meta-tickets">5</strong></div>
@@ -195,9 +196,10 @@
             </div>
             <div class="hud-right">
               <button id="btn-speed" class="hud-icon-btn" type="button" title="切换倍速">1x</button>
-              <button id="btn-pause" class="hud-icon-btn" type="button" title="暂停">⏸</button>
+              <button id="btn-pause" class="hud-icon-btn" type="button" title="暂停" aria-label="暂停" aria-controls="modal-settings">⏸</button>
               <button id="btn-mute" class="hud-icon-btn" type="button" title="开关声音">🔊</button>
-              <button id="btn-back-lobby" class="hud-icon-btn" type="button" title="返回主营">☰</button>
+              <button id="btn-back-lobby" class="hud-icon-btn" type="button" title="返回主营" aria-label="返回主营">🏠</button>
+              <button id="btn-battle-settings" class="hud-icon-btn" type="button" title="战斗菜单" aria-label="战斗菜单" aria-controls="modal-settings">☰</button>
             </div>
           </div>
           <div class="hud-sub-strip">
@@ -445,6 +447,29 @@
         </div>
       </div>
 
+      <div id="modal-settings" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="modal-card settings-card">
+          <div class="modal-header">
+            <h2 id="settings-title">⚙️ 游戏设置</h2>
+            <button id="btn-close-settings" class="modal-close" type="button" aria-label="关闭">✕</button>
+          </div>
+          <div class="settings-actions hidden" id="settings-battle-actions">
+            <button type="button" id="btn-settings-resume">▶ 继续战斗</button>
+            <button type="button" id="btn-settings-restart">🔄 重开本关</button>
+            <button type="button" id="btn-settings-lobby">🏠 返回主营</button>
+          </div>
+          <details id="settings-controls" open>
+            <summary>⚙️ 音量与画面设置</summary>
+            <label>主音量 <input type="range" id="masterVolume" min="0" max="1" step="0.01"></label>
+            <label>背景音乐 <input type="range" id="bgmVolume" min="0" max="1" step="0.01"></label>
+            <label>音效 <input type="range" id="sfxVolume" min="0" max="1" step="0.01"></label>
+            <label>镜头震动 <input type="checkbox" id="screenShake"></label>
+            <label>伤害数字 <input type="checkbox" id="showDamageNumbers"></label>
+            <label>记住作战模式 <input type="checkbox" id="rememberBattleMode"></label>
+          </details>
+          <footer class="settings-footer"><span>v3.0.0</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
+        </div>
+      </div>
       <div id="modal-save-transfer" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-transfer-title">
         <div class="modal-card save-transfer-card">
           <div class="modal-header">

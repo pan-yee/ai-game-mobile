@@ -1,5 +1,17 @@
+import { DEFAULT_SETTINGS, type GameSettings } from './storage';
+
+const MAX_VOICES = 16;
+// Maximum voice gain is 0.30. Keep the voice bus below 0.44 even at full volume,
+// leaving room for the BGM's peak mix level of 0.53.
+const SFX_HEADROOM = 0.09;
+
 export class AudioSystem {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private activeVoices = 0;
+  private settings = DEFAULT_SETTINGS;
+  private musicIntensity = 0.34;
   private bgmEl: HTMLAudioElement | null = null;
   muted = false;
   bgmEnabled = true;
@@ -13,6 +25,13 @@ export class AudioSystem {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AC) {
         this.ctx = new AC();
+        this.masterGain = this.ctx.createGain();
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.connect(this.masterGain);
+        this.masterGain.connect(this.ctx.destination);
+        this.masterGain.gain.value = this.settings.masterVolume;
+        // Leave headroom even if every scheduled voice peaks at once.
+        this.sfxGain.gain.value = this.settings.sfxVolume * SFX_HEADROOM;
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -21,12 +40,22 @@ export class AudioSystem {
     return this.ctx;
   }
 
+  applySettings(settings: GameSettings): void {
+    this.settings = { ...settings };
+    if (this.ctx && this.masterGain && this.sfxGain) {
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : settings.masterVolume, now, 0.015);
+      this.sfxGain.gain.setTargetAtTime(settings.sfxVolume * SFX_HEADROOM, now, 0.015);
+    }
+    if (this.bgmEl) this.bgmEl.volume = this.musicIntensity * settings.masterVolume * settings.bgmVolume;
+  }
+
   unlockAndStartBgm(): void {
     this.ensureContext();
     if (!this.bgmEl && typeof Audio !== 'undefined') {
       this.bgmEl = new Audio('./assets/bgm-warring-states.mp3');
       this.bgmEl.loop = true;
-      this.bgmEl.volume = 0.34;
+      this.applySettings(this.settings);
     }
     if (this.bgmEl && !this.muted && this.bgmEnabled) {
       this.bgmEl.play().catch(() => {});
@@ -36,11 +65,13 @@ export class AudioSystem {
   updateBattleIntensity(intense: boolean, dt: number): void {
     if (!this.bgmEl) return;
     const target = intense ? 0.53 : 0.34;
-    this.bgmEl.volume += (target - this.bgmEl.volume) * (1 - Math.exp(-dt * 3));
+    this.musicIntensity += (target - this.musicIntensity) * (1 - Math.exp(-dt * 3));
+    this.bgmEl.volume = this.musicIntensity * this.settings.masterVolume * this.settings.bgmVolume;
   }
 
   toggleMute(): boolean {
     this.muted = !this.muted;
+    this.applySettings(this.settings);
     if (this.bgmEl) {
       if (this.muted) {
         this.bgmEl.pause();
@@ -53,11 +84,11 @@ export class AudioSystem {
 
   play(sfx: string): void {
     const ctx = this.ensureContext();
-    if (!ctx) return;
+    if (!ctx || this.settings.masterVolume === 0 || this.settings.sfxVolume === 0 || this.activeVoices >= MAX_VOICES) return;
 
     const now = ctx.currentTime;
     const minGap = sfx === 'bolt' ? 0.09 : sfx === 'clash' ? 0.14 : 0.05;
-    if (this.lastSfxTime[sfx] && now - this.lastSfxTime[sfx] < minGap) {
+    if (now - (this.lastSfxTime[sfx] ?? -Infinity) < minGap) {
       return;
     }
     this.lastSfxTime[sfx] = now;
@@ -191,6 +222,17 @@ export class AudioSystem {
     }
   }
 
+  private connectVoice(source: AudioScheduledSourceNode, gain: GainNode, filter?: BiquadFilterNode): void {
+    this.activeVoices++;
+    gain.connect(this.sfxGain!);
+    source.onended = () => {
+      this.activeVoices--;
+      source.disconnect();
+      filter?.disconnect();
+      gain.disconnect();
+    };
+  }
+
   private tone(
     ctx: AudioContext,
     startFreq: number,
@@ -200,6 +242,7 @@ export class AudioSystem {
     volume: number,
     delay = 0
   ): void {
+    if (this.activeVoices >= MAX_VOICES) return;
     const t0 = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -210,12 +253,13 @@ export class AudioSystem {
     gain.gain.linearRampToValueAtTime(volume, t0 + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    this.connectVoice(osc, gain);
     osc.start(t0);
     osc.stop(t0 + duration + 0.02);
   }
 
   private noiseBurst(ctx: AudioContext, duration: number, filterFreq: number, volume: number, delay = 0, type: BiquadFilterType = 'lowpass'): void {
+    if (this.activeVoices >= MAX_VOICES) return;
     const start = ctx.currentTime + delay;
     const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
     const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
@@ -229,11 +273,12 @@ export class AudioSystem {
     filter.type = type;
     filter.frequency.value = filterFreq;
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(volume, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(volume, start + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    this.connectVoice(src, gain, filter);
     src.start(start);
   }
 }

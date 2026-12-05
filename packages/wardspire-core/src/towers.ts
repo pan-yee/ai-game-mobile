@@ -7,6 +7,9 @@ import {
 import type { WorldPosition } from "./path.js";
 import { err, ok, type Result } from "./result.js";
 import type { DamageEnemyCommand, EnemySnapshot } from "./simulation.js";
+import { SpatialHashGrid } from "./spatialHash.js";
+
+type IndexedTowerTarget = { x: number; z: number; candidate: TowerTargetCandidate; order: number };
 
 export type GridTowerKind = "crossbow" | "catapult" | "beacon";
 
@@ -165,6 +168,12 @@ export class WardspireTowerManager {
   readonly #grid: Grid;
   readonly #towers = new Map<EntityId, MutableGridTower>();
   readonly #occupiedCells = new Map<string, EntityId>();
+  readonly #targetGrid = new SpatialHashGrid<IndexedTowerTarget>(4);
+  readonly #targetScratch: IndexedTowerTarget[] = [];
+
+  public get size(): number {
+    return this.#towers.size;
+  }
 
   public constructor(grid: Grid) {
     this.#grid = grid;
@@ -269,6 +278,13 @@ export class WardspireTowerManager {
   } {
     const commands: DamageEnemyCommand[] = [];
     const attacks: TowerAttackEvent[] = [];
+    const grid = this.#targetGrid;
+    grid.clear();
+    this.#targetScratch.length = 0;
+    if (this.#towers.size === 0) return { commands, attacks };
+    candidates.forEach((candidate, order) => grid.insert({
+      x: candidate.enemy.position.x, z: candidate.enemy.position.y, candidate, order
+    }));
 
     for (const tower of this.#towers.values()) {
       if (tower.cooldownTicks > 0) {
@@ -292,7 +308,9 @@ export class WardspireTowerManager {
         elev: ElevationAdvantage;
       }> = [];
 
-      for (const c of candidates) {
+      const local = grid.queryRadius(tower.cell.x, tower.cell.y, baseRange * 1.36, this.#targetScratch);
+      local.sort((a, b) => a.order - b.order);
+      for (const { candidate: c } of local) {
         if (!c.hostileTo(tower.owner)) continue;
         const elev = computeElevationAdvantage(tower.cell.z, c.enemy.position.z);
         const effRange = baseRange * elev.rangeMultiplier;
@@ -360,7 +378,10 @@ export class WardspireTowerManager {
 
         // Apply direct or splash DamageEnemyCommands into Wardspire Simulation
         if (splashRadiusCells > 0) {
-          for (const other of candidates) {
+          const position = picked.candidate.enemy.position;
+          const splash = grid.queryRadius(position.x, position.y, splashRadiusCells, this.#targetScratch);
+          splash.sort((a, b) => a.order - b.order);
+          for (const { candidate: other } of splash) {
             if (!other.hostileTo(tower.owner)) continue;
             const sd = Math.hypot(
               other.enemy.position.x - picked.candidate.enemy.position.x,
