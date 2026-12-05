@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -163,7 +164,7 @@ try {
       icons: await Promise.all(files.map(async path => [path, (await fetch(path)).status])),
       worker: navigator.serviceWorker.controller?.scriptURL,
       caches: await caches.keys(),
-      shell: (await (await caches.open('zhanguo-3d-v3.0.0')).keys())
+      shell: (await (await caches.open('zhanguo-3d-v3.0.1')).keys())
         .map(request => new URL(request.url).pathname)
     };
   })()`);
@@ -172,7 +173,7 @@ try {
   assert.equal(pwa.name, '\u6218\u56fd\u70fd\u706b\u5f55 3D');
   assert(pwa.icons.every(([, status]) => status === 200));
   assert(pwa.worker?.endsWith('/sw.js'));
-  assert(pwa.caches.includes('zhanguo-3d-v3.0.0'));
+  assert(pwa.caches.includes('zhanguo-3d-v3.0.1'));
   for (const chunk of ['index-', 'scene3d-', 'three-', 'three-addons-', 'three-webgl-']) {
     assert(pwa.shell.some(path => path.includes('/assets/' + chunk) && path.endsWith('.js')));
   }
@@ -180,6 +181,46 @@ try {
   assert.deepEqual(manifest.errors, []);
   const installability = await call('Page.getInstallabilityErrors');
   assert.deepEqual(installability.installabilityErrors, []);
+
+  const mediaFiles = ['general-baiqi.webp', 'general-sunbin.webp', 'general-limu.webp',
+    'hero-banner.webp', 'bgm-warring-states.mp3'];
+  const media = await evaluate(`(async () => {
+    const cache = await caches.open('zhanguo-3d-v3.0.1');
+    return Promise.all(${JSON.stringify(mediaFiles)}.map(async file => {
+      const response = await cache.match('./assets/' + file + '?v=3.0.1');
+      const bytes = await response.arrayBuffer();
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+        byte => byte.toString(16).padStart(2, '0')).join('');
+      if (file.endsWith('.webp')) {
+        const image = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+        const dimensions = [image.width, image.height];
+        image.close();
+        return { file, hash, dimensions };
+      }
+      const ctx = new OfflineAudioContext(2, 1, 44100);
+      const audio = await ctx.decodeAudioData(bytes);
+      let peak = 0, seam = 0;
+      for (let channel = 0; channel < audio.numberOfChannels; channel++) {
+        const pcm = audio.getChannelData(channel);
+        for (const sample of pcm) peak = Math.max(peak, Math.abs(sample));
+        seam = Math.max(seam, Math.abs(pcm[0] - pcm[pcm.length - 1]));
+      }
+      return { file, hash, channels: audio.numberOfChannels, duration: audio.duration, peak, seam };
+    }));
+  })()`);
+  for (const entry of media) {
+    const source = await readFile(new URL('../public/assets/' + entry.file, import.meta.url));
+    const dist = await readFile(new URL('../dist/assets/' + entry.file, import.meta.url));
+    assert.deepEqual(dist, source);
+    assert.equal(entry.hash, createHash('sha256').update(dist).digest('hex'));
+    if (entry.dimensions) {
+      assert.deepEqual(entry.dimensions, entry.file === 'hero-banner.webp' ? [1280, 720] : [512, 512]);
+    } else {
+      assert.equal(entry.channels, 2);
+      assert.equal(entry.duration, 60);
+      assert(entry.peak > .60 && entry.peak < 1 && entry.seam < .01, JSON.stringify(entry));
+    }
+  }
 
   const samples = [];
   const stages = [1, 11, 24, 33, 41];
@@ -232,6 +273,24 @@ try {
     };
   })()`));
   assert(idle.lobbyVisible && !idle.rendererCreated && idle.prefetchMs >= idle.paintMs, JSON.stringify(idle));
+  await capture('lobby-390x844');
+
+  const playback = await evaluate(`(async () => {
+    const audio = new Audio('./assets/bgm-warring-states.mp3?v=3.0.1');
+    audio.loop = true;
+    audio.muted = true;
+    try {
+      await audio.play();
+      const deadline = performance.now() + 3500;
+      while (audio.currentTime < .1 && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      return { advanced: audio.currentTime >= .1, playing: !audio.paused };
+    } finally {
+      audio.pause();
+    }
+  })()`);
+  assert.deepEqual(playback, { advanced: true, playing: true });
 
   await call('Network.emulateNetworkConditions', {
     offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0
@@ -246,13 +305,13 @@ try {
     hook.step(50);
     return {
       rendered: hook.getRenderStats()?.geometries > 0,
-      model: (await fetch('./assets/zhanguo-pack.zgz?v=3.0.0')).status,
+      model: (await fetch('./assets/zhanguo-pack.zgz?v=3.0.1')).status,
       navigation: performance.getEntriesByType('navigation')[0].workerStart > 0
     };
   })()`);
   assert.deepEqual(offline, { rendered: true, model: 200, navigation: true });
   assert.deepEqual(exceptions, []);
-  const result = { version, angle, portrait, widths, zoom, pwa, idle, installability, samples, offline, exceptions };
+  const result = { version, angle, portrait, widths, zoom, pwa, media, idle, playback, installability, samples, offline, exceptions };
   await writeFile(join(output, 'browser-results.json'), JSON.stringify(result, null, 2) + '\n');
   console.log(JSON.stringify({ version, angle, portrait, widths, zoom, pwa, idle, restarts: samples.length, offline, output }, null, 2));
 } finally {

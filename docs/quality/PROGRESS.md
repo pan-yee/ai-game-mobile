@@ -1,4 +1,14 @@
-# Sprint 3 progress
+# Sprint 4 progress
+
+Completed 2026-12-05 on `release/commercial-polish-v1`.
+
+- Closed Q-05 with the original 60-second procedural soundtrack, three engine portraits and Xianyang/Hangu key art. Recorded generators, exact lengths, and hashes. Removed the obsolete audio sidecar.
+- Advanced the release and service-worker cache to 3.0.1. Production preview checks decode all five cached assets and compare their hashes with the build and workspace.
+- Physical mobile acceptance, hosted deployment, extended memory sampling and native Windows packaging remain pending.
+
+[Issues](ISSUES.md) · [Next actions](NEXT_ACTION.md) · [Release checklist](RELEASE_CHECKLIST.md)
+
+## Sprint 3 progress
 
 Completed 2026-12-05 on `release/commercial-polish-v1` after `803ba71` and `bf337cb`.
 

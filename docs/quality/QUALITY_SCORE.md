@@ -1,6 +1,6 @@
 # Quality score
 
-Provisional **79/100**, up from Sprint 2's 75. The rubric awards **69 points backed by scoped observations** and **10 subjective review points**. Four points were added for portrait priority, reduced initial JS, wider restart coverage and local offline PWA operation. The stock progression test improves evidence within the existing Core score. The remaining **21 points** are withheld.
+Provisional **81/100**, up from Sprint 3's 79. Sprint 4 adds one Audio point for the original soundtrack and browser decode, and one Release point for verified commercial media provenance. The rubric awards **71 points backed by scoped observations** and **10 subjective review points**.
 
 | Area | Maximum | Objective | Subjective | Awarded | Basis and points withheld |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -10,8 +10,8 @@ Provisional **79/100**, up from Sprint 2's 75. The rubric awards **69 points bac
 | UI | 10 | 6 | 3 | 9 | Pause and resume plus visible first-run guide actions at 360/390/420 px. Physical touch, landscape and accessibility checks open. |
 | Perf | 15 | 11 | 0 | 11 | Smaller initial JS, deferred renderer, threshold checks and CPU samples. Physical cold load, GPU frame pacing and thermals open. |
 | Stability | 15 | 13 | 0 | 13 | Engine soak and 15 bounded browser restarts across chapters. Long-session heap and driver measurements open. |
-| Audio | 5 | 3 | 0 | 3 | 500-request voice-cap check. Physical mix, autoplay and soundtrack rights open. |
-| Release | 5 | 3 | 0 | 3 | Audited static output, local installability and offline battle. Deployment, commercial media, native install UI and Windows packaging open. |
-| **Total** | **100** | **69** | **10** | **79** | **21 withheld.** |
+| Audio | 5 | 4 | 0 | 4 | Voice-cap check, original stereo loop, decoded peak and seam check. Physical mix and autoplay acceptance open. |
+| Release | 5 | 4 | 0 | 4 | Audited static output and cleared media, local installability and offline battle. Hosted deployment, physical install UI and native Windows packaging open. |
+| **Total** | **100** | **71** | **10** | **81** | **19 withheld.** |
 
 [Tests](TEST_REPORT.md) · [Performance](PERFORMANCE_REPORT.md) · [Visual review](VISUAL_REPORT.md) · [Release gates](RELEASE_CHECKLIST.md)

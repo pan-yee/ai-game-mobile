@@ -165,7 +165,7 @@ describe('production PWA integrity', () => {
     };
     const caches = {
       open: vi.fn(async () => cache),
-      keys: async () => ['zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'another-app'],
+      keys: async () => ['zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'another-app'],
       delete: vi.fn()
     };
     const fetch = vi.fn(async () => new Response('network shell'));
@@ -186,7 +186,7 @@ describe('production PWA integrity', () => {
       expect.objectContaining({ url: indexUrl, cache: 'reload' }),
       expect.objectContaining({ url: scope + 'icons/icon-512.png' })
     ]));
-    expect(caches.delete.mock.calls).toEqual([['zhanguo-3d-v2']]);
+    expect(caches.delete.mock.calls).toEqual([['zhanguo-3d-v2'], ['zhanguo-3d-v3.0.0']]);
     expect(claim).toHaveBeenCalledOnce();
     function request(url: string, mode = 'same-origin', method = 'GET') {
       let response: Promise<Response> | undefined;

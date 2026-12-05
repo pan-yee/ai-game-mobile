@@ -5,4 +5,4 @@
 - The stock CPU benchmark runs 80 timed ticks per population. Three.js downloads after initial Lobby paint or on Start, and first battle still pays for renderer initialization. Physical-device cold-load, frame pacing and thermal limits remain open.
 - The first-run and zoom captures cover emulated portrait on a desktop Vulkan GPU. Physical touch, safe areas, landscape, shorter viewports, and all-chapter art review remain open.
 - Local Chromium verified PWA installability and offline battle launch after cache activation. First setup requires a connection. Native install UI, iOS standalone, storage eviction and real CDN update behavior remain open.
-- Commercial distribution still requires rights evidence for the four WebPs and BGM. Mocked audio voice-cap results leave device autoplay, actual mix and BGM playback open. Native Windows packaging is a separate target.
+- Edge decodes the original stereo soundtrack and the generated WebPs from production cache. Physical-device autoplay, in-game mix and loop listening acceptance remain open. Native Windows `.exe` packaging and signing are a separate target.
