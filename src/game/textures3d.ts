@@ -55,7 +55,7 @@ function periodicNoise(u: number, v: number, frequency: number) {
   return mix(mix(sample(0, 0), sample(1, 0), sx), mix(sample(0, 1), sample(1, 1), sx), sy);
 }
 
-export type ReliefSurface = 'stoneBrick' | 'roofTile' | 'timberWood' | 'bronzeMetal' | 'flagstone' | 'snow' | 'cliffRock';
+export type ReliefSurface = 'stoneBrick' | 'roofTile' | 'timberWood' | 'bronzeMetal' | 'flagstone' | 'snow' | 'cliffRock' | 'meadow' | 'leafCluster';
 const reliefPairs = new Map<ReliefSurface, { albedo: THREE.DataTexture; normalMap: THREE.DataTexture }>();
 
 function pixelTexture(data: Uint8Array, size: number, color: boolean, repeat: boolean) {
@@ -130,6 +130,23 @@ export function createReliefTextures(kind: ReliefSurface) {
           relief = 0.5 - engraving * 0.42 + brushed * 0.035;
           break;
         }
+        case 'meadow': {
+          const patches = periodicNoise(u, v, 4) * 0.7 + wear * 0.3;
+          const blades = periodicNoise(u, v, 53);
+          const grass = smooth(patches + (blades - 0.5) * 0.13, 0.29, 0.65);
+          const grain = (blades - 0.5) * 27 + fine * 14;
+          rgb = [132 - grass * 52 + grain, 118 + grass * 13 + grain, 81 - grass * 15 + grain];
+          relief = grass * 0.22 + wear * 0.12 + blades * 0.24 + fine * 0.035;
+          break;
+        }
+        case 'leafCluster': {
+          const clusters = periodicNoise(u, v, 26);
+          const speckle = periodicNoise(u, v, 61);
+          const value = 218 + clusters * 27 + speckle * 10;
+          rgb = [value, value, value];
+          relief = clusters * 0.29 + speckle * 0.13;
+          break;
+        }
         case 'snow': {
           const glint = Math.max(0, fine) ** 3 * 95;
           rgb = [215 + wear * 18 + glint, 230 + wear * 14 + glint, 246 + glint];
@@ -200,42 +217,25 @@ export function surfaceNormalMap(surface: Surface) {
   return kind ? createReliefTextures(kind).normalMap : null;
 }
 
-let fireBloom: THREE.DataTexture | undefined;
-export function createFireBloomTexture() {
-  if (fireBloom) return fireBloom;
+const fireBlooms = new Map<'fire' | 'neutral', THREE.DataTexture>();
+export function createFireBloomTexture(tint: 'fire' | 'neutral' = 'fire') {
+  const cached = fireBlooms.get(tint);
+  if (cached) return cached;
   const size = 64;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const r = Math.min(1, Math.hypot((x + 0.5) / size - 0.5, (y + 0.5) / size - 0.5) * 2);
       const i = (y * size + x) * 4;
-      data[i] = Math.round(255 - r * 101);
-      data[i + 1] = Math.round(213 * (1 - r) ** 2 + 5);
-      data[i + 2] = Math.round(106 * (1 - r) ** 3 + 14);
+      data[i] = tint === 'neutral' ? 255 : Math.round(255 - r * 101);
+      data[i + 1] = tint === 'neutral' ? 255 : Math.round(213 * (1 - r) ** 2 + 5);
+      data[i + 2] = tint === 'neutral' ? 255 : Math.round(106 * (1 - r) ** 3 + 14);
       data[i + 3] = Math.round(218 * (1 - r) ** 2.6);
     }
   }
-  return fireBloom = pixelTexture(data, size, true, false);
-}
-
-function paintMeadow(ctx: CanvasRenderingContext2D) {
-  const image = ctx.createImageData(SIZE, SIZE);
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
-      const u = x / SIZE;
-      const v = y / SIZE;
-      const grain = hash(x, y) - 0.5;
-      const patches = periodicNoise(u, v, 5) * 0.68 + periodicNoise(u, v, 17) * 0.32;
-      const flecks = periodicNoise(u, v, 63);
-      const value = 209 + 61 * (patches - 0.5) + 23 * (flecks - 0.5) + grain * 15 + (flecks > 0.87 ? 21 : 0);
-      const i = 4 * (y * SIZE + x);
-      image.data[i] = value - 5 + patches * 10;
-      image.data[i + 1] = value + 8;
-      image.data[i + 2] = value - 3 - patches * 17;
-      image.data[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(image, 0, 0);
+  const texture = pixelTexture(data, size, true, false);
+  fireBlooms.set(tint, texture);
+  return texture;
 }
 
 export function createFlagstonePlazaTexture() {
@@ -243,7 +243,7 @@ export function createFlagstonePlazaTexture() {
 }
 
 export function createMeadowGrassTexture() {
-  return makeTexture('meadowGrass', paintMeadow, true);
+  return createReliefTextures('meadow').albedo;
 }
 
 export function createContactAOTexture() {
