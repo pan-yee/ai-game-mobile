@@ -190,6 +190,7 @@ function renderHeroUltIconHtml(generalId: GeneralId): string {
 }
 
 const SIEGE_BANNER_SVG = `<svg class="pad-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M8 4.5V23.5" stroke="#ffe082" stroke-width="2.2" stroke-linecap="round"/><path d="M9.5 6H21.5L18.5 10.5L21.5 15H9.5V6Z" fill="#c9362b" stroke="#ffd878" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+const COMBO_BLADE_SVG = `<svg class="combo-svg-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3.5 14.5L14 4M11 3.5H14.5V7" stroke="#fff0b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.5 14.5L4 4M7 3.5H3.5V7" stroke="#ffd066" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 function renderStageTrapIconHtml(id: string): string {
   switch (id) {
@@ -1908,10 +1909,16 @@ function syncBattleHud(): void {
     lastBossHpPct = 100;
   }
 
-  // Kill Combo pill & Fever Mode screen aura!
+  // Kill Combo pill (3 escalating tiers with bespoke crossed-blade SVG) & Fever Mode screen aura!
   if (engine.killCombo >= 3) {
     hudComboEl.classList.remove('hidden');
-    hudComboEl.textContent = `🔥 ${engine.killCombo} 连斩`;
+    const tier = engine.killCombo >= 25 ? '3' : engine.killCombo >= 10 ? '2' : '1';
+    const suffix = engine.killCombo >= 25 ? '连斩·无双' : engine.killCombo >= 10 ? '连斩·破竹' : '连斩';
+    hudComboEl.dataset.tier = tier;
+    if (hudComboEl.dataset.prev !== `${engine.killCombo}:${tier}`) {
+      hudComboEl.dataset.prev = `${engine.killCombo}:${tier}`;
+      hudComboEl.innerHTML = `${COMBO_BLADE_SVG}<span>${engine.killCombo} ${suffix}</span>`;
+    }
     if (engine.killCombo > lastShownKillCombo) {
       hudComboEl.classList.remove('combo-pop');
       void hudComboEl.offsetWidth;
@@ -1920,12 +1927,13 @@ function syncBattleHud(): void {
     lastShownKillCombo = engine.killCombo;
   } else {
     hudComboEl.classList.add('hidden');
+    delete hudComboEl.dataset.prev;
     lastShownKillCombo = 0;
   }
 
   if (engine.feverTimer > 0) {
     feverOverlayEl.classList.remove('hidden');
-    feverPillEl.textContent = `🔥 战意沸腾 ${Math.ceil(engine.feverTimer)}s · 攻速+45% 爆币+50%`;
+    feverPillEl.textContent = `✦ 战意沸腾 ${Math.ceil(engine.feverTimer)}s · 攻速+45% 爆币+50%`;
   } else {
     feverOverlayEl.classList.add('hidden');
   }
@@ -2717,10 +2725,15 @@ function openResultModal(
   quote.classList.toggle('hidden', engine.mode !== 'campaign');
   const speakerName = line.speaker === '白起' ? GENERAL_PROFILES[engine.generalId].name : line.speaker;
   quote.textContent = `${speakerName}：「${line.text}」`;
-  const starStr = victory ? ` ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}` : '';
-  banner.textContent = victory
-    ? `第${engine.stage.id}关大捷 · ${engine.stage.name}${starStr}`
-    : `第${engine.stage.id}关血战 · 虽败犹荣`;
+  if (victory) {
+    const starSpans = [0, 1, 2].map((idx) => {
+      const earned = idx < stars;
+      return `<span class="result-star-pop${earned ? ' earned' : ''}" style="--star-delay:${(0.12 + idx * 0.16).toFixed(2)}s">${earned ? '★' : '☆'}</span>`;
+    }).join('');
+    banner.innerHTML = `第${engine.stage.id}关大捷 · ${engine.stage.name} <span class="result-stars-inline">${starSpans}</span>`;
+  } else {
+    banner.textContent = `第${engine.stage.id}关血战 · 虽败犹荣`;
+  }
   sub.textContent = victory
     ? `守住王城，拔除 ${stats.campsDestroyed} 座敌营，关隘安然无恙！`
     : `${waveProgress} · 速往变法科技馆强军再战！`;
