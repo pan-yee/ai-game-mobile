@@ -2867,7 +2867,8 @@ body,
     white-space: nowrap;
   }
 
-  .battle-toast {
+  .battle-toast,
+  #action-spotlight {
     top: calc(max(8px, env(safe-area-inset-top)) + 96px) !important;
     left: max(8px, env(safe-area-inset-left)) !important;
     right: 90px !important;
@@ -2875,6 +2876,9 @@ body,
     padding: 4px 10px !important;
     font-size: 11px !important;
     max-width: calc(100vw - 98px) !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
     border-radius: 999px !important;
     background: rgba(18, 22, 18, 0.80) !important;
   }

@@ -527,6 +527,8 @@ export class War3DScene {
   private animatedSceneProps: AnimatedSceneProp[] = [];
   private stageTrapBeacon?: THREE.Group;
   private stageTrapKillRing?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private readonly invasionChevrons: Array<{ campId: string; mesh: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>; phase: number }> = [];
+  private readonly ascensionBeams: Array<{ mesh: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>; life: number; maxLife: number }> = [];
   private heroModel?: ReturnType<typeof bindMount>;
   private mountedHero?: ReturnType<typeof buildMountedWarringGeneral>;
   private renderedGeneral?: GeneralId;
@@ -1611,13 +1613,17 @@ export class War3DScene {
 
   // ==================== 5. FLOATING POPUPS, WEATHER & DUST JUICE ====================
   spawnDamagePopup(x: number, z: number, amount: number, isCrit: boolean): void {
-    if (isCrit) this.spawnHitSparks(x, 1.15, z, 0xffd25a, 4);
+    const isHeavyExec = isCrit && amount >= 65;
+    if (isCrit) {
+      this.spawnHitSparks(x, 1.15, z, isHeavyExec ? 0xff4e38 : 0xffd25a, isHeavyExec ? 6 : 4);
+      if (isHeavyExec) this.spawnHitSparks(x, 1.35, z, 0xffe26a, 3);
+    }
     if (!this.engine.meta.settings.showDamageNumbers) return;
     this.spawnPopup(
       x + (Math.random() - 0.5) * 0.6,
-      isCrit ? 2.5 : 2.1,
+      isCrit ? 2.55 : 2.1,
       z + (Math.random() - 0.5) * 0.6,
-      isCrit ? `💥 -${amount}` : `-${amount}`,
+      isHeavyExec ? `⚔️ 斩杀 -${amount}` : isCrit ? `💥 -${amount}` : `-${amount}`,
       isCrit ? 'crit' : 'dmg'
     );
   }
@@ -1871,6 +1877,56 @@ export class War3DScene {
       killRing.visible = false;
       this.scene.add(killRing);
       this.stageTrapKillRing = killRing;
+    }
+    for (const item of this.invasionChevrons) {
+      item.mesh.removeFromParent();
+      item.mesh.geometry.dispose();
+      item.mesh.material.dispose();
+    }
+    this.invasionChevrons.length = 0;
+    for (const beam of this.ascensionBeams) {
+      beam.mesh.removeFromParent();
+      beam.mesh.geometry.dispose();
+      beam.mesh.material.dispose();
+    }
+    this.ascensionBeams.length = 0;
+    // Build 3D directional crimson runway chevrons on every active enemy camp road entrance for wave-prep telegraphing!
+    const chevronShape = new THREE.Shape([
+      new THREE.Vector2(0, 0.58),
+      new THREE.Vector2(0.54, -0.18),
+      new THREE.Vector2(0.32, -0.34),
+      new THREE.Vector2(0, 0.14),
+      new THREE.Vector2(-0.32, -0.34),
+      new THREE.Vector2(-0.54, -0.18)
+    ]);
+    for (const camp of this.engine.camps) {
+      const path = this.engine.pathsById.get(camp.roadId);
+      if (!path || path.waypoints.length < 2) continue;
+      const p0 = gridToWorld(path.waypoints[0].x, path.waypoints[0].y);
+      const p1 = gridToWorld(path.waypoints[1].x, path.waypoints[1].y);
+      const dx = p1.x - p0.x;
+      const dz = p1.z - p0.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = dx / len;
+      const nz = dz / len;
+      const yaw = Math.atan2(nx, nz);
+      for (let k = 0; k < 3; k++) {
+        const dist = 2.6 + k * 1.85;
+        const cx = p0.x + nx * dist;
+        const cz = p0.z + nz * dist;
+        const geo = new THREE.ShapeGeometry(chevronShape);
+        geo.rotateX(-Math.PI / 2);
+        const mat = new THREE.MeshBasicMaterial({
+          color: 0xff5a36, transparent: true, opacity: 0.72,
+          depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(cx, 0.095, cz);
+        mesh.rotation.y = yaw;
+        mesh.visible = false;
+        this.scene.add(mesh);
+        this.invasionChevrons.push({ campId: camp.id, mesh, phase: k * 0.9 });
+      }
     }
     this.siegeVfx.reset();
     this.unitBlobShadows.count = 0;
@@ -2829,7 +2885,25 @@ export class War3DScene {
         if (pad.kind) {
           vis.popTimer = 0.36;
           if (hadPrev) {
-            this.spawnPopup(pad.x, vis.hillH + 3.85, pad.z, `🏯 ${PAD_CONFIGS[pad.kind].shortName} Lv.${pad.level}`, 'build');
+            const isMax = pad.level >= 3;
+            this.spawnPopup(
+              pad.x, vis.hillH + 3.85, pad.z,
+              isMax ? `👑 满级 · ${PAD_CONFIGS[pad.kind].shortName}` : `🏯 ${PAD_CONFIGS[pad.kind].shortName} Lv.${pad.level}`,
+              'build'
+            );
+            this.spawnHitSparks(pad.x, vis.hillH + 1.8, pad.z, isMax ? 0xffe46b : 0xffc660, isMax ? 10 : 4);
+            if (isMax) {
+              const beam = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.95, 1.48, 7.2, 16, 1, true),
+                new THREE.MeshBasicMaterial({
+                  color: 0xffe27a, transparent: true, opacity: 0.56,
+                  depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+                })
+              );
+              beam.position.set(pad.x, vis.hillH + 3.6, pad.z);
+              this.scene.add(beam);
+              this.ascensionBeams.push({ mesh: beam, life: 0, maxLife: 0.68 });
+            }
           }
         }
       }
@@ -2920,6 +2994,9 @@ export class War3DScene {
       }
       vis.labelObj.visible = !camp.destroyed;
       vis.intactGroup.scale.y = camp.captured ? 1 : 1 + camp.hitFlash * 0.018;
+      if (!camp.destroyed && !camp.captured && camp.hitFlash > 0.78 && this.frameNo % 3 === 0) {
+        this.spawnHitSparks(camp.x, 1.4, camp.z, 0xff9a38, 3);
+      }
       if (vis.occupation.visible !== camp.captured) {
         vis.occupation.visible = camp.captured;
         vis.hoistTimer = camp.captured ? 0 : -1;
@@ -2995,6 +3072,33 @@ export class War3DScene {
     this.syncAutoRoute(t);
     this.syncManualMarkers(t);
     this.updateJuice(animDt);
+    // Animate 3D wave-prep invasion chevrons & Lv.3 tower ascension light pillars
+    const showInvasion = (!this.engine.waveActive && this.engine.hasUpcomingWave && !this.engine.preBattleBriefingHold)
+      || this.engine.activeBoss !== null;
+    for (const item of this.invasionChevrons) {
+      const camp = this.engine.camps.find(c => c.id === item.campId);
+      const active = showInvasion && !!camp && !camp.destroyed && !camp.captured;
+      item.mesh.visible = active;
+      if (active) {
+        const wave = 0.5 + 0.5 * Math.sin(t * 7.2 - item.phase);
+        item.mesh.material.opacity = 0.22 + wave * 0.62;
+        item.mesh.scale.setScalar(0.88 + wave * 0.24);
+      }
+    }
+    for (let i = this.ascensionBeams.length - 1; i >= 0; i--) {
+      const beam = this.ascensionBeams[i];
+      beam.life += realDt;
+      if (beam.life >= beam.maxLife) {
+        beam.mesh.removeFromParent();
+        beam.mesh.geometry.dispose();
+        beam.mesh.material.dispose();
+        this.ascensionBeams.splice(i, 1);
+        continue;
+      }
+      const u = beam.life / beam.maxLife;
+      beam.mesh.scale.set(1 + u * 0.45, 1 + u * 0.25, 1 + u * 0.45);
+      beam.mesh.material.opacity = 0.56 * (1 - u) * (1 - u);
+    }
     this.updateWeather(animDt, t);
 
     this.contactBatch?.update();

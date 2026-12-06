@@ -665,6 +665,13 @@ function drawMinimap(): void {
     if (c.captured) {
       minimapCtx.fillStyle = '#184534';
       minimapCtx.fillRect(pt.x - 1, pt.y - 1, 2, 2);
+    } else if (!engine.waveActive && engine.hasUpcomingWave && !engine.preBattleBriefingHold) {
+      const pulse = 0.5 + 0.5 * Math.sin(engine.time * 7);
+      minimapCtx.strokeStyle = `rgba(255, 98, 64, ${0.4 + pulse * 0.55})`;
+      minimapCtx.lineWidth = 1.5;
+      minimapCtx.beginPath();
+      minimapCtx.arc(pt.x, pt.y, 6 + pulse * 3, 0, Math.PI * 2);
+      minimapCtx.stroke();
     }
   }
 
