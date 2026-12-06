@@ -48,12 +48,12 @@ export class SiegeVfxSystem {
     this.makeBatch(scene, 'trail', new THREE.PlaneGeometry(1, 1), 160, 0xffbd52, fire, true);
     this.makeBatch(scene, 'morale', new THREE.RingGeometry(0.87, 1, 40), 24, 0xc38aff, undefined, true);
     this.makeBatch(scene, 'stone', new THREE.IcosahedronGeometry(0.53, 1), 48, 0x746558);
-    this.makeBatch(scene, 'log', new THREE.CylinderGeometry(0.22, 0.26, 1.7, 8), 24, 0x6e3f22);
+    this.makeBatch(scene, 'log', new THREE.CylinderGeometry(0.22, 0.26, 1.7, 8), 48, 0x6e3f22);
     this.makeBatch(scene, 'wood', new THREE.BoxGeometry(0.11, 0.85, 0.18), 112, 0xb58548);
     this.makeBatch(scene, 'spike', new THREE.ConeGeometry(0.12, 0.8, 4), 80, 0x8d7961);
     this.makeBatch(scene, 'ring', new THREE.RingGeometry(0.87, 1, 40), 32, 0xffc176, undefined, true);
-    this.makeBatch(scene, 'fire', new THREE.PlaneGeometry(1, 1), 128, 0xffffff, fire, true);
-    this.makeBatch(scene, 'smoke', new THREE.PlaneGeometry(1, 1), 96, 0xffffff, smoke);
+    this.makeBatch(scene, 'fire', new THREE.PlaneGeometry(1, 1), 192, 0xffffff, fire, true);
+    this.makeBatch(scene, 'smoke', new THREE.PlaneGeometry(1, 1), 128, 0xffffff, smoke);
     this.makeBatch(scene, 'foam', new THREE.PlaneGeometry(1, 1), 80, 0xffffff, foam);
     this.makeBatch(scene, 'oil', new THREE.PlaneGeometry(1, 1), 64, 0xffffff, oil);
     this.makeBatch(scene, 'crater', new THREE.PlaneGeometry(1, 1), 48, 0xffffff, scorched);
@@ -97,9 +97,13 @@ export class SiegeVfxSystem {
       motion: 'ground', age: 0, life: 0, delay: 0, from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, size: 1, arc: 0, seed: 0, trail: 0
     }));
     const batch: Batch = { mesh, pool, active: 0 };
-    if (shape === 'smoke' || shape === 'fire' || shape === 'ring' || shape === 'morale') {
+    if (
+      shape === 'smoke' || shape === 'fire' || shape === 'ring' || shape === 'morale' ||
+      shape === 'oil' || shape === 'crater' || shape === 'foam' || shape === 'trail' || shape === 'wave'
+    ) {
       batch.opacity = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute('particleOpacity', batch.opacity);
+      material.customProgramCacheKey = () => 'siege-vfx-opacity';
       material.onBeforeCompile = shader => {
         shader.vertexShader = 'attribute float particleOpacity; varying float vParticleOpacity;\n' +
           shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvParticleOpacity = particleOpacity;');
@@ -113,8 +117,31 @@ export class SiegeVfxSystem {
   private add(shape: Shape, motion: Motion, from: SiegePoint, to: SiegePoint, life: number,
     size: number, arc = 0, delay = 0, road?: readonly SiegePoint[]): void {
     const batch = this.batches.get(shape)!;
-    if (batch.active === batch.pool.length) return;
-    const p = batch.pool[batch.active++];
+    let p: Particle;
+    if (batch.active === batch.pool.length) {
+      if (motion === 'hearth') return;
+      // Ring-buffer eviction: evict oldest ambient hearth particle first, else oldest combat particle.
+      let evictIdx = -1;
+      let oldestHearthAge = -Infinity;
+      let oldestAnyIdx = 0;
+      let oldestAnyProgress = -Infinity;
+      for (let i = 0; i < batch.active; i++) {
+        const cand = batch.pool[i];
+        const effAge = cand.age - cand.delay;
+        const progress = effAge / Math.max(0.01, cand.life);
+        if (cand.motion === 'hearth' && effAge > oldestHearthAge) {
+          oldestHearthAge = effAge;
+          evictIdx = i;
+        }
+        if (progress > oldestAnyProgress) {
+          oldestAnyProgress = progress;
+          oldestAnyIdx = i;
+        }
+      }
+      p = batch.pool[evictIdx >= 0 ? evictIdx : oldestAnyIdx];
+    } else {
+      p = batch.pool[batch.active++];
+    }
     p.motion = motion;
     p.age = 0;
     p.life = life;
@@ -156,7 +183,7 @@ export class SiegeVfxSystem {
   spawnOilFireCarpet(road: readonly SiegePoint[]): void {
     for (let i = 1; i <= 9; i++) {
       const point = siegeRoadPoint(road, i / 10);
-      if (Math.hypot(point.x, point.z) < 3 || Math.hypot(point.x, point.z) > 13) continue;
+      if (Math.hypot(point.x, point.z) < 3) continue;
       this.add('oil', 'ground', point, point, 7, 3.8);
       this.add('fire', 'drift', { ...point, y: 0.6 }, { ...point, y: 1.3 }, 7, 2.4, 1, i * 0.06);
       this.add('fire', 'drift', { x: point.x + 0.55, z: point.z, y: 0.5 }, { ...point, y: 1.25 }, 7, 1.8, 1, i * 0.06);
@@ -281,7 +308,6 @@ export class SiegeVfxSystem {
       case 'traps':
         for (let i = 1; i <= 12; i++) {
           const point = siegeRoadPoint(road, i / 13);
-          if (event.kind === 'traps' && Math.hypot(point.x, point.z) > 13) continue;
           this.add('spike', 'ground', { ...point, y: 0.42 }, point, event.kind === 'caltrops' ? 8 : 7, 1.15);
           this.add('log', 'ground', { x: point.x + 0.48, z: point.z, y: 0.22 }, point, event.kind === 'caltrops' ? 8 : 7, 0.75);
         }
@@ -289,7 +315,7 @@ export class SiegeVfxSystem {
       case 'barrier':
         for (let i = 0; i < 18; i++) {
           const angle = i * Math.PI / 9;
-          const p = { x: Math.cos(angle) * 4.4, z: Math.sin(angle) * 4.4, y: 1.2 };
+          const p = { x: from.x + Math.cos(angle) * 4.4, z: from.z + Math.sin(angle) * 4.4, y: (from.y ?? 0) + 1.2 };
           this.add('fire', 'drift', p, p, 5, 3.5, 1);
         }
         this.add('ring', 'ground', from, from, 0.95, 9);
@@ -383,14 +409,33 @@ export class SiegeVfxSystem {
         if (shape === 'smoke' || shape === 'foam' || shape === 'fire' || shape === 'trail') {
           obj.quaternion.copy(camera.quaternion);
           obj.rotateZ(p.seed * 6 + t * 0.7);
-          const fade = p.motion === 'hearth' ? 1 : Math.min(1, (1 - t) * 5);
-          scale *= fade * (shape === 'fire' ? 0.82 + 0.18 * Math.sin(age * 19 + p.seed * 38) : 0.6 + t * 0.65);
+          if (shape === 'smoke') {
+            scale *= 0.65 + t * 0.78;
+          } else {
+            const fade = p.motion === 'hearth' ? 1 : Math.min(1, (1 - t) * 4.5);
+            scale *= fade * (shape === 'fire' ? 0.82 + 0.18 * Math.sin(age * 19 + p.seed * 38) : 0.65 + t * 0.6);
+          }
         }
         if (batch.opacity) {
-          const opacity = p.motion === 'hearth'
-            ? Math.min(1, t * 9) * (1 - t) * (shape === 'smoke' ? 0.45 : 0.95)
-            : shape === 'ring' || shape === 'morale' ? 0.68 * (1 - t) ** 2 : 1;
-          batch.opacity.setX(visible, opacity);
+          let opacity = 1;
+          if (p.motion === 'hearth') {
+            opacity = THREE.MathUtils.smoothstep(t, 0, 0.12) * Math.pow(1 - t, 1.25) * (shape === 'smoke' ? 0.45 : 0.95);
+          } else if (shape === 'ring' || shape === 'morale') {
+            opacity = 0.68 * (1 - t) ** 2;
+          } else if (shape === 'smoke') {
+            opacity = THREE.MathUtils.smoothstep(t, 0, 0.14) * Math.pow(1 - t, 1.4) * 0.85;
+          } else if (shape === 'oil' || shape === 'crater') {
+            const fadeIn = THREE.MathUtils.smoothstep(t, 0, 0.08);
+            const fadeOut = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
+            opacity = fadeIn * fadeOut;
+          } else if (shape === 'wave') {
+            const fadeIn = THREE.MathUtils.smoothstep(t, 0, 0.1);
+            const fadeOut = t > 0.8 ? 1 - (t - 0.8) / 0.2 : 1;
+            opacity = fadeIn * fadeOut;
+          } else {
+            opacity = THREE.MathUtils.smoothstep(t, 0, 0.1) * Math.pow(1 - t, 1.25);
+          }
+          batch.opacity.setX(visible, Math.max(0, Math.min(1, opacity)));
         }
         obj.scale.setScalar(scale);
         if (shape === 'wave') obj.scale.set(scale * 1.7, scale * (0.65 + 0.13 * Math.sin(age * 12)), scale * 0.51);

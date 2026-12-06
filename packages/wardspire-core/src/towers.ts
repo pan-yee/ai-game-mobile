@@ -13,7 +13,7 @@ type IndexedTowerTarget = { x: number; z: number; candidate: TowerTargetCandidat
 
 export type GridTowerKind = "crossbow" | "catapult" | "beacon";
 
-export type TargetingMode = "first" | "strongest" | "closest";
+export type TargetingMode = "first" | "strongest" | "weakest" | "closest";
 
 export interface ElevationAdvantage {
   readonly deltaZ: number;
@@ -50,6 +50,7 @@ export interface TowerAttackEvent {
   readonly level: number;
   readonly from: WorldPosition;
   readonly targetId: EntityId;
+  readonly hitEnemyIds: readonly EntityId[];
   readonly targetPosition: WorldPosition;
   readonly damage: number;
   readonly splashRadiusCells: number;
@@ -85,40 +86,43 @@ export interface TowerTickModifiers {
 
 export const MAX_GRID_TOWER_LEVEL = 3;
 
-const TOWER_BASE_STATS: Record<
-  GridTowerKind,
-  {
-    readonly rangeCells: number;
-    readonly damage: number;
-    readonly cooldownTicks: number;
-    readonly splashCells: number;
-    readonly slowTicks: number;
-    readonly burnTicks: number;
-  }
-> = {
+export interface GridTowerBaseStat {
+  readonly rangeCells: number;
+  readonly damage: number;
+  readonly damagePerLevel: number;
+  readonly cooldownTicks: number;
+  readonly splashCells: number;
+  readonly slowTicks: number;
+  readonly burnTicks: number;
+}
+
+export const TOWER_BASE_STATS: Readonly<Record<GridTowerKind, GridTowerBaseStat>> = {
   crossbow: {
-    rangeCells: 4.2,
-    damage: 4,
+    rangeCells: 4.5,
+    damage: 14,
+    damagePerLevel: 6,
     cooldownTicks: 14, // 0.7s @ 20Hz
     splashCells: 0,
     slowTicks: 0,
     burnTicks: 0,
   },
   catapult: {
-    rangeCells: 5.8,
-    damage: 11,
-    cooldownTicks: 42, // 2.1s @ 20Hz
-    splashCells: 1.55,
+    rangeCells: 6.0,
+    damage: 34,
+    damagePerLevel: 14,
+    cooldownTicks: 40, // 2.0s @ 20Hz
+    splashCells: 1.7,
     slowTicks: 0,
     burnTicks: 40,
   },
   beacon: {
-    rangeCells: 4.5,
-    damage: 2,
+    rangeCells: 4.8,
+    damage: 11,
+    damagePerLevel: 5,
     cooldownTicks: 24, // 1.2s @ 20Hz
-    splashCells: 1.8,
+    splashCells: 2.0,
     slowTicks: 50, // 2.5s slow aura
-    burnTicks: 0,
+    burnTicks: 30, // 1.5s base burn (#049)
   },
 };
 
@@ -260,6 +264,13 @@ export class WardspireTowerManager {
     return true;
   }
 
+  public recordKill(towerIdRaw: string): void {
+    const idRes = createEntityId(towerIdRaw);
+    if (!idRes.ok) return;
+    const tower = this.#towers.get(idRes.value);
+    if (tower) tower.totalKills += 1;
+  }
+
   public getAtCell(cell: CellAddress): GridTowerSnapshot | undefined {
     const id = this.#occupiedCells.get(cellKey(cell));
     if (!id) return undefined;
@@ -345,6 +356,9 @@ export class WardspireTowerManager {
         if (tower.targeting === "strongest") {
           return b.candidate.enemy.hitPoints - a.candidate.enemy.hitPoints;
         }
+        if (tower.targeting === "weakest") {
+          return a.candidate.enemy.hitPoints - b.candidate.enemy.hitPoints;
+        }
         if (tower.targeting === "closest") {
           return a.dist - b.dist;
         }
@@ -356,41 +370,22 @@ export class WardspireTowerManager {
           ? tower.level + (mods.extraBolts ?? 0)
           : 1;
 
-      const split = tower.kind === "crossbow" ? Math.min(mods.splitBolts ?? 0, Math.max(0, inRange.length - shots)) : 0;
-      for (let s = 0; s < shots + split; s += 1) {
-        const picked = inRange[s % inRange.length];
-        if (!picked) break;
+      const emitShot = (
+        picked: (typeof inRange)[number],
+        damageScale = 1,
+      ): void => {
         const rawDmg =
-          (base.damage + (tower.level - 1) * (tower.kind === "catapult" ? 5 : 2)) *
+          (base.damage + (tower.level - 1) * base.damagePerLevel) *
           picked.elev.damageMultiplier *
-          damageMult;
+          damageMult *
+          damageScale;
         const damage = Math.max(1, Math.round(rawDmg));
         const splashRadiusCells =
           base.splashCells > 0
             ? (base.splashCells + (tower.level - 1) * 0.32) * splashMult * (tower.kind === "beacon" ? mods.beaconSplashMult ?? 1 : 1)
             : 0;
 
-        attacks.push(
-          Object.freeze({
-            tick,
-            towerId: tower.id,
-            owner: tower.owner,
-            kind: tower.kind,
-            level: tower.level,
-            from: Object.freeze({
-              x: tower.cell.x,
-              y: tower.cell.y,
-              z: tower.cell.z,
-            }),
-            targetId: picked.candidate.enemy.id,
-            targetPosition: picked.candidate.enemy.position,
-            damage,
-            splashRadiusCells,
-            slowTicks: base.slowTicks > 0 ? base.slowTicks + (tower.level - 1) * 14 : 0,
-            burnTicks: base.burnTicks > 0 ? base.burnTicks + (tower.level - 1) * 15 : 0,
-            elevationBonus: picked.elev,
-          }),
-        );
+        const hitEnemyIds: EntityId[] = [];
 
         // Apply direct or splash DamageEnemyCommands into Wardspire Simulation
         if (splashRadiusCells > 0) {
@@ -405,6 +400,7 @@ export class WardspireTowerManager {
             );
             if (sd <= splashRadiusCells) {
               const falloff = 1 - (sd / splashRadiusCells) * 0.35;
+              hitEnemyIds.push(other.enemy.id);
               commands.push({
                 type: "damage-enemy",
                 enemyId: other.enemy.id,
@@ -412,12 +408,89 @@ export class WardspireTowerManager {
               });
             }
           }
+          if (hitEnemyIds.length === 0) {
+            hitEnemyIds.push(picked.candidate.enemy.id);
+          }
         } else {
+          hitEnemyIds.push(picked.candidate.enemy.id);
           commands.push({
             type: "damage-enemy",
             enemyId: picked.candidate.enemy.id,
             amount: mods.onDamage?.(tower.kind, picked.candidate.enemy.id, damage) ?? damage,
           });
+        }
+
+        attacks.push(
+          Object.freeze({
+            tick,
+            towerId: tower.id,
+            owner: tower.owner,
+            kind: tower.kind,
+            level: tower.level,
+            from: Object.freeze({
+              x: tower.cell.x,
+              y: tower.cell.y,
+              z: tower.cell.z,
+            }),
+            targetId: picked.candidate.enemy.id,
+            hitEnemyIds: Object.freeze(hitEnemyIds),
+            targetPosition: picked.candidate.enemy.position,
+            damage,
+            splashRadiusCells,
+            slowTicks: base.slowTicks > 0 ? base.slowTicks + (tower.level - 1) * 14 : 0,
+            burnTicks: base.burnTicks > 0 ? base.burnTicks + (tower.level - 1) * 15 : 0,
+            elevationBonus: picked.elev,
+          }),
+        );
+      };
+
+      const hitPrimaryIds = new Set<EntityId>();
+      for (let s = 0; s < shots; s += 1) {
+        const picked = inRange[s % inRange.length];
+        if (!picked) break;
+        hitPrimaryIds.add(picked.candidate.enemy.id);
+        emitShot(picked, 1);
+      }
+
+      // Crossbow splitBolts (#050): bounce up to splitBolts nearby enemies within 3 cells
+      // of the primary target; if alone (e.g. Boss), fire a 50% damage bonus follow-up bolt!
+      const splitCount = tower.kind === "crossbow" ? Math.max(0, mods.splitBolts ?? 0) : 0;
+      if (splitCount > 0 && inRange[0]) {
+        const primary = inRange[0];
+        const pPos = primary.candidate.enemy.position;
+        const nearby = grid.queryRadius(pPos.x, pPos.y, 3, this.#targetScratch);
+        nearby.sort((a, b) => a.order - b.order);
+        const bounceTargets: Array<(typeof inRange)[number]> = [];
+        const usedIds = new Set<EntityId>(hitPrimaryIds);
+        for (const { candidate: c } of nearby) {
+          if (bounceTargets.length >= splitCount) break;
+          if (!c.hostileTo(tower.owner) || usedIds.has(c.enemy.id)) continue;
+          const d = Math.hypot(c.enemy.position.x - pPos.x, c.enemy.position.y - pPos.y);
+          if (d <= 3) {
+            usedIds.add(c.enemy.id);
+            bounceTargets.push({
+              candidate: c,
+              dist: Math.hypot(c.enemy.position.x - tower.cell.x, c.enemy.position.y - tower.cell.y),
+              elev: computeElevationAdvantage(tower.cell.z, c.enemy.position.z),
+            });
+          }
+        }
+        // Fallback to any other in-range enemy if fewer than splitCount nearby
+        if (bounceTargets.length < splitCount) {
+          for (const entry of inRange) {
+            if (bounceTargets.length >= splitCount) break;
+            if (usedIds.has(entry.candidate.enemy.id)) continue;
+            usedIds.add(entry.candidate.enemy.id);
+            bounceTargets.push(entry);
+          }
+        }
+        if (bounceTargets.length > 0) {
+          for (const bTarget of bounceTargets) {
+            emitShot(bTarget, 0.85);
+          }
+        } else {
+          // Primary target is alone (e.g. Boss fight): fire a 50% damage follow-up bolt!
+          emitShot(primary, 0.5);
         }
       }
 

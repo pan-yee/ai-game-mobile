@@ -1445,6 +1445,49 @@ function towerBow(g: THREE.Group, y: number, z: number, span: number, length: nu
   }
 }
 
+export function buildGlbTowerTurret(kind: 'ballista' | 'flamethrower' | 'crossbow', level: number): THREE.Group {
+  const turretHead = new THREE.Group();
+  turretHead.name = `glb-turret-${kind}`;
+  const scale = 0.88 + Math.min(2, Math.max(0, level - 1)) * 0.08;
+  // Rotating bronze swivel pedestal
+  part(turretHead, postGeo, bronzeMaterial(), 0, 0.08, 0, 0.72, 0.16, 0.72);
+  part(turretHead, postGeo, gild, 0, 0.17, 0, 0.56, 0.06, 0.56);
+  if (kind === 'ballista') {
+    // Heavy double-bow bronze siege ballista with glowing bolt tip
+    for (const sign of [-1, 1]) {
+      box(turretHead, wood, sign * 0.34, 0.24, -0.05, 0.16, 0.14, 1.38);
+      beam(turretHead, timber, [sign * 0.34, 0.28, -0.52], [0, 0.68, 0.16], 0.13);
+    }
+    towerBow(turretHead, 0.66, 0.30, 1.12, 1.74, 0.65);
+    towerBow(turretHead, 0.80, 0.14, 0.92, 1.46, 0.78);
+    beam(turretHead, bronzeMaterial(), [0, 0.76, -0.68], [0, 0.76, 1.05], 0.068, true);
+    part(turretHead, spikeGeo, glow, 0, 0.76, 1.04, 0.19, 0.42, 0.19, Math.PI / 2);
+  } else if (kind === 'flamethrower') {
+    // Pressurized Warring States bronze oil cauldron + bellows + flaming dragon nozzle
+    part(turretHead, postGeo, bronzeMaterial(), 0, 0.44, -0.22, 1.02, 0.64, 0.90);
+    for (const band of [0.24, 0.60, 0.75]) {
+      part(turretHead, postGeo, gild, 0, band, -0.22, 1.06, 0.07, 0.94);
+    }
+    for (let i = 0; i < 4; i++) {
+      box(turretHead, i % 2 ? timber : wood, 0, 0.48 + i * 0.07, -0.66, 0.66, 0.055, 0.38);
+    }
+    beam(turretHead, bronzeMaterial(), [0, 0.56, 0.14], [0, 0.76, 1.04], 0.24, true);
+    part(turretHead, postGeo, gild, 0, 0.74, 1.00, 0.34, 0.16, 0.34, Math.PI / 2);
+    part(turretHead, rockGeo, glow, 0, 0.76, 1.12, 0.18, 0.18, 0.22);
+    const halo = fireGlowHalo(0.95);
+    halo.position.set(0, 0.76, 1.14);
+    turretHead.add(halo);
+  } else {
+    // Rotating repeating crossbow (连弩) twin-prod turret
+    box(turretHead, bronzeMaterial(), 0, 0.30, 0, 0.24, 0.26, 0.36);
+    towerBow(turretHead, 0.46, 0.28, 0.78, 1.24, 0.44);
+    beam(turretHead, bronzeMaterial(), [0, 0.52, -0.34], [0, 0.52, 0.74], 0.048, true);
+  }
+  turretHead.scale.setScalar(scale);
+  batch(turretHead);
+  return turretHead;
+}
+
 export function buildWarringPadStructure(kind: PadBuildingKind, level: number, a: VisualArchetype) {
   const root = new THREE.Group();
   const s = styles[a];
@@ -1746,10 +1789,12 @@ function canopyMaterial(color: number) {
   return material;
 }
 
-function tree(g: THREE.Group, grove: THREE.Group, kind: 'pine' | 'maple' | 'plum' | 'snow' | 'scholar' | 'storm', x: number, z: number, s: number, turn: number) {
-  const shadow = contactShadow(s * 2.4);
-  shadow.position.set(x, 0.034, z);
-  grove.add(shadow);
+function tree(g: THREE.Group, grove: THREE.Group, kind: 'pine' | 'maple' | 'plum' | 'snow' | 'scholar' | 'storm', x: number, z: number, s: number, turn: number, addShadow = true) {
+  if (addShadow) {
+    const shadow = contactShadow(s * 2.4);
+    shadow.position.set(x, 0.034, z);
+    grove.add(shadow);
+  }
   const pine = kind === 'pine' || kind === 'snow' || kind === 'storm';
   const colors = kind === 'plum' ? [0xd98e9c, 0xe9aab4, 0xb56883]
     : kind === 'maple' ? [0xb9482d, 0xc8772e, 0xd99a33]
@@ -2204,7 +2249,8 @@ function coastGround(g: THREE.Group, ctx: TerrainBuildContext) {
 
 export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildContext) {
   const g = new THREE.Group();
-  const grove = new THREE.Group();
+  const fallbackGrove = new THREE.Group();
+  const seasonalGrove = new THREE.Group();
   if (a !== 'xianyang') cliffs(g, a, ctx);
   const { surfaces, bridges, stream, moat } = ctx.waterNav;
   for (const { color, outline, y, ice, shore } of surfaces) {
@@ -2214,7 +2260,7 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
   for (const deck of bridges) bridge(g, deck);
   if (stream) streamBanks(g, ctx, ctx.storm ? { ...stream, ice: false } : stream);
   if (a === 'coast') coastGround(g, ctx);
-  if (moat) imperialGround(g, grove, ctx, moat);
+  if (moat) imperialGround(g, seasonalGrove, ctx, moat);
 
   const start = ctx.rand() * Math.PI * 2;
   const paving = texturedStone(ctx.storm ? 0x536575 : a === 'xianyang' ? 0xe3d9c5 : 0xb2a28a,
@@ -2247,7 +2293,7 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
     if (!landmark(ctx, x, z, useSculptedPines ? 1.55 : 1.2) || (a === 'coast' && x < -20)) continue;
     if (a === 'xianyang' && Math.max(Math.abs(x), Math.abs(z)) < 16.9) continue;
     if (a === 'maling' && i % 3 !== 0) {
-      bamboo(grove, x, z, ctx.rand);
+      bamboo(seasonalGrove, x, z, ctx.rand);
     } else if (useSculptedPines && !(a === 'xianyang' && i % 3 === 0)) {
       // Multi-scale organic clusters (small / medium / hero tall) with single soft grounded contact shadow
       const tier = i % 3 === 0 ? 1.32 : i % 3 === 1 ? 1.04 : 0.78;
@@ -2257,10 +2303,11 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
       const shadow = contactShadow(scale * 2.45, scale * 2.15);
       shadow.position.set(x, 0.032, z);
       g.add(shadow);
-      // Fallback procedural tree lives strictly inside fallbackGrove (hidden automatically once GLB pines load, zero overlap!)
-      tree(grove, grove, treeKind, x, z, 1.02 * scale, angle);
+      // Fallback procedural tree lives strictly inside sculpted-pine-fallback (hidden automatically once GLB pines load, zero overlap!)
+      tree(fallbackGrove, fallbackGrove, treeKind, x, z, 1.02 * scale, angle, false);
     } else {
-      tree(g, grove, a === 'xianyang' && i % 3 === 0 ? 'plum' : treeKind, x, z, 1.1 + ctx.rand() * 0.57, angle);
+      // Seasonal ground flora (Ch2 maples, Ch3 snow pines, Ch4 storm pines, Ch5 Xianyang plum trees) stay in seasonal-grove permanently!
+      tree(g, seasonalGrove, a === 'xianyang' && i % 3 === 0 ? 'plum' : treeKind, x, z, 1.1 + ctx.rand() * 0.57, angle);
     }
   }
 
@@ -2292,7 +2339,7 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
       const z = Math.sin(angle) * radius;
       if (!landmark(ctx, x, z, 1.52) || (a === 'coast' && x < -19)) continue;
       if (a === 'maling') {
-        if (details === 0) tree(g, grove, 'scholar', x, z, 2.1, angle);
+        if (details === 0) tree(g, seasonalGrove, 'scholar', x, z, 2.1, angle);
         else barricade(g, x, z, 1.55);
       } else if (a === 'changping') {
         for (let j = 0; j < 4; j++) {
@@ -2318,11 +2365,17 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
       details++;
     }
   }
-  if (grove.children.length) {
-    grove.name = 'procedural-pine-grove';
-    instanceStatic(grove);
-    freeze(grove);
-    g.add(grove);
+  if (fallbackGrove.children.length) {
+    fallbackGrove.name = 'sculpted-pine-fallback';
+    instanceStatic(fallbackGrove);
+    freeze(fallbackGrove);
+    g.add(fallbackGrove);
+  }
+  if (seasonalGrove.children.length) {
+    seasonalGrove.name = 'seasonal-grove';
+    instanceStatic(seasonalGrove);
+    freeze(seasonalGrove);
+    g.add(seasonalGrove);
   }
   batch(g);
   freeze(g);

@@ -29,11 +29,11 @@ describe('Wave 15 233-entry bespoke vector & tactical intelligence registry', ()
     expect(unique.size).toBe(36);
   });
 
-  it('provides unique valid SVGs for all 10 War Edicts, 4 War Synergies, 5 Bonds, and 8 Hero Weapons', () => {
+  it('provides unique valid SVGs for all 10 War Edicts, 5 War Synergies, 5 Bonds, and 8 Hero Weapons', () => {
     expect(WAR_EDICTS).toHaveLength(10);
     for (const e of WAR_EDICTS) expect(getEdictSvg(e.id)).toContain('<svg ');
 
-    expect(WAR_SYNERGIES).toHaveLength(4);
+    expect(WAR_SYNERGIES).toHaveLength(5);
     for (const syn of WAR_SYNERGIES) expect(getSynergySvg(syn.id)).toContain('<svg ');
 
     const bonds = Object.keys(BOND_INFO) as AllusionBond[];

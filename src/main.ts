@@ -1,41 +1,83 @@
-import { fetchLeaderboard, initializeCloudProfile, pullCloudSave, sendTelemetry, submitLeaderboardScore, syncCloudSave, type LeaderboardBoard } from './game/cloudApi';
-import './style.css';
-import type { ReplayLog } from '@wardspire/core';
 import {
+  computeStageBestScore,
+  computeStages1To3TotalScore,
+  fetchCloudSaveDetailed,
+  fetchLeaderboard,
+  findSelfLeaderboardRank,
+  getLeaderboardEntryWave,
+  initializeCloudProfile,
+  installCloudSyncLifecycleHooks,
+  recordStageBestScore,
+  saveMetaAndQueueCloudSync,
+  sendTelemetry,
+  submitLeaderboardScore,
+  syncCloudSaveDetailed,
+  type CloudErrorCode,
+  type LeaderboardBoard
+} from './game/cloudApi';
+import './style.css';
+import type { ReplayLog, TargetingMode } from '@wardspire/core';
+import {
+  ALLUSION_MILESTONES,
   ALLUSIONS_100,
   BOND_INFO,
+  claimAllusionMilestone,
+  computeAllusionMilestoneBonus,
+  countClaimableAllusionMilestones,
   getRecommendedAllusionIndex,
   type AllusionBond,
+  type AllusionRarity,
   type WarringAllusion
 } from './game/allusions100.ts';
-import { getPlayerRank, WARRING_RANKS_20 } from './game/ranks20';
+import {
+  claimRankReward,
+  countClaimableRankRewards,
+  getPlayerRank,
+  RANK_MILESTONE_REWARDS,
+  WARRING_RANKS_20
+} from './game/ranks20';
 import { exportSaveCode, importSaveCode } from './game/shareCard';
 import { getVictoryPosterShareText, renderVictoryPosterDataUrl, type VictoryPosterData } from './game/posterCard';
 import {
   buildChallengeUrl,
+  evaluateChallengeResult,
   getKeepSkin,
+  getWeeklyResetCountdown,
   getWeeklyTrial,
   KEEP_SKINS,
   parseChallengeUrl,
+  weeklyMutatorToEngineMutator,
+  type ChallengeEvaluation,
   type ChallengeLinkParams
 } from './game/weeklyTrial';
 import { WAR_SYNERGIES, previewWarSynergy } from './game/edicts';
-import { getBattleHotkeyButton, isBattleTypingTarget } from './game/battleHotkeys';
+import { BATTLE_HOTKEY_LEGEND, getBattleHotkeyButton, isBattleTypingTarget } from './game/battleHotkeys';
 import { AudioSystem } from './game/audio.ts';
 import { BATTLE_ROLE_LABELS, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage, getRecommendedPower } from './game/campaigns50.ts';
 import { getAutoDraftSeconds } from './game/campaignTemplates';
 import { SIEGE_TACTICS, SIEGE_TACTIC_MAP, type TacticDoctrine } from './game/siegeTactics.ts';
 import { ARMY_BURST_ALLOWANCE, ENDLESS_MUTATORS, GRAND_SIEGE_COST, RECRUIT_SQUADS, VICTORY_HOLD_SECONDS, type ManualArmyStance, type RecruitSquad } from './game/war3dEngine.ts';
 import {
-  computeAccountPower,
-  computeIdleGranaryReward,
-  DAILY_QUESTS,
   claimDailyQuest,
   claimDailyQuestChest,
+  claimIdleGranary,
+  computeAccountPower,
+  computeIdleGranaryReward,
+  computeRelicPullPayment,
+  computeRelicTotals,
   countMilitaryRewards,
+  DAILY_QUEST_MAX_ACTIVITY,
+  DAILY_QUESTS,
   dailyQuestActivity,
+  exchangeEssenceForRelic,
   getDailyChallenge,
+  getRelicPityStatus,
+  payForRelicPull,
   pullRelics,
+  RELIC_DROP_RATES,
+  RELIC_ESSENCE_EXCHANGE_COST,
+  RELIC_PITY_SLOT_RATES,
+  RELIC_PITY_THRESHOLDS,
   WARRING_RELICS,
   type DailyMutator,
   type PullResult
@@ -46,16 +88,22 @@ import { LEVEL_SCRIPTS } from './game/levels.ts';
 import {
   ACHIEVEMENTS,
   canClaimDaily,
-  claimDailySupply,
-  nextCheckInDay,
+  claimDailySupplyDetailed,
+  clearLocalBackup,
   countClaimableAchievements,
   ensureDailyReset,
+  getCheckInStatus,
   getTechCost,
   getTodayStr,
+  hasAffordableTechUpgrade,
+  hasLocalBackup,
   loadMeta,
+  recordCampaignVictory,
+  recordWeeklyTrialResult,
+  restoreLocalBackup,
+  saveLocalBackupBeforeRestore,
   saveMeta,
   TECH_CONFIG,
-  recordCampaignVictory,
   type MetaProgress
 } from './game/storage.ts';
 import {
@@ -83,6 +131,7 @@ import {
   getStageTacticalIntel,
   getStratagemSvg,
   getSynergySvg,
+  getUiSvg,
   getWeaponSvg,
   renderRankSealSvg
 } from './game/warringIcons';
@@ -109,6 +158,7 @@ import { ALLIED_CLASSES, ENEMY_ARCHETYPES, PAD_KIND_LIST } from './game/war3dEng
 
 let meta: MetaProgress = loadMeta();
 initializeCloudProfile(meta);
+installCloudSyncLifecycleHooks();
 saveMeta(meta);
 let lobbyFullExpanded = false;
 let victoryPoster: VictoryPosterData | null = null;
@@ -126,10 +176,17 @@ let lastReplayLog: ReplayLog | null = null;
 let targetSlotIndex = 0;
 let activeStratFilter: 'ALL' | StratagemCategory = 'ALL';
 let activeBondFilter: 'ALL' | AllusionBond = 'ALL';
+let activeAllusionSubFilter: 'ALL' | 'UNDISCOVERED' | AllusionRarity = 'ALL';
 let toastTimer = 0;
 let minimapTapFx: { x: number; y: number; at: number } | null = null;
 let ultFlashTimer = 0;
 let lastShownKillCombo = 0;
+let controlsHintTimer: number | undefined;
+let guideReplayRequested = false;
+let standingPadDwellSec = 0;
+let standingPadCandidate: string | null = null;
+let draftPaused = false;
+let draftHoverPaused = false;
 
 function highlightStatNumbers(text: string): string {
   const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -323,8 +380,12 @@ const expandCityLevel = $<HTMLElement>('expand-city-level');
 const expandEconomySummary = $<HTMLElement>('expand-economy-summary');
 const recruitButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-recruit-squad]'));
 const hudCampsEl = $<HTMLElement>('hud-camps');
+const hudCampShieldEl = $<HTMLElement>('hud-camp-shield');
+const hudHeroRespawnEl = $<HTMLElement>('hud-hero-respawn');
 const hudWaveLabel = $<HTMLElement>('hud-wave-label');
 const btnNextWave = $<HTMLButtonElement>('btn-next-wave');
+const btnTacticPage = $<HTMLButtonElement>('btn-tactic-page');
+const btnAutoUpgrade = $<HTMLButtonElement>('btn-auto-upgrade');
 const hudBondsEl = $<HTMLElement>('hud-bonds');
 const hudAllusionCountEl = $<HTMLElement>('hud-allusion-count');
 const btnCounterAttack = $<HTMLButtonElement>('btn-counter-attack');
@@ -341,9 +402,9 @@ const padRadialWheelEl = $<HTMLElement>('pad-radial-wheel');
 const questGuidePillEl = $<HTMLButtonElement>('quest-guide-pill');
 const questGuideTextEl = $<HTMLElement>('quest-guide-text');
 const copyChallengeButton = $<HTMLButtonElement>('btn-copy-challenge');
-let activeWeeklyRun = false;
 let activeRunSeed = 101;
 let incomingChallenge: ChallengeLinkParams | null = typeof window !== 'undefined' ? parseChallengeUrl(window.location.search) : null;
+let activeChallenge: ChallengeLinkParams | null = null;
 const battleToastEl = $<HTMLElement>('battle-toast');
 const appToastEl = $<HTMLButtonElement>('app-toast');
 const toastTagEl = $<HTMLElement>('toast-tag');
@@ -358,6 +419,7 @@ const modalTech = $<HTMLElement>('modal-tech');
 const modalResult = $<HTMLElement>('modal-result');
 const modalRanks = $<HTMLElement>('modal-ranks');
 const modalSaveTransfer = $<HTMLElement>('modal-save-transfer');
+const modalConfirm = $<HTMLElement>('modal-confirm');
 const saveCodeField = $<HTMLTextAreaElement>('save-transfer-code');
 const posterPreview = $<HTMLImageElement>('poster-preview-img');
 const posterButton = $<HTMLButtonElement>('btn-share-poster');
@@ -369,6 +431,103 @@ const modalCampaigns = $<HTMLElement>('modal-campaigns');
 const modalAchievements = $<HTMLElement>('modal-achievements');
 const modalRelics = $<HTMLElement>('modal-relics');
 const modalQuests = $<HTMLElement>('quests-modal');
+
+// Unified Modal Stack & Pause Manager (#084)
+const NON_BLOCKING_OVERLAYS: HTMLElement[] = [
+  modalStratagems,
+  modalAllusions,
+  modalTech,
+  modalRanks,
+  modalSaveTransfer,
+  modalCampaigns,
+  modalAchievements,
+  modalRelics,
+  modalQuests,
+  modalSettings
+];
+let activeOverlayModal: HTMLElement | null = null;
+let modalTriggerEl: HTMLElement | null = null;
+let pausedBeforeModal = false;
+let confirmOnOk: (() => void) | null = null;
+let confirmTriggerEl: HTMLElement | null = null;
+
+function openOverlayModal(modal: HTMLElement, trigger?: HTMLElement | null): void {
+  const alreadyOpen = activeOverlayModal === modal && !modal.classList.contains('hidden');
+  if (!alreadyOpen) {
+    if (activeOverlayModal && activeOverlayModal !== modal) {
+      activeOverlayModal.classList.add('hidden');
+    } else if (inBattle) {
+      pausedBeforeModal = engine.paused;
+    }
+    activeOverlayModal = modal;
+    modalTriggerEl = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    if (inBattle) {
+      engine.paused = true;
+      keysDown.clear();
+      resetJoystick();
+    }
+    setArmoryPopover(false);
+    modal.classList.remove('hidden');
+    const focusTarget = modal.querySelector<HTMLElement>('.modal-close, button:not(:disabled), input:not(:disabled)');
+    focusTarget?.focus();
+  }
+}
+
+function closeOverlayModal(modal: HTMLElement, forceResume = false): void {
+  if (modal.classList.contains('hidden')) return;
+  modal.classList.add('hidden');
+  if (activeOverlayModal === modal) {
+    activeOverlayModal = null;
+    if (inBattle && !engine.awaitingDraft && !engine.ended && !edictModal.open) {
+      engine.paused = forceResume ? false : pausedBeforeModal;
+    }
+    modalTriggerEl?.focus();
+    modalTriggerEl = null;
+  }
+}
+
+function closeConfirmDialog(): void {
+  modalConfirm.classList.add('hidden');
+  confirmOnOk = null;
+  confirmTriggerEl?.focus();
+  confirmTriggerEl = null;
+}
+
+function openConfirmDialog(opts: {
+  title: string;
+  bodyHtml: string;
+  okLabel?: string;
+  cancelLabel?: string;
+  onConfirm: () => void;
+}): void {
+  confirmTriggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  $('confirm-title').textContent = opts.title;
+  $('confirm-body').innerHTML = opts.bodyHtml;
+  $('btn-confirm-ok').textContent = opts.okLabel ?? '确认';
+  $('btn-confirm-cancel').textContent = opts.cancelLabel ?? '取消';
+  confirmOnOk = opts.onConfirm;
+  modalConfirm.classList.remove('hidden');
+  $('btn-confirm-ok').focus();
+}
+
+$('btn-confirm-cancel').addEventListener('click', closeConfirmDialog);
+$('btn-confirm-close').addEventListener('click', closeConfirmDialog);
+modalConfirm.addEventListener('click', (ev) => {
+  if (ev.target === modalConfirm) closeConfirmDialog();
+});
+$('btn-confirm-ok').addEventListener('click', () => {
+  const fn = confirmOnOk;
+  closeConfirmDialog();
+  fn?.();
+});
+
+for (const overlay of NON_BLOCKING_OVERLAYS) {
+  overlay.addEventListener('click', (ev) => {
+    if (ev.target !== overlay) return;
+    if (overlay === modalSettings) closeSettings();
+    else closeOverlayModal(overlay);
+  });
+}
 
 // Commercial Battle HUD refs
 const bossHpBarEl = $<HTMLElement>('boss-hp-bar');
@@ -391,7 +550,6 @@ const ultPctEl = $<HTMLElement>('ult-pct');
 const minimapCanvas = $<HTMLCanvasElement>('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d')!;
 const btnQualityEl = $<HTMLButtonElement>('btn-quality');
-const btnArmoryQuality = $<HTMLButtonElement>('btn-armory-quality');
 const btnAutoBattleEl = $<HTMLButtonElement>('btn-auto-battle');
 const manualCommandBar = $<HTMLElement>('manual-command-bar');
 const manualStanceButtons = manualCommandBar.querySelectorAll<HTMLButtonElement>('[data-manual-stance]');
@@ -404,7 +562,7 @@ const guideTextEl = $<HTMLElement>('guide-text');
 const btnGuideNextEl = $<HTMLButtonElement>('btn-guide-next');
 let cutinTimer = 0;
 let draftAutoTimer: number | null = null;
-let guideStep = 0; // 0 = inactive, 1..4 = active steps
+let guideStep = 0; // 0 = inactive, 1 = Lobby CTA highlight (#068)
 
 // ==================== ENGINE & 3D SCENE ====================
 let scene3d: War3DScene | null = null;
@@ -415,20 +573,31 @@ const dialogueSkip = $<HTMLButtonElement>('dialogue-skip');
 const dialogueAdvance = $<HTMLButtonElement>('dialogue-advance');
 let renderedDialogue: DialogueLine | undefined;
 
+const dialogueProgressEl = $<HTMLElement>('dialogue-progress');
+const dialogueProgressFillEl = $<HTMLElement>('dialogue-progress-fill');
+
 function renderDialogue(): void {
   const line = dialogue.activeLine;
   if (!line) engine.setPreBattleBriefingHold(false);
   const briefing = engine.preBattleBriefingHold;
   screenBattle.classList.toggle('briefing-active', briefing);
-  const skipLabel = briefing ? '开始迎敌' : '跳过';
+  const skipLabel = briefing ? '立即开战 ▸' : '跳过';
   if (dialogueSkip.textContent !== skipLabel) {
     dialogueSkip.textContent = skipLabel;
     dialogueAdvance.setAttribute('aria-label', briefing ? '结束战前军议' : '下一句');
   }
+  if (line) {
+    dialogueProgressEl.classList.remove('hidden');
+    dialogueProgressFillEl.style.width = `${Math.round(dialogue.progress * 100)}%`;
+  }
   if (line === renderedDialogue) return;
   renderedDialogue = line;
   dialogueBanner.classList.toggle('hidden', !line);
-  if (!line) return;
+  if (!line) {
+    dialogueProgressEl.classList.add('hidden');
+    dialogueProgressFillEl.style.width = '0%';
+    return;
+  }
   battleToastEl.classList.add('hidden');
   toastTimer = 0;
   dialogueBanner.dataset.tone = line.tone ?? 'ally';
@@ -470,8 +639,8 @@ const edictModal = $<HTMLDialogElement>('edict-modal');
 const trapButton = $<HTMLButtonElement>('btn-stage-trap');
 const spotlight = $('action-spotlight');
 const spotlightSteps = [
-  ['btn-quick-build', '① 建首座防塔（点亮金按钮或走近高台）'],
-  ['btn-stage-trap', '② 点击【🪨 放滚石】粉碎敌军先头部队！'],
+  ['btn-quick-build', '① 建首座防塔（点亮金按钮或点选高台）'],
+  ['btn-stage-trap', '② 敌军逼近时，点机关按钮重创先锋！'],
   ['btn-ult', '③ 怒气满后，点【Q 无双大招】清屏破阵！']
 ] as const;
 let spotlightActive = false;
@@ -490,17 +659,26 @@ function syncSpotlight(): void {
     engine.autoUpgrade = true;
     spotlightHoldsAutoBuild = false;
   }
+  const trapVisible = engine.wave >= 1 && !!engine.stageTrap && !trapButton.classList.contains('hidden');
   const step = !spotlightActive || !inBattle || engine.ended || engine.preBattleBriefingHold ||
       !!engine.activeBoss || cutinTimer > 0 || !dialogueBanner.classList.contains('hidden') ? -1
-    : !builtTower ? 0 : !spotlightTrapUsed ? 1 : 2;
+    : !builtTower ? 0
+    : (!spotlightTrapUsed && trapVisible) ? 1
+    : (spotlightTrapUsed || engine.wave >= 2) ? 2 : -1;
   if (step === spotlightStep) return;
   if (spotlightStep >= 0) $(spotlightSteps[spotlightStep][0]).classList.remove('spotlight-target');
   spotlightStep = step;
   spotlight.classList.toggle('hidden', step < 0);
   if (step === -1) return;
   const [target, message] = spotlightSteps[step];
-  $('action-spotlight-text').textContent = step === 2 && engine.generalId === 'baiqi'
-    ? '③ 怒气满后，点【Q 长平杀阵】清屏破阵！' : message;
+  let resolvedMsg: string = message;
+  if (step === 1 && engine.stageTrap) {
+    const cleanTrap = engine.stageTrap.label.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '').trim() || engine.stageTrap.name;
+    resolvedMsg = `② 点击【${cleanTrap}】粉碎敌军先头部队！`;
+  } else if (step === 2) {
+    resolvedMsg = `③ 怒气满后，点【Q ${GENERAL_PROFILES[engine.generalId].ultimateName}】清屏破阵！`;
+  }
+  $('action-spotlight-text').textContent = resolvedMsg;
   $(target).classList.add('spotlight-target');
 }
 
@@ -577,8 +755,8 @@ const engine = new War3DEngine(meta, {
     if (trigger === 'pre_battle' && lines.length) {
       engine.setPreBattleBriefingHold(true);
       audio.playVoice(`${engine.generalId}_briefing`);
-      // Give player time to read both briefing lines (click dialogue card to advance, click button to start battle)
-      dialogue.enqueue(lines.map(line => ({ ...line, durationSec: 12 })));
+      // Concise 4.5s per briefing line with live auto-advance bar (#069)
+      dialogue.enqueue(lines.map(line => ({ ...line, durationSec: 4.5 })));
     } else {
       dialogue.enqueue(lines);
     }
@@ -618,9 +796,10 @@ const engine = new War3DEngine(meta, {
     ensureDailyReset(meta);
     const beforeRank = getPlayerRank(meta);
     const ticketsBefore = meta.tickets;
-    meta.dailyProgress.battles += 1;
     audio.setCombatIntensity(victory ? 'victory' : 'calm');
     let totalJade = rewardJade;
+    const runScore = Math.round(stats.enemiesSlain * 20 + stats.campsDestroyed * 400 + Math.max(0, 1200 - stats.elapsed * 8));
+    const weeklySpec = engine.mode === 'weekly' ? getWeeklyTrial() : null;
     if (engine.mode === 'endless') {
       if (stats.wave > meta.bestEndlessWave) meta.bestEndlessWave = stats.wave;
       const bonusTickets = Math.floor(stats.wave / 3);
@@ -628,21 +807,18 @@ const engine = new War3DEngine(meta, {
     } else if (victory) {
       meta.wins += 1;
       meta.tickets += 1; // Every victory grants +1 Tiger Talisman for Relic Gacha!
-      if (activeWeeklyRun) {
-        const weekly = getWeeklyTrial();
-        meta.weeklyClears = (meta.weeklyClears ?? 0) + 1;
-        const score = Math.round(stats.enemiesSlain * 20 + stats.campsDestroyed * 400 + Math.max(0, 1200 - stats.elapsed * 8));
-        if (meta.weeklyClearedWeek !== weekly.weekKey) {
-          meta.weeklyClearedWeek = weekly.weekKey;
-          totalJade += weekly.mutator.rewardJade;
+      if (engine.mode === 'weekly' && weeklySpec) {
+        const weeklyRes = recordWeeklyTrialResult(meta, weeklySpec.weekKey, runScore);
+        if (weeklyRes.isNewWeek) {
+          totalJade += weeklySpec.mutator.rewardJade;
           meta.tickets += 2;
         }
-        meta.weeklyBestScore = Math.max(meta.weeklyBestScore ?? 0, score);
       } else if (engine.mode === 'daily') {
         const today = getTodayStr();
         if (meta.dailyChallengeClearedDate !== today) {
           const dc = getDailyChallenge(today);
           meta.dailyChallengeClearedDate = today;
+          meta.dailyChallengeClears = (meta.dailyChallengeClears ?? 0) + 1;
           totalJade += dc.rewardJade;
           meta.tickets += dc.rewardTickets;
         }
@@ -659,29 +835,68 @@ const engine = new War3DEngine(meta, {
     if (stats.wave > meta.bestWave) meta.bestWave = stats.wave;
     const afterRank = getPlayerRank(meta);
     const rewardTickets = Math.max(0, meta.tickets - ticketsBefore);
-    saveMeta(meta);
+
+    // Evaluate incoming friend challenge (#122) & clear URL query on completion
+    let challengeEval: ChallengeEvaluation | null = null;
+    if (activeChallenge) {
+      const challengeScore = victory ? runScore : Math.max(0, Math.round(stats.enemiesSlain * 10 + stats.campsDestroyed * 200));
+      challengeEval = evaluateChallengeResult(activeChallenge, challengeScore);
+      activeChallenge = null;
+      incomingChallenge = null;
+      if (typeof window !== 'undefined' && typeof window.history?.replaceState === 'function') {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('challenge');
+        cleanUrl.searchParams.delete('by');
+        cleanUrl.searchParams.delete('weekly');
+        cleanUrl.searchParams.delete('wk');
+        window.history.replaceState({}, '', cleanUrl.toString());
+      }
+    }
+
     const clearSec = Math.round(stats.elapsed * 10) / 10;
     const campaignBoard = victory && engine.mode === 'campaign' && engine.levelId <= 3;
-    if (campaignBoard || engine.mode === 'endless') {
-      const keepBonus = Math.round(Math.max(0, engine.keepHp / engine.keepMaxHp) * 1_000);
-      const speedBonus = Math.max(0, 1_000 - Math.round(clearSec * 5));
+    if (campaignBoard) {
+      const stageScore = computeStageBestScore(stars, clearSec, stats.enemiesSlain);
+      recordStageBestScore(meta, engine.levelId, stageScore);
       const totalStars = [1, 2, 3].reduce((sum, stage) => sum + (meta.levelStars[stage] ?? 0), 0);
-      const score = campaignBoard ? totalStars * 1_000 + keepBonus + speedBonus
-        : stats.wave * 1_000 + stats.enemiesSlain * 10 + stats.campsDestroyed * 100;
+      const totalScore = computeStages1To3TotalScore(meta);
       void submitLeaderboardScore(meta, {
-        board: campaignBoard ? 'stages1to3' : 'endless',
-        generalId: engine.generalId, score, stars: campaignBoard ? totalStars : 0, clearSec
+        board: 'stages1to3',
+        generalId: engine.generalId,
+        score: totalScore,
+        stars: totalStars,
+        clearSec
+      });
+    } else if (victory && engine.mode === 'weekly' && weeklySpec) {
+      void submitLeaderboardScore(meta, {
+        board: 'weekly',
+        generalId: engine.generalId,
+        score: runScore,
+        stars,
+        clearSec,
+        weekKey: weeklySpec.weekKey
+      });
+    } else if (engine.mode === 'endless') {
+      const score = stats.wave * 1_000 + stats.enemiesSlain * 10 + stats.campsDestroyed * 100;
+      void submitLeaderboardScore(meta, {
+        board: 'endless',
+        generalId: engine.generalId,
+        score,
+        stars: 0,
+        clearSec,
+        bestWave: stats.wave
       });
     }
+    saveMetaAndQueueCloudSync(meta, 800);
     sendTelemetry(meta, 'battle_end', engine.stage.id, { mode: engine.mode, victory, stars, clearSec });
+    const extraResult = { beforeRank, afterRank, rewardTickets, challengeEval, runScore };
     if (victory) {
-      void syncCloudSave(meta);
       pendingBattleResult = window.setTimeout(() => {
         pendingBattleResult = undefined;
-        openResultModal(victory, stats, totalJade, stars, { beforeRank, afterRank, rewardTickets });
+        openResultModal(victory, stats, totalJade, stars, extraResult);
       }, VICTORY_HOLD_SECONDS * 1000);
     } else {
-      openResultModal(victory, stats, totalJade, stars, { beforeRank, afterRank, rewardTickets });
+      openResultModal(victory, stats, totalJade, stars, extraResult);
     }
   }
 });
@@ -701,19 +916,21 @@ function ensureScene3D(Scene: typeof War3DScene): War3DScene {
       onCoinCombo: count => audio.playCoinCombo(count),
       onTaxTick: amount => spawnHudCoinFly(Math.min(5, Math.max(2, Math.ceil(amount / 45)))),
       onSelectPad: (padId) => {
-        standingSelection = false;
-        engine.selectedPadId = padId;
-        if (padId) {
-          controlsHintEl.classList.add('hidden');
+        if (!padId) {
+          clearSelectedPad();
+          return;
         }
+        standingSelection = false;
+        pendingDemolishPadId = null;
+        window.clearTimeout(pendingDemolishTimer);
+        engine.selectedPadId = padId;
+        controlsHintEl.classList.add('hidden');
         renderPadDrawer();
       },
       onGroundTap: (wx, wz) => {
         // First tap outside closes open build wheel / upgrade card cleanly without accidentally issuing a rally order
         if (engine.selectedPadId) {
-          engine.selectedPadId = null;
-          standingSelection = false;
-          renderPadDrawer();
+          clearSelectedPad();
           return;
         }
         engine.issueManualGroundOrder(wx, wz);
@@ -974,7 +1191,7 @@ for (const location of ['lobby', 'guide']) {
     choice.innerHTML = `<span class="weapon-svg-inline">${getWeaponSvg(weapon.id)}</span>${weapon.name}`;
     choice.addEventListener('click', () => {
       engine.setHeroWeapon(weapon.id);
-      saveMeta(meta);
+      saveMetaAndQueueCloudSync(meta);
       refreshWeaponChoices();
     });
     list.appendChild(choice);
@@ -982,11 +1199,11 @@ for (const location of ['lobby', 'guide']) {
 }
 
 const guideSections = [
-  { title: '战场设施 · 7', entries: PAD_KIND_LIST.map(id => [PAD_CONFIGS[id].name, PAD_CONFIGS[id].desc]) },
-  { title: '己方兵种 · 7', entries: Object.entries(ALLIED_CLASSES).map(([id, unit]) => [unit.name,
+  { title: `战场设施 · ${PAD_KIND_LIST.length}`, entries: PAD_KIND_LIST.map(id => [PAD_CONFIGS[id].name, PAD_CONFIGS[id].desc]) },
+  { title: `己方兵种 · ${Object.keys(ALLIED_CLASSES).length}`, entries: Object.entries(ALLIED_CLASSES).map(([id, unit]) => [unit.name,
     ({ halberdier: '一阶 · 持盾抗线', archer: '一阶 · 远程射击', cavalry: '二阶 · 快速冲锋',
        chariot: '三阶 · 范围碾压', mohist_pyro: '三阶 · 投掷火罐', siege_ram: '攻城军 · 冲撞城门', siege_tower: '攻城军 · 高台齐射与登城先锋' } as const)[id as keyof typeof ALLIED_CLASSES]]) },
-  { title: '敌军兵种 · 8', entries: Object.entries(ENEMY_ARCHETYPES).map(([id, unit]) => [unit.name,
+  { title: `敌军兵种 · ${Object.keys(ENEMY_ARCHETYPES).length}`, entries: Object.entries(ENEMY_ARCHETYPES).map(([id, unit]) => [unit.name,
     ({ infantry: '近战主力', cavalry: '快速突进', heavy: '重甲抗线', chariot: '重型快攻',
        boss: '战吼召援', archer: '远程射击', ram: '冲撞主城，2.5 倍攻城伤害',
        bannerman: '附近敌军速度和攻击 +25%', sapper: '优先破坏防御塔与农田' } as const)[id as keyof typeof ENEMY_ARCHETYPES]]) }
@@ -1021,65 +1238,98 @@ for (const button of [$('btn-lobby-field-guide'), $('btn-pad-field-guide'), batt
   });
 }
 
+function canRunOneTapPowerUp(): boolean {
+  const idle = computeIdleGranaryReward(meta);
+  if (idle.jade > 0 || idle.tickets > 0) return true;
+  if (canClaimDaily(meta)) return true;
+  if (countMilitaryRewards(meta, new Date(), { includeCheckIn: false }) > 0) return true;
+  if (countClaimableAchievements(meta) > 0) return true;
+  if (hasAffordableTechUpgrade(meta)) return true;
+  if (meta.tickets > 0) return true;
+  return false;
+}
+
 function renderLobby(): void {
   refreshWeaponChoices();
   ensureDailyReset(meta);
   const totalStars = CAMPAIGNS_50.reduce((total, stage) => total + (meta.levelStars[stage.id] ?? 0), 0);
   const compact = meta.unlockedLevel <= 1 && totalStars === 0 && !lobbyFullExpanded;
+  const isBrandNewZeroClear = meta.wins === 0 && totalStars === 0;
   screenLobby.classList.toggle('lobby-newbie-compact', compact);
   $('btn-expand-lobby-modes').classList.toggle('hidden', !compact);
   if (compact) activeChapter = getCampaignStage(1).chapter;
   const { current: rank, next: nextRank, progressPct: rankPct } = getPlayerRank(meta);
-  $('btn-open-ranks').textContent = nextRank
-    ? `${rank.icon} ${rank.name} · ${Math.round(rankPct)}%`
-    : `${rank.icon} ${rank.name} · 满爵`;
+  $('rank-btn-label').innerHTML = nextRank
+    ? `<span class="rank-seal-inline">${renderRankSealSvg(rank.tier)}</span>${rank.name} · ${Math.round(rankPct)}%`
+    : `<span class="rank-seal-inline">${renderRankSealSvg(rank.tier)}</span>${rank.name} · 满爵`;
+  const claimableRanks = countClaimableRankRewards(meta);
+  const rankDot = $('rank-red-dot');
+  rankDot.textContent = String(claimableRanks);
+  rankDot.classList.toggle('hidden', claimableRanks === 0);
+
   metaPowerEl.textContent = computeAccountPower(meta).toLocaleString();
   metaStarsEl.textContent = `${totalStars} / ${TOTAL_CAMPAIGN_STAGES * 3}`;
   metaJadeEl.textContent = String(meta.jade);
   metaTicketsEl.textContent = String(meta.tickets);
   metaCodexEl.textContent = `${meta.discoveredAllusions.length} / 100`;
   btnCodexCountEl.textContent = String(meta.discoveredAllusions.length);
+  const claimableCodex = countClaimableAllusionMilestones(meta);
+  const codexDot = $('codex-red-dot');
+  codexDot.textContent = String(claimableCodex);
+  codexDot.classList.toggle('hidden', claimableCodex === 0);
 
-  // Idle Granary offline income pill
+  // Idle Granary offline income pill + 1-Tap Power Up visibility (#072, #102, #103)
+  btnClaimIdleEl.classList.toggle('hidden', isBrandNewZeroClear);
+  const btnOneTap = $<HTMLButtonElement>('btn-one-tap-power');
+  btnOneTap.classList.toggle('hidden', isBrandNewZeroClear);
+  btnOneTap.disabled = !canRunOneTapPowerUp();
+
   const idle = computeIdleGranaryReward(meta);
-  if (idle.jade > 0) {
-    idleJadePreviewEl.textContent = `+${idle.jade}🪙${idle.tickets > 0 ? ` +${idle.tickets}🐅` : ''}`;
+  if (idle.jade > 0 || idle.tickets > 0) {
+    const capTag = idle.isCapped ? '·已满12h' : '';
+    idleJadePreviewEl.textContent = `+${idle.jade}璧${idle.tickets > 0 ? ` +${idle.tickets}符` : ''}${capTag}`;
     btnClaimIdleEl.disabled = false;
   } else {
-    idleJadePreviewEl.textContent = '屯田中…';
+    idleJadePreviewEl.textContent = idle.nextTicketInMin > 0 ? `距虎符${idle.nextTicketInMin}分` : '屯田中…';
     btnClaimIdleEl.disabled = true;
   }
+  btnClaimIdleEl.title = idle.isCapped
+    ? '离线屯田已达 12 小时满仓上限，请尽快领取！'
+    : `每分钟产出 ${idle.ratePerMin.toFixed(1)} 和氏璧 · 距下 1 枚虎符还差 ${idle.nextTicketInMin} 分钟`;
 
-  // Daily Challenge & Endless Mode cards
+  // Daily Challenge, Weekly Trial & Endless Mode cards (#120, #121)
   const today = getTodayStr();
   const dc = getDailyChallenge(today);
   const dailyCleared = meta.dailyChallengeClearedDate === today;
   $<HTMLElement>('daily-title').textContent = dc.title;
+  const mut0Html = `<span class="mut-svg-inline">${getMutatorSvg(dc.mutators[0].id)}</span><strong>${dc.mutators[0].name}</strong>：${dc.mutators[0].desc}`;
+  const mut1Html = `<span class="mut-svg-inline">${getMutatorSvg(dc.mutators[1].id)}</span><strong>${dc.mutators[1].name}</strong>：${dc.mutators[1].desc}`;
   $<HTMLElement>('daily-desc').innerHTML = dailyCleared
-    ? `✓ 今日已首通！词条：<span class="mut-svg-inline">${getMutatorSvg(dc.mutators[0].id)}</span>${dc.mutators[0].name} · <span class="mut-svg-inline">${getMutatorSvg(dc.mutators[1].id)}</span>${dc.mutators[1].name}`
-    : `<span class="mut-svg-inline">${getMutatorSvg(dc.mutators[0].id)}</span>${dc.mutators[0].desc} ｜ 首通赏 +${dc.rewardJade}璧 +${dc.rewardTickets}虎符`;
+    ? `✓ 今日已首通！${mut0Html} ｜ ${mut1Html}`
+    : `${mut0Html}<br>${mut1Html}<br>首通赏 +${dc.rewardJade}和氏璧 +${dc.rewardTickets}虎符`;
   $<HTMLElement>('endless-desc').textContent =
     `最高记录：第 ${meta.bestEndlessWave} 波 · 敌营再生冲榜，每 3 波送虎符！`;
 
-  // Weekly Seeded Trial card
+  // Weekly Seeded Trial card (#120, #121)
   const weekly = getWeeklyTrial();
   const weeklyClearedThisWeek = meta.weeklyClearedWeek === weekly.weekKey;
+  const weeklyCountdown = getWeeklyResetCountdown();
   $<HTMLElement>('weekly-title').innerHTML = `<span class="mut-svg-inline">${getMutatorSvg(weekly.mutator.id)}</span>${weekly.title}`;
   $<HTMLElement>('weekly-desc').textContent = weeklyClearedThisWeek
-    ? `✅ 本周已首通（最高 ${meta.weeklyBestScore ?? 0} 分）· 第 ${weekly.levelId} 关同种子竞速`
-    : `${weekly.mutator.desc} ｜ 首通赏 +${weekly.mutator.rewardJade}🪙 + 2🐅 + 解锁「玄黑霸府」`;
+    ? `✓ 本周已首通（本周最高 ${meta.weeklyBestScore ?? 0} 分）· 第 ${weekly.levelId} 关 · ${weeklyCountdown.label}`
+    : `${weekly.mutator.desc} ｜ 首通赏 +${weekly.mutator.rewardJade}和氏璧 +2虎符 · ${weeklyCountdown.label}`;
 
   // Incoming friend challenge banner (?challenge=stage-seed-score)
   const challengeBanner = $<HTMLElement>('challenge-banner');
   if (incomingChallenge) {
-    $<HTMLElement>('challenge-banner-text').textContent =
-      `⚔️ 【${incomingChallenge.challenger}】向你发起第 ${incomingChallenge.levelId} 关同局挑战（目标 ${incomingChallenge.targetScore} 分）！`;
+    $<HTMLElement>('challenge-banner-text').innerHTML =
+      `${getUiSvg('swords')} 【${incomingChallenge.challenger}】向你发起第 ${incomingChallenge.levelId} 关${incomingChallenge.weekly ? '周赛' : ''}同局挑战（目标 ${incomingChallenge.targetScore} 分）！`;
     challengeBanner.classList.remove('hidden');
   } else {
     challengeBanner.classList.add('hidden');
   }
 
-  // Citadel Keep Skins selector
+  // Citadel Keep Skins selector (#005, #126)
   const skinList = $<HTMLElement>('lobby-keep-skins');
   const skinDetail = $<HTMLElement>('lobby-keep-skin-detail');
   const activeSkinId = meta.keepSkin ?? 'qin_imperial';
@@ -1091,12 +1341,12 @@ function renderLobby(): void {
     btn.type = 'button';
     btn.className = `weapon-chip${active ? ' active' : ''}`;
     btn.disabled = !unlocked;
-    btn.innerHTML = `<span class="skin-svg-inline">${getKeepSkinSvg(skin.id)}</span>${unlocked ? (active ? '✦ ' : '') : '🔒 '}${skin.name}`;
+    btn.innerHTML = `<span class="skin-svg-inline">${getKeepSkinSvg(skin.id)}</span><span class="skin-name-txt">${unlocked ? (active ? '✦ ' : '') : '🔒 '}${skin.name}</span>`;
     btn.title = unlocked ? skin.subtitle : skin.unlockHint;
     btn.addEventListener('click', () => {
       if (!unlocked) return;
       meta.keepSkin = skin.id;
-      saveMeta(meta);
+      saveMetaAndQueueCloudSync(meta);
       scene3d?.applyKeepSkin(skin.id);
       audio.play('ui');
       renderLobby();
@@ -1106,39 +1356,42 @@ function renderLobby(): void {
   const activeSkinDef = getKeepSkin(activeSkinId);
   skinDetail.textContent = `${activeSkinDef.name}：${activeSkinDef.subtitle}（已解锁 ${KEEP_SKINS.filter(s => s.isUnlocked(meta.wins, totalStars, meta.weeklyClears ?? 0)).length}/${KEEP_SKINS.length}）`;
 
-  // Red dots for Relics & Daily Quests
+  // Red dots for Relics, Daily Quests (excluding check-in so no double counting #099), & Tech (#110)
   const relicDot = $<HTMLElement>('relic-red-dot');
   relicDot.textContent = String(meta.tickets);
   relicDot.classList.toggle('hidden', meta.tickets <= 0);
 
-  const claimableQuests = countMilitaryRewards(meta);
+  const claimableQuests = countMilitaryRewards(meta, new Date(), { includeCheckIn: false });
   const questDot = $<HTMLElement>('quest-red-dot');
   questDot.textContent = String(claimableQuests);
   questDot.classList.toggle('hidden', claimableQuests === 0);
-  document.getElementById('btn-open-tech')?.classList.toggle('has-upgrade-dot', meta.jade >= 60);
+  document.getElementById('btn-open-tech')?.classList.toggle('has-upgrade-dot', hasAffordableTechUpgrade(meta));
   relicDot.parentElement?.classList.toggle('has-upgrade-dot', meta.tickets > 0);
 
   const curStage = getCampaignStage(selectedLevel);
   const swordSvg = `<svg class="cta-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16L15 5M12 4.5h3.5V8M16 16L5 5M8 4.5H4.5V8"/></svg>`;
   $('start-battle-label').innerHTML = compact
-    ? `${swordSvg} 开始征战`
-    : `${swordSvg} 出征第 ${curStage.id} 关 · 【${curStage.name}】`;
+    ? `${swordSvg}<span>开始征战 · 第 1 关</span>`
+    : `${swordSvg}<span class="cta-stage-wrap"><span class="cta-stage-main">出征第 ${curStage.id} 关</span><span class="cta-stage-name">【${curStage.name}】</span></span>`;
   $('start-battle-power').textContent = `荐战力 ${getRecommendedPower(curStage.id)}`;
 
+  // Dev-only stage unlock button hidden in production (#101)
   const unlockBtn = $<HTMLButtonElement>('btn-unlock-all-stages');
-  unlockBtn.classList.toggle('hidden', meta.unlockedLevel >= TOTAL_CAMPAIGN_STAGES);
+  unlockBtn.classList.toggle('hidden', !import.meta.env.DEV || meta.unlockedLevel >= TOTAL_CAMPAIGN_STAGES);
 
-  // Commercial red dots for Achievements & Daily Supply
+  // Commercial red dots for Achievements & Daily Supply (#099)
   const claimableAch = countClaimableAchievements(meta);
   const achDot = $<HTMLElement>('ach-red-dot');
   achDot.textContent = String(claimableAch);
   achDot.classList.toggle('hidden', claimableAch === 0);
 
-  const dailyReady = canClaimDaily(meta);
+  const checkIn = getCheckInStatus(meta);
   const dailyDot = $<HTMLElement>('daily-red-dot');
-  dailyDot.classList.toggle('hidden', !dailyReady);
-  const dailyBtn = $<HTMLButtonElement>('btn-daily-supply');
-  dailyBtn.firstChild!.textContent = dailyReady ? '🎁 每日军饷 ' : `✅ 已领(${meta.dailyStreak}天) `;
+  dailyDot.classList.toggle('hidden', !checkIn.canClaim);
+  const dailyLabel = $<HTMLElement>('daily-supply-label');
+  dailyLabel.textContent = checkIn.canClaim
+    ? (checkIn.isNoviceCycle ? `七日礼(${checkIn.day}/7)` : '每日军饷')
+    : `已签(${checkIn.isNoviceCycle ? `${checkIn.noviceDaysCompleted}/7` : `${checkIn.day}天`})`;
 
   renderChapterTabs('campaign-chapters', renderLobby);
   campaignStripEl.innerHTML = '';
@@ -1182,7 +1435,7 @@ function renderLobby(): void {
         <h3>${g.name}</h3>
         <div class="general-title">${g.title}</div>
         <div class="general-skill">${g.skillDesc}</div>
-        <div class="general-skill" style="color:#ffd87a">🔥 无双·${g.ultimateName}</div>
+        <div class="general-skill" style="color:#ffd87a">${getUiSvg('flame')} 无双·${g.ultimateName}</div>
       </div>
     `;
     btn.addEventListener('click', () => {
@@ -1204,7 +1457,7 @@ function renderLobby(): void {
       <span class="loadout-icon">${renderStratagemIconHtml(s.id, s.icon)}</span>
       <div class="loadout-text">
         <strong>槽位${idx + 1} · ${s.name}</strong>
-        <small>${s.category} · ${s.cost}🪙 · ${s.cooldown}s</small>
+        <small>${s.category} · ${s.cost}刀币 · ${s.cooldown}s</small>
       </div>
     `;
     el.addEventListener('click', () => {
@@ -1219,15 +1472,17 @@ function renderLobby(): void {
 let startingBattle = false;
 
 const BATTLE_OBJECTIVES = {
-  defend: '🛡️ 守城御敌：筑牢高台抵御敌军波次，固若金汤后全军反推敌营！',
-  siege: '⚑ 大军攻城：集结冲车与云梯井阑，配合【攻城计】攻占全部敌城！',
-  grand_battle: '⚔️ 双向会战：边守家城边率大军夺城收税，以战养战全占敌境！'
+  defend: '守城御敌：筑牢高台抵御敌军波次，固若金汤后全军反推敌营！',
+  siege: '大军攻城：集结冲车与云梯井阑，配合【攻城计】攻占全部敌城！',
+  grand_battle: '双向会战：边守家城边率大军夺城收税，以战养战全占敌境！'
 };
 
 async function startBattle(
   mode: BattleMode = 'campaign',
   levelOverride?: number,
-  mutators: DailyMutator[] = []
+  mutators: DailyMutator[] = [],
+  seedOverride?: number,
+  challengeOverride: ChallengeLinkParams | null = null
 ): Promise<void> {
   if (startingBattle) return;
   startingBattle = true;
@@ -1236,7 +1491,7 @@ async function startBattle(
   try {
     audio.unlockAndStartBgm();
     const { War3DScene } = await loadScene3D();
-    enterBattle(War3DScene, general, level, mode, mutators);
+    enterBattle(War3DScene, general, level, mode, mutators, seedOverride, challengeOverride);
   } catch (error) {
     console.error('Battle startup failed', error);
     returnToLobby();
@@ -1246,45 +1501,62 @@ async function startBattle(
   }
 }
 
-function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number, mode: BattleMode, mutators: DailyMutator[]): void {
+function enterBattle(
+  Scene: typeof War3DScene,
+  general: GeneralId,
+  level: number,
+  mode: BattleMode,
+  mutators: DailyMutator[],
+  seedOverride?: number,
+  challengeOverride: ChallengeLinkParams | null = null
+): void {
   activeMode = mode;
   activeDailyMutators = mutators;
   selectedGeneral = general;
   selectedLevel = level;
   activeChapter = getCampaignStage(level).chapter;
+  activeChallenge = challengeOverride;
   audio.play('drum');
 
   screenLobby.classList.remove('active');
   screenBattle.classList.add('active');
   inBattle = true;
-  guideBarEl.classList.add('in-battle');
-  screenBattle.querySelector('.battle-hud-top')?.after(guideBarEl);
   closeAllModals();
+  clearGuideSpotlights();
+  guideBarEl.classList.add('hidden');
+  guideStep = 0;
   ultCutin.classList.remove('playing');
   cutinBannerEl.classList.add('hidden');
   cutinTimer = 0;
 
   window.clearTimeout(pendingBattleResult);
   pendingBattleResult = undefined;
+  window.clearTimeout(controlsHintTimer);
+  controlsHintTimer = undefined;
   dialogue.clear();
   renderDialogue();
-  spotlightActive = activeMode === 'campaign' && selectedLevel === 1 && meta.wins === 0 && !meta.stageOneSpotlightSkipped;
+
+  // Unified FTUE state machine (#068): Stage 1 runs clean action-spotlight (including on Replay Guide)
+  const shouldRunSpotlight = activeMode === 'campaign' && selectedLevel === 1 &&
+    ((meta.wins === 0 && !meta.stageOneSpotlightSkipped) || guideReplayRequested);
+  guideReplayRequested = false;
+  spotlightActive = shouldRunSpotlight;
   spotlightTrapUsed = false;
   spotlightHoldsAutoBuild = spotlightActive;
   engine.autoUpgrade = !spotlightHoldsAutoBuild;
-  engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
-  if (activeWeeklyRun) {
-    const weekly = getWeeklyTrial();
-    engine.setSeed(weekly.seed);
-    activeRunSeed = weekly.seed;
-    engine.gold += weekly.mutator.startingGoldBonus;
-  } else if (incomingChallenge && selectedLevel === incomingChallenge.levelId) {
-    engine.setSeed(incomingChallenge.seed);
-    activeRunSeed = incomingChallenge.seed;
+
+  // Deterministic seed resolution (#118, #122): friend challenge seed ALWAYS takes highest priority!
+  if (challengeOverride && Number.isFinite(challengeOverride.seed)) {
+    activeRunSeed = challengeOverride.seed;
+  } else if (seedOverride !== undefined && Number.isFinite(seedOverride)) {
+    activeRunSeed = seedOverride;
+  } else if (activeMode === 'weekly') {
+    activeRunSeed = getWeeklyTrial().seed;
   } else {
     activeRunSeed = 100 + selectedLevel * 37;
-    engine.setSeed(activeRunSeed);
   }
+
+  engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators, activeRunSeed);
   spotlightInitialTowerCount = defensivePadCount();
   if (activeMode !== 'campaign') audio.playVoice(`${selectedGeneral}_briefing`);
   sendTelemetry(meta, 'battle_start', engine.stage.id, { mode: activeMode, generalId: selectedGeneral });
@@ -1293,6 +1565,8 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
   resetJoystick();
   lastPurchaseClick.clear();
   standingPadId = null;
+  standingPadCandidate = null;
+  standingPadDwellSec = 0;
   standingSelection = false;
   lastPadDrawerKey = '';
   siegeBannerShownAt = 0;
@@ -1300,13 +1574,23 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
   window.clearTimeout(pendingDemolishTimer);
   $('btn-speed').textContent = '1x';
   $('btn-speed').classList.remove('active');
-  showToast('战场目标', BATTLE_OBJECTIVES[engine.stage.battleRole]);
+  if (activeMode === 'weekly') {
+    const w = getWeeklyTrial();
+    showToast('周赛秘境', `${w.mutator.name} · ${w.mutator.desc}`);
+  } else if (activeMode === 'daily' && activeDailyMutators.length > 0) {
+    showToast('今日奇局', `词条生效：${activeDailyMutators.map(m => m.name).join(' × ')}！`);
+  } else {
+    showToast('战场目标', BATTLE_OBJECTIVES[engine.stage.battleRole]);
+  }
   const recommendedPower = getRecommendedPower(engine.stage.id);
   pendingPowerWarning = computeAccountPower(meta) < recommendedPower * 0.75 ? recommendedPower : undefined;
   setExpandDrawer(false);
-  battleWeaponBadge.textContent = HERO_WEAPON_MAP[engine.heroWeaponId].icon + ' ' + HERO_WEAPON_MAP[engine.heroWeaponId].name;
+  // Keep bronze SVG weapon icon instead of raw emoji overwrite (#087)
+  refreshWeaponChoices();
   hudStagePill.textContent = activeMode === 'daily' ? '今日奇局'
-    : activeMode === 'endless' ? '无尽烽火' : '第' + engine.stage.id + '关';
+    : activeMode === 'weekly' ? '周赛秘境'
+    : activeMode === 'endless' ? '无尽烽火'
+    : '第' + engine.stage.id + '关';
   hudStagePill.title = engine.stage.name + ' · ' + BATTLE_ROLE_LABELS[engine.stage.battleRole];
   const gProf = GENERAL_PROFILES[selectedGeneral];
   ultIconEl.innerHTML = renderHeroUltIconHtml(selectedGeneral);
@@ -1320,25 +1604,32 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
   const qualityHtml = meta.graphicsQuality === 'high'
     ? `<svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 2.5L10.8 7.2L15.5 9L10.8 10.8L9 15.5L7.2 10.8L2.5 9L7.2 7.2L9 2.5Z"/></svg> 高清`
     : `<svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5.5" width="10" height="7" rx="1.2"/><path d="M13 8v2M6.5 9h3"/></svg> 省电`;
-  btnArmoryQuality.innerHTML = btnQualityEl.innerHTML = qualityHtml;
+  btnQualityEl.innerHTML = qualityHtml;
   if (needsRebuild) sc.rebuildWorldHooks();
   sc.resize();
   if (level === 1 && activeMode === 'campaign') sc.startIntroSweep();
-  padRadialWheelEl.classList.add('hidden');
-  controlsHintEl.classList.remove('hidden');
-  setTimeout(() => controlsHintEl.classList.add('hidden'), 6500);
-  padDrawerEl.classList.add('hidden');
+  clearSelectedPad();
+
+  // Desktop fine-pointer controls hint for first 6s with leak-free timeout handle (#077, #089)
+  controlsHintEl.textContent = `WASD / 方向键策马 · 点击高台筑城 · Q 无双 · E 机关 · 1-3 计策 · 摧毁 ${engine.camps.length} 座敌营即大捷！`;
+  const isDesktopPointer = typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+  if (isDesktopPointer && meta.wins <= 1) {
+    controlsHintEl.classList.remove('hidden');
+    controlsHintTimer = window.setTimeout(() => {
+      controlsHintEl.classList.add('hidden');
+      controlsHintTimer = undefined;
+    }, 6000);
+  } else {
+    controlsHintEl.classList.add('hidden');
+  }
   renderBattleStratagemDock();
   syncBattleHud();
-  if (level === 1) showGuideStep(0);
-  else if (guideStep === 1 || guideStep === 2 || (!meta.onboardingDone && guideStep === 0)) {
-    showGuideStep(3);
-  }
 }
 
 function returnToLobby(): void {
   edictModal.close();
   audio.stopVoice();
+  audio.setMusicDucked(false);
   clearDraftAutoTimer();
   inBattle = false;
   syncSpotlight();
@@ -1347,13 +1638,16 @@ function returnToLobby(): void {
   renderDialogue();
   window.clearTimeout(pendingBattleResult);
   pendingBattleResult = undefined;
+  window.clearTimeout(controlsHintTimer);
+  controlsHintTimer = undefined;
+  controlsHintEl.classList.add('hidden');
   ultCutin.classList.remove('playing');
   guideBarEl.classList.remove('in-battle');
   lobbyGuideHeader.after(guideBarEl);
   pendingPowerWarning = undefined;
   engine.paused = false;
+  clearSelectedPad();
   closeAllModals();
-  if (guideStep >= 3) showGuideStep(0);
   screenBattle.classList.remove('active');
   screenLobby.classList.add('active');
   saveMeta(meta);
@@ -1369,6 +1663,17 @@ function renderBattleStratagemDock(): void {
   stratagemSlotsEl.innerHTML = '';
   document.querySelectorAll<HTMLButtonElement>('[data-tactic-tab]').forEach(button =>
     button.setAttribute('aria-pressed', String(button.dataset.tacticTab === tacticTab)));
+  const isTacticDoctrine = tacticTab !== 'stratagem';
+  btnTacticPage.classList.toggle('hidden', !isTacticDoctrine);
+  const swapBtn = $<HTMLButtonElement>('btn-battle-swap-strat');
+  if (tacticTab !== 'stratagem') {
+    const pageLabel = `翻页 ${tacticPages[tacticTab] + 1}/2`;
+    btnTacticPage.textContent = pageLabel;
+    swapBtn.textContent = pageLabel;
+  } else {
+    swapBtn.textContent = '更换 36 计';
+  }
+
   const cards = tacticTab === 'stratagem'
     ? meta.equippedStratagems.map((sid, idx) => STRATAGEM_MAP[sid] ?? STRATAGEMS_36[idx])
     : SIEGE_TACTICS.filter(card => card.doctrine === tacticTab).slice(tacticPages[tacticTab] * 3, tacticPages[tacticTab] * 3 + 3);
@@ -1382,7 +1687,7 @@ function renderBattleStratagemDock(): void {
       <span class="sb-key">${idx + 1}</span>
       <span class="sb-icon">${renderStratagemIconHtml(s.id, s.icon)}</span>
       <span class="sb-name">${s.name}</span>
-      <span class="sb-cost">🪙 ${s.cost}</span>
+      <span class="sb-cost">${getUiSvg('banliang_coin')} ${s.cost}</span>
       <span class="sb-cd-overlay hidden"></span>
     `;
     btn.addEventListener('click', () => {
@@ -1432,6 +1737,19 @@ function leadArmyToSiege(): boolean {
   return launched;
 }
 
+function clearSelectedPad(): void {
+  engine.selectedPadId = null;
+  standingSelection = false;
+  pendingDemolishPadId = null;
+  window.clearTimeout(pendingDemolishTimer);
+  lastPadDrawerKey = '';
+  padDrawerEl.classList.add('hidden');
+  padRadialWheelEl.classList.add('hidden');
+  padRadialWheelEl.classList.remove('horizontal-bar');
+  screenBattle.classList.remove('pad-ui-open');
+  syncQuestGuidePill();
+}
+
 function setArmoryPopover(open: boolean): void {
   armoryPopover.classList.toggle('hidden', !open);
   armoryButton.setAttribute('aria-expanded', String(open));
@@ -1442,8 +1760,7 @@ function setExpandDrawer(open: boolean): void {
   expandButton.setAttribute('aria-expanded', String(open));
   if (open) {
     setArmoryPopover(false);
-    if (engine.selectedPadId) engine.selectedPadId = null;
-    padDrawerEl.classList.add('hidden');
+    clearSelectedPad();
     syncBattleHud();
   }
 }
@@ -1454,13 +1771,12 @@ function syncFortressHud(): void {
   const ready = readiness.isRockSolid;
   const income = economy.goldPerSec.toFixed(1);
   const population = `${economy.armyPopulation}/${economy.maxArmyCap}`;
-  const badge = `🏰 ${ready ? '固若金汤!' : `壁垒 ${readiness.score}%`}　💰 +${income}/s　🪖 ${population}`;
+  const badge = `${ready ? '固若金汤!' : `壁垒 ${readiness.score}%`} · +${income}刀币/s · 兵力 ${population}`;
   if (fortressStateEl.textContent !== badge) fortressStateEl.textContent = badge;
   fortressStateEl.title = readiness.reason;
   fortressStateEl.classList.toggle('rock-solid', ready);
 
   const canAct = !engine.ended && !engine.paused && !engine.awaitingDraft;
-  // On Stage 1, wait until Wave 3 so Siege Decree never obstructs early Wave 2 defense; in auto-battle collapse after 4.5s into pulsing dock button
   const waveAllowsSiegeBanner = engine.mode !== 'campaign' || engine.levelId !== 1 || engine.wave >= 3;
   if (ready && engine.siegeReadyNotified && waveAllowsSiegeBanner && siegeBannerShownAt === 0) {
     siegeBannerShownAt = engine.time;
@@ -1470,7 +1786,7 @@ function syncFortressHud(): void {
   const showPrompt = ready && engine.siegeReadyNotified && !engine.siegePromptDismissed &&
     waveAllowsSiegeBanner && !autoCollapsed && canAct;
   if (showPrompt) {
-    const message = `壁垒稳固 ${readiness.score}% · 税入 +${income}🪙/s，可亲率大军攻城！`;
+    const message = `壁垒稳固 ${readiness.score}% · 税入 +${income}/s，可亲率大军攻城！`;
     if (siegeReadyMessage.textContent !== message) siegeReadyMessage.textContent = message;
   }
   siegeReadyBanner.classList.toggle('hidden', !showPrompt);
@@ -1481,17 +1797,37 @@ function syncFortressHud(): void {
     canAct && gold >= Math.min(50, prosperityCost ?? Infinity, engine.forgeCost));
   if (expandDrawer.classList.contains('hidden')) return;
   expandCityLevel.textContent = `王城繁荣 Lv.${cityLevel}`;
-  expandEconomySummary.textContent = `实时税入 +${income}🪙/s · 已占城池 ${capturedCitiesCount}/${totalCities} · 现役兵力 ${population}`;
-  prosperityButton.textContent = prosperityCost === undefined
-    ? '🏛️ 王城繁荣已达上限'
-    : `🏛️ 扩建王城 Lv.${cityLevel}→${cityLevel + 1} ${prosperityCost}🪙`;
+  expandEconomySummary.textContent = `实时税入 +${income}刀币/s · 已占城池 ${capturedCitiesCount}/${totalCities} · 现役兵力 ${population}`;
+
+  // Uniform structured 2-row cards for all 6 Expand Drawer buttons (#007, #088)
+  const setExpandBtnHtml = (btn: HTMLButtonElement, iconKey: Parameters<typeof getUiSvg>[0], title: string, cost: string) => {
+    const key = `${title}|${cost}`;
+    if (btn.dataset.prev !== key) {
+      btn.dataset.prev = key;
+      btn.innerHTML = `<span class="ea-title">${getUiSvg(iconKey)} ${title}</span><span class="ea-cost">${cost}</span>`;
+    }
+  };
+  setExpandBtnHtml(
+    prosperityButton,
+    'castle',
+    prosperityCost === undefined ? '王城繁荣' : `扩建王城 Lv.${cityLevel}→${cityLevel + 1}`,
+    prosperityCost === undefined ? '已达上限' : `${prosperityCost} 刀币`
+  );
   prosperityButton.disabled = !canAct || prosperityCost === undefined || gold < prosperityCost;
   feastButton.disabled = !canAct || gold < 35 || engine.armyFeastTimer > 0;
-  feastButton.textContent = engine.armyFeastTimer > 0
-    ? `🔥 犒赏三军 35🪙 · ${Math.ceil(engine.armyFeastTimer)}s`
-    : '🔥 犒赏三军 35🪙';
+  setExpandBtnHtml(
+    feastButton,
+    'flame',
+    '犒赏三军',
+    engine.armyFeastTimer > 0 ? `生效中 ${Math.ceil(engine.armyFeastTimer)}s` : '35 刀币'
+  );
   forgeButton.disabled = !canAct || gold < engine.forgeCost;
-  forgeButton.textContent = `⚔️ 兵器锻造 Lv.${engine.forgeLevel} → ${engine.forgeLevel + 1} · ${engine.forgeCost}🪙`;
+  setExpandBtnHtml(
+    forgeButton,
+    'swords',
+    `兵器锻造 Lv.${engine.forgeLevel}→${engine.forgeLevel + 1}`,
+    `${engine.forgeCost} 刀币`
+  );
   for (const button of recruitButtons) {
     const squad = RECRUIT_SQUADS[button.dataset.recruitSquad as RecruitSquad];
     button.disabled = !canAct || gold < squad.cost ||
@@ -1499,7 +1835,14 @@ function syncFortressHud(): void {
   }
 }
 
-function syncStandingPad(): void {
+function syncStandingPad(dt = 0.05): void {
+  // Only auto-popup radial wheel in Manual mode when NO movement input is held & Hero stays still >= 0.35s (#083)
+  if (engine.autoBattle || engine.paused || engine.ended || engine.awaitingDraft) {
+    standingPadCandidate = null;
+    standingPadDwellSec = 0;
+    if (standingSelection) clearSelectedPad();
+    return;
+  }
   let underfoot: string | null = null;
   let distance = 1.15;
   for (const pad of engine.pads) {
@@ -1510,15 +1853,27 @@ function syncStandingPad(): void {
       underfoot = pad.id;
     }
   }
-  if (underfoot === standingPadId) return;
-  standingPadId = underfoot;
-  if (standingSelection) {
-    engine.selectedPadId = null;
-    standingSelection = false;
-    padDrawerEl.classList.add('hidden');
+  const hasMoveInput = Math.hypot(engine.inputMoveX, engine.inputMoveZ) > 0.08;
+  if (!underfoot) {
+    standingPadCandidate = null;
+    standingPadDwellSec = 0;
+    standingPadId = null;
+    if (standingSelection) clearSelectedPad();
+    return;
   }
-  if (underfoot && !engine.selectedPadId && !engine.paused && !engine.ended && !engine.awaitingDraft
-      && armoryPopover.classList.contains('hidden') && expandDrawer.classList.contains('hidden')) {
+  if (hasMoveInput) {
+    standingPadDwellSec = 0;
+    return;
+  }
+  if (underfoot !== standingPadCandidate) {
+    standingPadCandidate = underfoot;
+    standingPadDwellSec = 0;
+    return;
+  }
+  standingPadDwellSec += dt;
+  if (standingPadDwellSec < 0.35 || underfoot === standingPadId) return;
+  standingPadId = underfoot;
+  if (!engine.selectedPadId && armoryPopover.classList.contains('hidden') && expandDrawer.classList.contains('hidden')) {
     standingSelection = true;
     engine.selectedPadId = underfoot;
     renderPadDrawer();
@@ -1528,9 +1883,7 @@ function syncStandingPad(): void {
 function renderPadDrawer(): void {
   const pad = engine.pads.find((p) => p.id === engine.selectedPadId);
   if (!pad) {
-    padDrawerEl.classList.add('hidden');
-    padRadialWheelEl.classList.add('hidden');
-    syncQuestGuidePill();
+    clearSelectedPad();
     return;
   }
   scene3d?.cancelIntroSweep();
@@ -1541,12 +1894,11 @@ function renderPadDrawer(): void {
   lastPadDrawerKey = padDrawerKey(pad);
 
   const isEmptyPad = !pad.kind;
-  const elevShort = pad.elevation >= 3 ? '⛰️高地+30%伤' : pad.elevation === 2 ? '🧱高台+15%伤' : '🌾平原';
+  const elevShort = pad.elevation >= 3 ? '高地+30%伤' : pad.elevation === 2 ? '高台+15%伤' : '平原';
 
-  // Never show both the radial build wheel AND the rectangular drawer at the same time!
-  // Empty build pad -> crisp 3D world-anchored radial wheel ONLY; Built tower -> compact upgrade card ONLY.
   padDrawerEl.classList.toggle('hidden', isEmptyPad);
   padRadialWheelEl.classList.toggle('hidden', !isEmptyPad);
+  screenBattle.classList.add('pad-ui-open');
 
   const curTitle = pad.kind
     ? `${pad.name} · ${PAD_CONFIGS[pad.kind].name} Lv.${pad.level}`
@@ -1557,7 +1909,7 @@ function renderPadDrawer(): void {
     crossbow: '速射点杀 · 压制轻骑',
     ballista: '穿甲重弩 · 远程斩将',
     catapult: '破甲溅射 · 克制重甲冲车',
-    beacon: '烈焰灼烧 · 范围削血',
+    beacon: '烈焰灼烧 · 减速破甲',
     flamethrower: '猛火油柜 · 爆燃阻敌',
     barracks: '步卒阻敌 · 延缓推进',
     farm: '屯田生金 · 持续增税'
@@ -1565,30 +1917,24 @@ function renderPadDrawer(): void {
   const padAdvice = getPadTacticalAdvice(engine.stage, pad);
   if (pad.kind) {
     const lvProfile = getTowerLevelProfile(pad.kind, Math.max(1, Math.min(3, pad.level)) as 1 | 2 | 3);
-    padDrawerElev.textContent = `${elevShort} · ${lvProfile.tierName} · ${roleTags[pad.kind]}`;
+    const killPart = pad.kind !== 'farm' ? ` · 斩敌 ${pad.totalKills}` : '';
+    padDrawerElev.textContent = `${elevShort} · ${lvProfile.tierName} · ${roleTags[pad.kind]}${killPart}`;
   } else {
     padDrawerElev.textContent = `${padAdvice.bonusLabel} · ${padAdvice.tip}`;
   }
 
-  // Real per-building Before >> After stat comparison for built towers
+  // Real single-source-of-truth tower stats from engine.getTowerEffectiveStats (#047)
   if (pad.kind) {
     const curLv = Math.max(1, Math.min(3, pad.level));
     padDrawerProgress.classList.remove('hidden');
     padDrawerProgressFill.style.width = `${Math.round((curLv / 3) * 100)}%`;
-    const elevMult = pad.elevation >= 3 ? 1.3 : pad.elevation === 2 ? 1.15 : 1;
-    const formatTowerStat = (kind: PadBuildingKind, lv: number): string => {
-      if (kind === 'crossbow') return `伤${Math.round((24 + lv * 10) * elevMult)} · 速射`;
-      if (kind === 'ballista') return `穿甲${Math.round((46 + lv * 22) * elevMult)} · 远射`;
-      if (kind === 'catapult') return `炮伤${Math.round((42 + lv * 18) * elevMult)} · 溅射`;
-      if (kind === 'beacon') return `灼伤${Math.round((16 + lv * 8) * elevMult)} · 减速`;
-      if (kind === 'flamethrower') return `猛火${Math.round((28 + lv * 13) * elevMult)} · 爆燃`;
-      if (kind === 'barracks') return `锐士${1 + lv}名 · 血${75 + lv * 30}`;
-      return `波产+${10 + lv * 8}🪙`;
-    };
-    const curStat = formatTowerStat(pad.kind, curLv);
-    padDrawerCompare.innerHTML = curLv < 3
-      ? `<span>Lv.${curLv} ${curStat}</span><span class="pdp-arrow">≫</span><span>Lv.${curLv + 1} ${formatTowerStat(pad.kind, curLv + 1)}</span>`
-      : `<span>👑 满级巅峰</span><span>${curStat}</span>`;
+    const curStat = engine.getTowerEffectiveStats(pad, curLv).summaryText;
+    if (curLv < 3) {
+      const nextStat = engine.getTowerEffectiveStats(pad, curLv + 1).summaryText;
+      padDrawerCompare.innerHTML = `<span>Lv.${curLv} ${curStat}</span><span class="pdp-arrow">≫</span><span>Lv.${curLv + 1} ${nextStat}</span>`;
+    } else {
+      padDrawerCompare.innerHTML = `<span>满级巅峰</span><span>${curStat}</span>`;
+    }
   } else {
     padDrawerProgress.classList.add('hidden');
   }
@@ -1617,7 +1963,7 @@ function renderPadDrawer(): void {
       btn.disabled = !canAfford;
       const actionLabel = pad.kind ? `升至 Lv.${pad.level + 1}` : cfg.shortName;
       btn.innerHTML = `
-        <div class="pb-top"><span><span class="sb-svg-inline">${padSvg}</span> ${actionLabel}</span><span class="pb-cost">🪙 ${cost}</span></div>
+        <div class="pb-top"><span><span class="sb-svg-inline">${padSvg}</span> ${actionLabel}</span><span class="pb-cost">${getUiSvg('banliang_coin')} ${cost}</span></div>
         <div class="pb-desc">${cfg.desc}</div>
       `;
       const doBuild = () => purchaseClick(`pad:${pad.id}`, () => {
@@ -1632,7 +1978,7 @@ function renderPadDrawer(): void {
       radialItems.push({
         icon: padSvg,
         label: pad.kind ? `升Lv.${pad.level + 1}` : cfg.shortName,
-        cost: `${cost}🪙`,
+        cost: `${cost}金`,
         disabled: !canAfford,
         cls: pad.kind ? 'upgrade' : '',
         onClick: doBuild
@@ -1641,17 +1987,20 @@ function renderPadDrawer(): void {
     padDrawerActions.appendChild(btn);
   }
   if (pad.kind) {
-    if (pad.wardspireTowerId) {
-      const modeLabels: Record<'first' | 'strongest' | 'closest', string> = {
+    // Support targeting toggle on Wardspire towers AND ballista/flamethrower (#048) + weakest (#TS align)
+    const supportsTargeting = Boolean(pad.wardspireTowerId) || pad.kind === 'ballista' || pad.kind === 'flamethrower';
+    if (supportsTargeting) {
+      const modeLabels: Record<TargetingMode, string> = {
         first: '先头敌军',
         strongest: '最强重甲',
+        weakest: '残血',
         closest: '最近威胁'
       };
-      const curMode = pad.targetMode ?? (pad.kind === 'catapult' ? 'strongest' : 'first');
+      const curMode: TargetingMode = pad.targetMode ?? (pad.kind === 'catapult' || pad.kind === 'ballista' ? 'strongest' : 'first');
       const targetBtn = document.createElement('button');
       targetBtn.type = 'button';
       targetBtn.className = 'pad-build-btn pad-target-btn';
-      targetBtn.innerHTML = `<div class="pb-top"><span>🎯 索敌：${modeLabels[curMode]}</span><span class="pb-cost">点击切换</span></div>`;
+      targetBtn.innerHTML = `<div class="pb-top"><span>${getUiSvg('target')} 索敌：${modeLabels[curMode]}</span><span class="pb-cost">点击切换</span></div>`;
       targetBtn.disabled = engine.ended || engine.paused || engine.awaitingDraft;
       targetBtn.addEventListener('click', () => {
         if (engine.cyclePadTargeting(pad.id)) {
@@ -1669,8 +2018,8 @@ function renderPadDrawer(): void {
     const isArmed = pendingDemolishPadId === pad.id;
     demolish.className = `pad-build-btn pad-demolish-btn${isArmed ? ' armed' : ''}`;
     demolish.innerHTML = isArmed
-      ? `<div class="pb-top"><span>⚠️ 再次点击确认拆除</span><span class="pb-cost">+${refund} 🪙</span></div>`
-      : `<div class="pb-top"><span>拆除返还</span><span class="pb-cost">+${refund} 🪙</span></div>`;
+      ? `<div class="pb-top"><span>再次点击确认拆除</span><span class="pb-cost">+${refund} 刀币</span></div>`
+      : `<div class="pb-top"><span>拆除返还</span><span class="pb-cost">+${refund} 刀币</span></div>`;
     demolish.disabled = engine.ended || engine.paused || engine.awaitingDraft;
     const doDemolish = () => {
       if (pendingDemolishPadId !== pad.id) {
@@ -1694,34 +2043,42 @@ function renderPadDrawer(): void {
   }
 
   if (isEmptyPad) {
-    padRadialWheelEl.innerHTML = '<div class="radial-ring-halo"></div>';
+    const isShortLandscape = window.innerHeight <= 480;
+    padRadialWheelEl.classList.toggle('horizontal-bar', isShortLandscape);
+    padRadialWheelEl.innerHTML = isShortLandscape ? '' : '<div class="radial-ring-halo"></div>';
     const header = document.createElement('div');
     header.className = 'radial-pad-header';
     header.innerHTML = `<span>${pad.name} · ${elevShort}</span><button type="button" class="radial-close-btn" aria-label="关闭建造轮盘">✕</button>`;
     header.querySelector('.radial-close-btn')?.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      engine.selectedPadId = null;
-      standingSelection = false;
-      renderPadDrawer();
+      clearSelectedPad();
     });
     padRadialWheelEl.appendChild(header);
 
     const compact = window.innerWidth <= 480;
-    const radius = compact ? 62 : 68;
+    // Wider 74px radius when >= 5 options so circular wedges never crowd (#082)
+    const radius = radialItems.length >= 5 ? 74 : compact ? 64 : 70;
+    const rowWrap = isShortLandscape ? document.createElement('div') : null;
+    if (rowWrap) {
+      rowWrap.className = 'radial-bar-items';
+      padRadialWheelEl.appendChild(rowWrap);
+    }
     radialItems.forEach((item, idx) => {
       const angle = -Math.PI / 2 + (idx * Math.PI * 2) / Math.max(1, radialItems.length);
       const w = document.createElement('button');
       w.type = 'button';
       w.className = `radial-wedge${item.cls ? ` ${item.cls}` : ''}`;
       w.disabled = item.disabled;
-      w.style.left = `${Math.round(Math.cos(angle) * radius)}px`;
-      w.style.top = `${Math.round(Math.sin(angle) * radius)}px`;
+      if (!isShortLandscape) {
+        w.style.left = `${Math.round(Math.cos(angle) * radius)}px`;
+        w.style.top = `${Math.round(Math.sin(angle) * radius)}px`;
+      }
       w.innerHTML = `<span class="rw-icon">${item.icon}</span><span class="rw-name">${item.label}</span><span class="rw-cost">${item.cost}</span>`;
       w.addEventListener('click', (ev) => {
         ev.stopPropagation();
         item.onClick();
       });
-      padRadialWheelEl.appendChild(w);
+      (rowWrap ?? padRadialWheelEl).appendChild(w);
     });
     positionRadialWheel(pad);
   }
@@ -1730,15 +2087,28 @@ function renderPadDrawer(): void {
 
 function positionRadialWheel(pad: BuildPad | undefined): void {
   if (!pad || !scene3d || padRadialWheelEl.classList.contains('hidden')) return;
+  // Short landscape (<= 480px height): dock cleanly as centered horizontal compact bar (#082)
+  if (window.innerHeight <= 480) {
+    padRadialWheelEl.classList.add('horizontal-bar');
+    padRadialWheelEl.style.opacity = '1';
+    padRadialWheelEl.style.transform = '';
+    return;
+  }
+  padRadialWheelEl.classList.remove('horizontal-bar');
   const hillY = pad.elevation >= 3 ? 2.6 : pad.elevation === 2 ? 1.65 : 1.15;
   const pt = scene3d.projectWorldToScreen(pad.x, hillY, pad.z);
   if (!pt.visible) {
     padRadialWheelEl.style.opacity = '0';
     return;
   }
-  const marginX = window.innerWidth <= 480 ? 102 : 112;
-  const clampedX = Math.max(marginX, Math.min(window.innerWidth - marginX, pt.x));
-  const clampedY = Math.max(182, Math.min(window.innerHeight - 236, pt.y));
+  const marginX = window.innerWidth <= 480 ? 108 : 118;
+  const minX = Math.min(marginX, window.innerWidth * 0.5);
+  const maxX = Math.max(minX, window.innerWidth - marginX);
+  const clampedX = Math.max(minX, Math.min(maxX, pt.x));
+  // Safe Y clamping that NEVER inverts minY > maxY (#082)
+  const minY = Math.min(182, Math.floor(window.innerHeight * 0.44));
+  const maxY = Math.max(minY, window.innerHeight - 236);
+  const clampedY = Math.max(minY, Math.min(maxY, pt.y));
   padRadialWheelEl.style.opacity = '1';
   padRadialWheelEl.style.transform = `translate3d(${Math.round(clampedX)}px, ${Math.round(clampedY)}px, 0)`;
 }
@@ -1867,6 +2237,16 @@ function syncBattleHud(): void {
 
   const aliveCamps = engine.camps.filter((c) => !c.destroyed).length;
   hudCampsEl.textContent = `${aliveCamps}/${engine.camps.length}`;
+  // Show camp ironwall shield indicator when active (#064)
+  const anyShielded = engine.camps.some((c) => !c.destroyed && c.campShielded);
+  hudCampShieldEl.classList.toggle('hidden', !anyShielded);
+  // Show hero respawn countdown when recovering (#040)
+  if (engine.heroRespawnTimer > 0.05) {
+    hudHeroRespawnEl.textContent = `主公休整 ${Math.ceil(engine.heroRespawnTimer)}s`;
+    hudHeroRespawnEl.classList.remove('hidden');
+  } else {
+    hudHeroRespawnEl.classList.add('hidden');
+  }
 
   if (engine.waveActive) {
     hudWaveLabel.textContent = "第" + engine.wave + "波";
@@ -1886,8 +2266,13 @@ function syncBattleHud(): void {
 
   // Counter-attack button state
   btnCounterAttack.classList.toggle('active', engine.counterAttackMode);
-  $('counter-attack-label').textContent = engine.counterAttackMode ? '🛡️ 调兵回防' : '⚔️ 调兵总攻';
+  $('counter-attack-label').textContent = engine.counterAttackMode ? '调兵回防' : '调兵总攻';
   $('counter-attack-compact').textContent = engine.counterAttackMode ? '回防' : '调兵';
+
+  // Auto-upgrade toggle sync (#058)
+  btnAutoUpgrade.classList.toggle('active', engine.autoUpgrade);
+  btnAutoUpgrade.setAttribute('aria-pressed', String(engine.autoUpgrade));
+  btnAutoUpgrade.textContent = engine.autoUpgrade ? '自动筑城：开' : '自动筑城：关';
 
   // Hero Musou Ultimate button state
   const ragePct = Math.round(engine.heroRage);
@@ -1897,14 +2282,21 @@ function syncBattleHud(): void {
   btnHeroUlt.disabled = !ultReady;
   btnHeroUlt.classList.toggle('ready', ultReady);
 
-  // Boss HP bar with delayed white-gold drain trail & hit-flash pulse
-  if (engine.activeBoss) {
+  // Multi-Boss HP bar (#061) with delayed white-gold drain trail & hit-flash pulse
+  const activeBossList = engine.activeBosses.length > 0
+    ? engine.activeBosses
+    : (engine.activeBoss ? [engine.activeBoss] : []);
+  if (activeBossList.length > 0) {
+    const primaryBoss = activeBossList[0];
+    const extraCount = activeBossList.length > 1 ? ` (+${activeBossList.length - 1}名统帅)` : '';
+    const totalHp = activeBossList.reduce((s, b) => s + b.hp, 0);
+    const totalMax = activeBossList.reduce((s, b) => s + b.maxHp, 0);
     bossHpBarEl.classList.remove('hidden');
-    bossHpNameEl.textContent = `👑 ${engine.activeBoss.name}`;
-    bossHpValEl.textContent = `${engine.activeBoss.hp} / ${engine.activeBoss.maxHp}`;
-    const bossPct = Math.max(2, (engine.activeBoss.hp / Math.max(1, engine.activeBoss.maxHp)) * 100);
-    if (engine.activeBoss.name !== lastBossName) {
-      lastBossName = engine.activeBoss.name;
+    bossHpNameEl.innerHTML = `${getUiSvg('crown')} ${primaryBoss.name}${extraCount}`;
+    bossHpValEl.textContent = `${totalHp} / ${totalMax}`;
+    const bossPct = Math.max(2, (totalHp / Math.max(1, totalMax)) * 100);
+    if (primaryBoss.name !== lastBossName) {
+      lastBossName = primaryBoss.name;
       lastBossHpPct = bossPct;
       bossHpTrailEl.style.transition = 'none';
       bossHpTrailEl.style.width = `${bossPct}%`;
@@ -1946,14 +2338,19 @@ function syncBattleHud(): void {
     lastShownKillCombo = 0;
   }
 
+  // Fever edge glow + unified non-overlapping fever pill (hidden while pad UI is open #004)
+  const padUiOpen = !padDrawerEl.classList.contains('hidden') || !padRadialWheelEl.classList.contains('hidden');
+  screenBattle.classList.toggle('pad-ui-open', padUiOpen);
   if (engine.feverTimer > 0) {
     feverOverlayEl.classList.remove('hidden');
     feverPillEl.textContent = `✦ 战意沸腾 ${Math.ceil(engine.feverTimer)}s · 攻速+45% 爆币+50%`;
+    feverPillEl.classList.toggle('hidden', padUiOpen);
   } else {
     feverOverlayEl.classList.add('hidden');
+    feverPillEl.classList.add('hidden');
   }
 
-  // Autonomous Commander HUD state & Foolproof 1-Tap Quick Build/Upgrade button
+  // Autonomous Commander HUD state & Smart 1-Tap Quick Build/Upgrade button
   btnAutoBattleEl.classList.toggle('active', engine.autoBattle);
   btnAutoBattleEl.innerHTML = engine.autoBattle
     ? `<svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 16V4h9l3 3v9H4zm3-8h6M7 11h4"/></svg><span class="auto-mode-txt">自动</span>`
@@ -1969,7 +2366,7 @@ function syncBattleHud(): void {
     button.setAttribute('aria-pressed', String(button.dataset.manualStance === engine.manualStance));
   }
   hudAutoIntentEl.textContent = engine.autoBattle
-    ? `自动升级中 · ${engine.autoIntentText}`
+    ? `${engine.autoUpgrade ? '自动筑城中' : '自动巡战（手动筑城）'} · ${engine.autoIntentText}`
     : engine.autoIntentText;
 
   const rec = engine.getBestBuildRecommendation(spotlightStep === 0 || (spotlightActive && engine.preBattleBriefingHold));
@@ -1980,14 +2377,14 @@ function syncBattleHud(): void {
     const qbKey = `${rec.kind}:${rec.shortLabel}:${rec.cost}`;
     if (qbLabel.dataset.prev !== qbKey) {
       qbLabel.dataset.prev = qbKey;
-      qbLabel.innerHTML = `<span class="qb-svg-inline">${renderPadIconHtml(rec.kind)}</span>${rec.shortLabel} ${rec.cost}🪙`;
+      qbLabel.innerHTML = `<span class="qb-svg-inline">${renderPadIconHtml(rec.kind)}</span>${rec.shortLabel} ${rec.cost}金`;
     }
-    btnQuickBuildEl.title = `${rec.shortLabel} · ${rec.cost}🪙`;
+    btnQuickBuildEl.title = `${rec.shortLabel} · ${rec.cost} 刀币`;
   } else {
     btnQuickBuildEl.disabled = true;
     if (qbLabel.dataset.prev !== 'MAX') {
       qbLabel.dataset.prev = 'MAX';
-      qbLabel.textContent = '✅ 全图满级';
+      qbLabel.textContent = '✓ 全图满级';
     }
     btnQuickBuildEl.title = '全图满级';
   }
@@ -2003,14 +2400,14 @@ function syncBattleHud(): void {
   siegeButton.classList.toggle('ready', siegeReady);
   const siegeLabel = siegeCapBlocked ? '兵满·先扩城'
     : engine.grandSiegeCd > 0 ? `攻城 ${Math.ceil(engine.grandSiegeCd)}s`
-      : `攻城大军 · ${GRAND_SIEGE_COST}🪙`;
+      : `攻城大军 · ${GRAND_SIEGE_COST}金`;
   if (siegeButton.dataset.prev !== siegeLabel) {
     siegeButton.dataset.prev = siegeLabel;
     siegeButton.innerHTML = `<span class="qb-svg-inline">${SIEGE_BANNER_SVG}</span>${siegeLabel}`;
   }
 
-  // Stratagem cooldowns, affordability & tactical moment pulse
-  const liveEnemyPressure = engine.activeBoss !== null || engine.enemies.filter(e => e.hp > 0 && e.charmTimer <= 0).length >= 4;
+  // Stratagem cooldowns, affordability & tactical moment pulse (#008 clean cooldown class)
+  const liveEnemyPressure = activeBossList.length > 0 || engine.enemies.filter(e => e.hp > 0 && e.charmTimer <= 0).length >= 4;
   const buttons = stratagemSlotsEl.querySelectorAll<HTMLButtonElement>('.strat-btn');
   buttons.forEach((btn) => {
     const sid = btn.dataset.stratId!;
@@ -2021,10 +2418,12 @@ function syncBattleHud(): void {
     if (cd > 0.05) {
       cdOverlay.textContent = `${Math.ceil(cd)}s`;
       cdOverlay.classList.remove('hidden');
+      btn.classList.add('on-cooldown');
       btn.disabled = true;
       btn.classList.remove('tactical-pulse');
     } else {
       cdOverlay.classList.add('hidden');
+      btn.classList.remove('on-cooldown');
       const disabled = engine.gold < s.cost || engine.ended || engine.paused || engine.awaitingDraft;
       btn.disabled = disabled;
       btn.classList.toggle('insufficient-gold', engine.gold < s.cost);
@@ -2032,7 +2431,7 @@ function syncBattleHud(): void {
     }
   });
 
-  // Bond pills (highlight both 2-piece early mini-synergy AND 3/6-piece full synergy!)
+  // Bond pills using bronze SVGs (#088)
   const bondHtml: string[] = [];
   (Object.keys(BOND_INFO) as AllusionBond[]).forEach((b) => {
     const count = engine.bondCounts[b];
@@ -2041,7 +2440,7 @@ function syncBattleHud(): void {
       const cls = count >= 3 ? ' active-synergy' : count >= 2 ? ' active-mini' : '';
       const tip = count >= 6 ? info.synergy6 : count >= 3 ? info.synergy3 : info.synergy2;
       bondHtml.push(
-        `<button class="bond-pill${cls}" data-bond="${b}" type="button" title="${tip}">${info.icon} ${info.name} ${count}/${count < 2 ? 2 : 3}</button>`
+        `<button class="bond-pill${cls}" data-bond="${b}" type="button" title="${tip}"><span class="bond-svg-inline">${getBondSvg(b)}</span>${info.name} ${count}/${count < 2 ? 2 : 3}</button>`
       );
     }
   });
@@ -2073,8 +2472,7 @@ function syncBattleHud(): void {
 
 // ==================== MODAL: 36 STRATAGEMS ====================
 function openStratagemsModal(): void {
-  if (inBattle) engine.paused = true;
-  modalStratagems.classList.remove('hidden');
+  openOverlayModal(modalStratagems);
   renderStratagemsModal();
 }
 
@@ -2154,7 +2552,7 @@ function renderStratagemsModal(): void {
       next[targetSlotIndex] = s.id;
       meta.equippedStratagems = next;
       engine.setEquippedStratagems(next);
-      saveMeta(meta);
+      saveMetaAndQueueCloudSync(meta);
       audio.play('build');
       renderStratagemsModal();
       renderLobby();
@@ -2166,18 +2564,43 @@ function renderStratagemsModal(): void {
 
 // ==================== MODAL: 100 ALLUSIONS CODEX ====================
 function openAllusionsModal(): void {
-  if (inBattle) engine.paused = true;
-  modalAllusions.classList.remove('hidden');
+  openOverlayModal(modalAllusions);
   renderAllusionsModal();
 }
 
 function renderAllusionsModal(): void {
   const discovered = new Set(meta.discoveredAllusions);
   const activeRunIds = new Set(engine.activeAllusions.map((a) => a.id));
+  const milestoneBonus = computeAllusionMilestoneBonus(meta);
 
   const codexPct = Math.round((discovered.size / 100) * 100);
   $<HTMLElement>('codex-progress-text').innerHTML =
-    `已永久点亮 <strong>${discovered.size} / 100</strong> 典故（${codexPct}%） · 本局已激活 <strong>${activeRunIds.size}</strong> 项<div class="ach-prog-track"><div class="ach-prog-fill" style="width:${codexPct}%"></div></div>`;
+    `已永久点亮 <strong>${discovered.size} / 100</strong> 典故（${codexPct}%） · 里程碑全军攻 <strong>+${Math.round(milestoneBonus.armyAtkBonus * 100)}%</strong> · 本局已激活 <strong>${activeRunIds.size}</strong> 项<div class="ach-prog-track"><div class="ach-prog-fill" style="width:${codexPct}%"></div></div>`;
+
+  // Render Allusion Collection Milestones (#113)
+  const milestonesEl = $<HTMLElement>('allusion-milestones-bar');
+  milestonesEl.innerHTML = '';
+  const claimedSet = new Set(meta.claimedAllusionMilestones ?? []);
+  for (const m of ALLUSION_MILESTONES) {
+    const reached = discovered.size >= m.target;
+    const claimed = claimedSet.has(m.target);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `milestone-chip${claimed ? ' claimed' : reached ? ' claimable' : ''}`;
+    btn.disabled = !reached || claimed;
+    btn.innerHTML = `<strong>${m.target}典 · ${m.title}</strong><span>${claimed ? '✓ 已领' : reached ? `领 +${m.rewardJade}璧 +${m.rewardTickets}符` : `+${m.rewardJade}璧 · ${m.bonusDesc}`}</span>`;
+    btn.title = `${m.bonusDesc}（+${m.rewardJade}和氏璧 +${m.rewardTickets}虎符）`;
+    btn.addEventListener('click', () => {
+      const res = claimAllusionMilestone(meta, m.target);
+      if (!res) return;
+      saveMetaAndQueueCloudSync(meta);
+      audio.play('victory');
+      showAppNotice('百典里程碑封赏', `达成【${res.title}】，获得 +${res.rewardJade} 和氏璧、+${res.rewardTickets} 虎符，${res.bonusDesc}！`);
+      renderAllusionsModal();
+      renderLobby();
+    });
+    milestonesEl.appendChild(btn);
+  }
 
   const bonds: Array<'ALL' | AllusionBond> = [
     'ALL',
@@ -2201,13 +2624,36 @@ function renderAllusionsModal(): void {
     tabsEl.appendChild(btn);
   });
 
+  // Sub-filters: All / Undiscovered / Rarity (#113)
+  const subFilters: Array<{ id: 'ALL' | 'UNDISCOVERED' | AllusionRarity; label: string }> = [
+    { id: 'ALL', label: '全部状态' },
+    { id: 'UNDISCOVERED', label: `未收录 (${100 - discovered.size})` },
+    { id: '天命', label: '天命' },
+    { id: '国士', label: '国士' },
+    { id: '奇谋', label: '奇谋' },
+    { id: '良策', label: '良策' }
+  ];
+  const subEl = $<HTMLElement>('allusion-sub-filters');
+  subEl.innerHTML = '';
+  for (const sf of subFilters) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-tab${activeAllusionSubFilter === sf.id ? ' active' : ''}`;
+    btn.textContent = sf.label;
+    btn.addEventListener('click', () => {
+      activeAllusionSubFilter = sf.id;
+      renderAllusionsModal();
+    });
+    subEl.appendChild(btn);
+  }
+
   const summaryEl = $<HTMLElement>('allusion-bond-summary');
   if (activeBondFilter === 'ALL') {
     summaryEl.textContent =
-      '五大羁绊：强兵锐士 / 墨守雄关 / 变法富国 / 纵横诡道 / 霸主天命（3件与6件触发质变共鸣）';
+      '五大羁绊：强兵锐士 / 墨守雄关 / 变法富国 / 纵横诡道 / 霸主天命（2件小羁绊，3件与6件触发质变共鸣）';
   } else {
     const bi = BOND_INFO[activeBondFilter];
-    summaryEl.textContent = `${bi.icon} ${bi.name} —— ${bi.synergy2} ｜ ${bi.synergy3} ｜ ${bi.synergy6}`;
+    summaryEl.innerHTML = `<span class="bond-svg-inline">${getBondSvg(activeBondFilter)}</span><strong>${bi.name}</strong> —— ${bi.synergy2} ｜ ${bi.synergy3} ｜ ${bi.synergy6}`;
   }
 
   const query = ($<HTMLInputElement>('allusion-search').value || '').trim().toLowerCase();
@@ -2216,6 +2662,12 @@ function renderAllusionsModal(): void {
 
   const filtered = ALLUSIONS_100.filter((a) => {
     if (activeBondFilter !== 'ALL' && a.bond !== activeBondFilter) return false;
+    if (activeAllusionSubFilter === 'UNDISCOVERED' && discovered.has(a.id)) return false;
+    if (
+      activeAllusionSubFilter !== 'ALL' &&
+      activeAllusionSubFilter !== 'UNDISCOVERED' &&
+      a.rarity !== activeAllusionSubFilter
+    ) return false;
     if (query) {
       return (
         a.name.toLowerCase().includes(query) ||
@@ -2253,12 +2705,14 @@ function renderAllusionsModal(): void {
   }
 }
 
-// ==================== MODAL: BETWEEN-WAVE ALLUSION DRAFT (WITH 6S AUTO-PICK!) ====================
+// ==================== MODAL: BETWEEN-WAVE ALLUSION DRAFT (#008, #091, #115) ====================
 function clearDraftAutoTimer(): void {
   if (draftAutoTimer !== null) {
     window.clearInterval(draftAutoTimer);
     draftAutoTimer = null;
   }
+  draftPaused = false;
+  draftHoverPaused = false;
 }
 
 function openDraftModal(choices: WarringAllusion[]): void {
@@ -2266,15 +2720,15 @@ function openDraftModal(choices: WarringAllusion[]): void {
   const container = $<HTMLElement>('draft-cards');
   container.innerHTML = '';
 
-  // Score best synergy card for foolproof ⭐ Recommended badge + auto-pick!
-  const bestIdx = getRecommendedAllusionIndex(choices, engine.bondCounts);
+  // Pass discoveredAllusions so NEW codex cards get priority recommendation (#115)
+  const bestIdx = getRecommendedAllusionIndex(choices, engine.bondCounts, meta.discoveredAllusions);
 
   const choose = (a: WarringAllusion) => {
     clearDraftAutoTimer();
     audio.play('draft_pick');
     vibrateTap(14);
     engine.pickAllusion(a.id);
-    saveMeta(meta);
+    saveMetaAndQueueCloudSync(meta);
     modalDraft.classList.add('hidden');
     syncBattleHud();
   };
@@ -2294,9 +2748,9 @@ function openDraftModal(choices: WarringAllusion[]): void {
     const unlockHint = nextCount === 2 ? `✦ 激活小羁绊：${bi.synergy2}` : nextCount === 3 ? `✦ 激活羁绊：${bi.synergy3}` : nextCount === 6 ? `✦ 激活终极羁绊：${bi.synergy6}` : '';
     const draftChips = getAllusionStatChips(a.mod).map(c => `<span class="allusion-stat-chip">${c}</span>`).join('');
     btn.innerHTML = `
-      <div class="cc-head">
-        <span class="badge-pill gold"><span class="bond-svg-inline">${getBondSvg(a.bond)}</span>${bi.name} (${curCount}→${nextCount})</span>
-        <span class="cc-tag">${isRec ? '★ 推荐 · ' : ''}${a.era} · ${a.rarity}${isNew ? ' · NEW' : ''}</span>
+      <div class="cc-head draft-head">
+        <span class="badge-pill gold"><span class="bond-svg-inline">${getBondSvg(a.bond)}</span>${bi.name} ${curCount}→${nextCount}</span>
+        <span class="cc-tag">${isRec ? '★推荐 · ' : ''}${a.rarity}${isNew ? ' · NEW' : ''}</span>
       </div>
       <h3>#${String(a.id).padStart(3, '0')} ${a.name}</h3>
       <div class="draft-story">${a.story}</div>
@@ -2304,37 +2758,62 @@ function openDraftModal(choices: WarringAllusion[]): void {
       <div class="draft-effect">${highlightStatNumbers(a.effectDesc)}${unlockHint ? `<div class="draft-bond-unlock">${unlockHint}</div>` : ''}</div>
     `;
     btn.addEventListener('click', () => choose(a));
+    // Auto-pause countdown when hovering or touching a card (#091)
+    btn.addEventListener('pointerenter', () => { draftHoverPaused = true; updateSub(); });
+    btn.addEventListener('pointerleave', () => { draftHoverPaused = false; updateSub(); });
+    btn.addEventListener('touchstart', () => { draftHoverPaused = true; updateSub(); }, { passive: true });
     container.appendChild(btn);
   });
 
   modalDraft.classList.remove('hidden');
 
-  // Auto-pick keeps the battle moving if the player leaves the draft open.
-  let secs = getAutoDraftSeconds(engine.stage, engine.speedMult);
+  const totalSecs = Math.max(3, getAutoDraftSeconds(engine.stage, engine.speedMult));
+  let remainMs = totalSecs * 1000;
   const subEl = $<HTMLElement>('draft-countdown-sub');
+  const pauseBtn = $<HTMLButtonElement>('btn-draft-pause');
+  const timerBar = $<HTMLElement>('draft-timer-bar');
+  const timerFill = $<HTMLElement>('draft-timer-fill');
   const bestCard = choices[bestIdx];
+
   const updateSub = () => {
-    subEl.textContent = engine.autoBattle
-      ? `点选任意典故，或 ${secs} 秒后自动习得【⭐ ${bestCard.name}】继续战斗！`
-      : '点亮新典故将永久收录至百典图鉴，并累积羁绊共鸣';
+    const secs = Math.max(1, Math.ceil(remainMs / 1000));
+    const isPaused = draftPaused || draftHoverPaused;
+    if (!engine.autoBattle) {
+      subEl.textContent = '点亮新典故将永久收录至百典图鉴，并累积羁绊共鸣';
+      return;
+    }
+    subEl.textContent = isPaused
+      ? `倒计时已暂停 · 请细阅典故（推荐【${bestCard.name}】）`
+      : `点选任意典故，或 ${secs} 秒后自动习得【${bestCard.name}】继续战斗`;
+    timerFill.style.width = `${Math.max(0, Math.min(100, (remainMs / (totalSecs * 1000)) * 100))}%`;
+    pauseBtn.setAttribute('aria-pressed', String(draftPaused));
+    pauseBtn.textContent = draftPaused ? '继续倒计时' : '暂停选卡';
+  };
+
+  pauseBtn.classList.toggle('hidden', !engine.autoBattle);
+  timerBar.classList.toggle('hidden', !engine.autoBattle);
+  pauseBtn.onclick = () => {
+    draftPaused = !draftPaused;
+    updateSub();
   };
   updateSub();
 
   if (engine.autoBattle) {
     draftAutoTimer = window.setInterval(() => {
-      secs -= 1;
-      if (secs <= 0) {
+      if (draftPaused || draftHoverPaused) return;
+      remainMs -= 100;
+      if (remainMs <= 0) {
         choose(bestCard);
       } else {
         updateSub();
       }
-    }, 1000);
+    }, 100);
   }
 }
 
 // ==================== MODAL: TECH SHOP ====================
 function openTechModal(): void {
-  modalTech.classList.remove('hidden');
+  openOverlayModal(modalTech);
   renderTechModal();
 }
 
@@ -2362,7 +2841,7 @@ function renderTechModal(): void {
       if (maxed || meta.jade < cost) return;
       meta.jade -= cost;
       meta.techLevels[cfg.key] += 1;
-      saveMeta(meta);
+      saveMetaAndQueueCloudSync(meta);
       audio.play('build');
       renderTechModal();
       renderLobby();
@@ -2371,7 +2850,7 @@ function renderTechModal(): void {
   });
 }
 
-// ==================== MODAL: 10 CAMPAIGN STAGES ====================
+// ==================== MODAL: 50 CAMPAIGN STAGES (#089, #090) ====================
 function renderChapterTabs(id: string, refresh: () => void): void {
   const parent = $<HTMLElement>(id);
   parent.replaceChildren();
@@ -2392,7 +2871,8 @@ function renderChapterTabs(id: string, refresh: () => void): void {
 }
 
 function openCampaignsModal(): void {
-  modalCampaigns.classList.remove('hidden');
+  openOverlayModal(modalCampaigns);
+  $('campaigns-modal-sub').textContent = `涵盖春原、金秋、海滨、石峡、太行冬雪与咸阳终极决战（共 ${TOTAL_CAMPAIGN_STAGES * 3} 星）`;
   renderChapterTabs('campaign-modal-chapters', openCampaignsModal);
   const grid = $<HTMLElement>('campaign-modal-grid');
   grid.innerHTML = '';
@@ -2406,25 +2886,29 @@ function openCampaignsModal(): void {
     const campListHtml = st.camps
       .map(c => `<span class="camp-dossier-chip">${getCampSiegeIntel(st, c).breachTip}</span>`)
       .join('');
+    // Streamlined 3-line core stage card + collapsible siege intelligence (#090)
     card.innerHTML = `
       <div class="cc-head">
         <span class="cc-title"><span class="biome-svg-inline">${intel.biomeSvg}</span>第${String(st.id).padStart(2, '0')}关 · ${st.name}</span>
-        <span class="cc-tag">${intel.biomeLabel} · ${BATTLE_ROLE_LABELS[st.battleRole]} · ${st.difficulty}</span>
+        <span class="cc-tag">${BATTLE_ROLE_LABELS[st.battleRole]} · ${st.difficulty}</span>
       </div>
-      <div class="cc-quote">${st.eraYear} · 统帅 Boss：${st.bossName} · 荐战力 ${getRecommendedPower(st.id)}</div>
-      <div class="cc-desc">${st.subtitle}</div>
-      <div class="stage-telem-row">
-        <span class="stage-telem-pill">${telem.startGoldLabel}</span>
-        <span class="stage-telem-pill gold">${telem.rewardJadeLabel}</span>
-        <span class="stage-telem-pill">${telem.highGroundLabel}</span>
-        <span class="stage-telem-pill">${telem.garrisonLabel}</span>
-      </div>
-      <div class="camp-dossier-row">${campListHtml}</div>
-      <div class="stage-intel-tip"><span>军情：${intel.tacticalTip}</span><span class="stage-intel-counter">推荐计策：${intel.counterStratagem}</span></div>
+      <div class="cc-quote">${st.eraYear} · 统帅 ${st.bossName} · 荐战力 ${getRecommendedPower(st.id)}</div>
+      <details class="stage-intel-fold">
+        <summary>军情详情（${intel.biomeLabel} · 荐计：${intel.counterStratagem}）</summary>
+        <div class="cc-desc">${st.subtitle}</div>
+        <div class="stage-telem-row">
+          <span class="stage-telem-pill">${telem.startGoldLabel}</span>
+          <span class="stage-telem-pill gold">${telem.rewardJadeLabel}</span>
+          <span class="stage-telem-pill">${telem.highGroundLabel}</span>
+          <span class="stage-telem-pill">${telem.garrisonLabel}</span>
+        </div>
+        <div class="camp-dossier-row">${campListHtml}</div>
+        <div class="stage-intel-tip"><span>军情：${intel.tacticalTip}</span></div>
+      </details>
       <div class="cc-foot">
-        <span>⛺ ${st.camps.length}敌营 · 🪙 赏${st.rewardJade} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>
+        <span>${getUiSvg('camp')} ${st.camps.length}敌营 · ${getUiSvg('jade_bi')} 赏${st.rewardJade} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>
         <button class="cc-equip-btn" type="button" ${locked ? 'disabled' : ''}>
-          ${locked ? '🔒 需通关前关' : selectedLevel === st.id ? '已选 · 立即出征' : '选定此关'}
+          ${locked ? '需通关前关' : selectedLevel === st.id ? '已选 · 立即出征' : '选定此关'}
         </button>
       </div>
     `;
@@ -2434,8 +2918,8 @@ function openCampaignsModal(): void {
       selectedLevel = st.id;
       renderLobby();
       if (alreadySelected) {
-        modalCampaigns.classList.add('hidden');
-        startBattle();
+        closeOverlayModal(modalCampaigns);
+        void startBattle();
       } else {
         openCampaignsModal();
       }
@@ -2444,48 +2928,31 @@ function openCampaignsModal(): void {
   }
 }
 
-// ==================== 4-STEP INTERACTIVE SPOTLIGHT ONBOARDING GUIDE ====================
+// ==================== UNIFIED PROGRESSIVE FTUE GUIDE (#068) ====================
 function clearGuideSpotlights(): void {
   document.querySelectorAll('.guide-spotlight').forEach((el) => el.classList.remove('guide-spotlight'));
 }
 
-function showGuideStep(step: number): void {
+function showGuideStep(step: number, markDone = true): void {
   clearGuideSpotlights();
   guideStep = step;
-  if (step <= 0 || step > 4) {
+  if (step <= 0 || inBattle) {
     guideBarEl.classList.add('hidden');
-    meta.onboardingDone = true;
-    saveMeta(meta);
+    if (markDone) {
+      meta.onboardingDone = true;
+      saveMeta(meta);
+    }
     return;
   }
 
   guideBarEl.classList.remove('hidden');
-  guideStepBadgeEl.textContent = `新手引导 ${step} / 4`;
-
-  let targetId = '';
-  if (step === 1) {
-    const compact = screenLobby.classList.contains('lobby-newbie-compact');
-    targetId = compact ? 'btn-start-battle' : 'btn-open-relics';
-    guideTextEl.textContent = compact
-      ? '点击屏幕最下方高亮的【⚔️ 开始征战】，进入战场并赢下第 1 关！'
-      : '点击高亮的【🎁 虎符寻宝】免费五连抽传世神兵，或点【⚡ 一键变强】提升战力！';
-    btnGuideNextEl.textContent = compact ? '直接出征 ▸' : '下一步 ▸';
-  } else if (step === 2) {
-    targetId = 'btn-start-battle';
-    guideTextEl.textContent =
-      '👆 点高亮的【🥁 出征第 1 关】进入 3D 战场！已默认开启【🤖 自主巡战 + 自动升级】，躺着也能爽推敌营！';
-    btnGuideNextEl.textContent = '直接出征 ▸';
-  } else if (step === 3) {
-    targetId = 'btn-quick-build';
-    guideTextEl.textContent =
-      '👆 战场傻瓜式操作：主公会自动打怪建塔，你随时可点【⚡ 一键建/升】秒筑高台，怒气满点【Q 无双】清屏！';
-    btnGuideNextEl.textContent = '下一步 ▸';
-  } else if (step === 4) {
-    targetId = armoryPopover.classList.contains('hidden') ? 'btn-armory-pop' : 'btn-counter-attack';
-    guideTextEl.textContent =
-      '👆 打开【🎒 军备】，用【⚔️ 调兵总攻】率锐士推平敌营。下方计策可支援进攻！';
-    btnGuideNextEl.textContent = '完成引导 ✓';
-  }
+  guideStepBadgeEl.textContent = '新手引导 · 启程';
+  const compact = screenLobby.classList.contains('lobby-newbie-compact');
+  const targetId = compact || meta.tickets <= 0 ? 'btn-start-battle' : 'btn-open-relics';
+  guideTextEl.textContent = targetId === 'btn-start-battle'
+    ? '点击下方高亮的【开始征战】，进入第 1 关战场体验 3 步实战引导！'
+    : '可先点【虎符寻宝】抽取传世神兵，或直接点【出征】重温第 1 关实战指引！';
+  btnGuideNextEl.textContent = '进入第 1 关 ▸';
 
   const target = document.getElementById(targetId);
   if (target) {
@@ -2496,31 +2963,88 @@ function showGuideStep(step: number): void {
   }
 }
 
-// ==================== LOBBY 1-TAP FOOLPROOF POWER-UP ====================
-function runOneTapPowerUp(): void {
+// ==================== LOBBY 1-TAP SMART POWER-UP (#072, #100, #102) ====================
+function previewOneTapPowerUp(): {
+  claimJade: number;
+  claimTickets: number;
+  spendJade: number;
+  plannedUpgrades: Array<{ name: string; fromLv: number; toLv: number; cost: number }>;
+  hasCheckIn: boolean;
+} {
+  ensureDailyReset(meta);
+  const idle = computeIdleGranaryReward(meta);
+  let claimJade = idle.jade;
+  let claimTickets = idle.tickets;
+  const checkIn = getCheckInStatus(meta);
+  if (checkIn.canClaim) {
+    claimJade += checkIn.nextReward.jade;
+    claimTickets += checkIn.nextReward.tickets;
+  }
+  let projectedActivity = dailyQuestActivity(meta);
+  for (const q of DAILY_QUESTS) {
+    if (!meta.dailyProgress.claimedQuestIds.includes(q.id) && q.getCurrent(meta) >= q.target) {
+      claimJade += q.rewardJade;
+      claimTickets += q.rewardTickets;
+      projectedActivity = Math.min(DAILY_QUEST_MAX_ACTIVITY, projectedActivity + q.activity);
+    }
+  }
+  if (!meta.dailyProgress.claimedGrandChest && projectedActivity >= DAILY_QUEST_MAX_ACTIVITY) {
+    claimJade += 200;
+    claimTickets += 3;
+  }
+  for (const ach of ACHIEVEMENTS) {
+    if (meta.claimedAchievements.includes(ach.id)) continue;
+    const { current, target } = ach.check(meta);
+    if (current >= target) {
+      claimJade += ach.rewardJade;
+      claimTickets += ach.rewardTickets ?? 0;
+    }
+  }
+  let simJade = meta.jade + claimJade;
+  const simLevels = { ...meta.techLevels };
+  const plannedUpgrades: Array<{ name: string; fromLv: number; toLv: number; cost: number }> = [];
+  let spendJade = 0;
+  while (true) {
+    const affordable = TECH_CONFIG.map((cfg) => {
+      const lv = simLevels[cfg.key];
+      const cost = getTechCost(cfg.baseCost, lv);
+      return { cfg, lv, cost };
+    })
+      .filter((x) => x.lv < x.cfg.maxLevel && simJade >= x.cost)
+      .sort((a, b) => a.cost - b.cost);
+    if (affordable.length === 0) break;
+    const pick = affordable[0];
+    simJade -= pick.cost;
+    spendJade += pick.cost;
+    simLevels[pick.cfg.key] += 1;
+    plannedUpgrades.push({ name: pick.cfg.name, fromLv: pick.lv, toLv: pick.lv + 1, cost: pick.cost });
+  }
+  return { claimJade, claimTickets, spendJade, plannedUpgrades, hasCheckIn: checkIn.canClaim };
+}
+
+function executeOneTapPowerUp(): void {
   ensureDailyReset(meta);
   const beforePower = computeAccountPower(meta);
   let gainedJade = 0;
   let gainedTickets = 0;
-  let techUpgrades = 0;
+  const purchasedList: string[] = [];
 
-  // 1. Claim offline idle granary
-  const idle = computeIdleGranaryReward(meta);
-  if (idle.jade > 0) {
-    meta.jade += idle.jade;
-    meta.tickets += idle.tickets;
-    meta.lastIdleClaimMs = Date.now();
-    gainedJade += idle.jade;
-    gainedTickets += idle.tickets;
+  // 1. Claim offline idle granary preserving ticket remainder minutes (#102)
+  const idleRes = claimIdleGranary(meta);
+  if (idleRes.claimed) {
+    gainedJade += idleRes.jade;
+    gainedTickets += idleRes.tickets;
   }
 
+  // 2. Claim daily check-in & quests
   const ticketsBeforeDaily = meta.tickets;
-  gainedJade += claimDailySupply(meta);
+  const supplyRes = claimDailySupplyDetailed(meta);
+  if (supplyRes.claimed) gainedJade += supplyRes.jade;
   for (const quest of DAILY_QUESTS) gainedJade += claimDailyQuest(meta, quest.id)?.rewardJade ?? 0;
   if (claimDailyQuestChest(meta)) gainedJade += 200;
   gainedTickets += meta.tickets - ticketsBeforeDaily;
 
-  // 4. Claim ready achievements
+  // 3. Claim ready achievements (both Jade & Tickets #100)
   for (const ach of ACHIEVEMENTS) {
     if (meta.claimedAchievements.includes(ach.id)) continue;
     const { current, target } = ach.check(meta);
@@ -2528,10 +3052,14 @@ function runOneTapPowerUp(): void {
       meta.claimedAchievements.push(ach.id);
       meta.jade += ach.rewardJade;
       gainedJade += ach.rewardJade;
+      if (ach.rewardTickets) {
+        meta.tickets += ach.rewardTickets;
+        gainedTickets += ach.rewardTickets;
+      }
     }
   }
 
-  // 5. Auto-upgrade cheapest available Shang Yang Tech!
+  // 4. Auto-upgrade cheapest available Shang Yang Tech
   while (true) {
     const affordable = TECH_CONFIG.map((cfg) => {
       const lv = meta.techLevels[cfg.key];
@@ -2544,36 +3072,91 @@ function runOneTapPowerUp(): void {
     const pick = affordable[0];
     meta.jade -= pick.cost;
     meta.techLevels[pick.cfg.key] += 1;
-    techUpgrades += 1;
+    purchasedList.push(`${pick.cfg.name} Lv.${pick.lv + 1} (-${pick.cost}璧)`);
   }
 
-  saveMeta(meta);
+  saveMetaAndQueueCloudSync(meta);
   renderLobby();
   const deltaPower = computeAccountPower(meta) - beforePower;
-  audio.play(techUpgrades > 0 || gainedJade > 0 ? 'ultimate' : 'ui');
+  audio.play(purchasedList.length > 0 || gainedJade > 0 ? 'ultimate' : 'ui');
 
-  if (techUpgrades === 0 && gainedJade === 0 && gainedTickets === 0) {
+  const summary = [
+    gainedJade > 0 ? `• 自动领奖：+${gainedJade} 和氏璧` : '',
+    gainedTickets > 0 ? `• 虎符：+${gainedTickets}` : '',
+    purchasedList.length > 0 ? `• 变法升级：${purchasedList.join('、')}` : '',
+    `• 综合战力：+${deltaPower}（当前 ${computeAccountPower(meta).toLocaleString()}）`
+  ].filter(Boolean).join('\n');
+  showAppNotice('一键变强完成', summary);
+}
+
+function runOneTapPowerUp(): void {
+  const plan = previewOneTapPowerUp();
+  if (plan.claimJade === 0 && plan.claimTickets === 0 && plan.plannedUpgrades.length === 0) {
     if (meta.tickets > 0) {
       openRelicsModal();
     } else {
-      showAppNotice('✨ 一键变强', '当前奖励已全领、和氏璧已尽数升级！快点击「出征」赢取更多和氏璧与虎符吧！');
+      showAppNotice('一键变强', '当前奖励已全领、和氏璧暂不足升级！出征即可赢取更多和氏璧与虎符。');
     }
+    return;
+  }
+  // Confirm before spending Jade on tech upgrades (#072)
+  if (plan.spendJade > 0) {
+    const upgradeLines = plan.plannedUpgrades
+      .map(u => `<li>${u.name} Lv.${u.fromLv} → Lv.${u.toLv}（${u.cost} 和氏璧）</li>`)
+      .join('');
+    openConfirmDialog({
+      title: '确认一键变强',
+      bodyHtml: `
+        ${plan.claimJade > 0 || plan.claimTickets > 0 ? `<p>将先领取待领奖励：<strong>+${plan.claimJade} 和氏璧${plan.claimTickets > 0 ? ` +${plan.claimTickets} 虎符` : ''}</strong></p>` : ''}
+        <p>预计消耗 <strong>${plan.spendJade} 和氏璧</strong> 研习以下科技：</p>
+        <ul class="confirm-list">${upgradeLines}</ul>
+      `,
+      okLabel: `确认消耗 ${plan.spendJade} 璧变强`,
+      onConfirm: executeOneTapPowerUp
+    });
   } else {
-    const summary = [
-      gainedJade > 0 ? `• 自动领奖：+${gainedJade} 和氏璧` : '',
-      gainedTickets > 0 ? `• 虎符：+${gainedTickets}` : '',
-      techUpgrades > 0 ? `• 商鞅科技自动连升：+${techUpgrades} 级` : '',
-      `• 综合战力：+${deltaPower}（当前 ${computeAccountPower(meta).toLocaleString()}）`
-    ].filter(Boolean).join('\n');
-    showAppNotice('⚡ 一键变强完成', summary);
+    executeOneTapPowerUp();
   }
 }
 
-// ==================== MODAL: 16 WARRING RELICS GACHA ====================
+// ==================== MODAL: 16 WARRING RELICS GACHA (#105-#109) ====================
 function openRelicsModal(lastPulls?: PullResult[]): void {
-  modalRelics.classList.remove('hidden');
+  openOverlayModal(modalRelics);
+  const pity = getRelicPityStatus(meta);
+  const totals = computeRelicTotals(meta.relicLevels);
   $<HTMLElement>('relic-tickets-val').textContent = String(meta.tickets);
   $<HTMLElement>('relic-jade-val').textContent = String(meta.jade);
+  $<HTMLElement>('relic-essence-val').textContent = String(pity.essence);
+
+  // Pity countdown banner (#105)
+  $<HTMLElement>('relic-pity-bar').innerHTML = `
+    <span class="pity-pill">珍宝保底：还差 <strong>${pity.epicRemaining}</strong> 抽</span>
+    <span class="pity-pill orange">绝世保底：还差 <strong>${pity.orangeRemaining}</strong> 抽</span>
+    <span class="pity-pill red">传国大保底：还差 <strong>${pity.redRemaining}</strong> 抽</span>
+    <span class="pity-pill essence">名宝精粹：<strong>${pity.essence}</strong></span>
+  `;
+
+  // Drop rates disclosure (#106)
+  $<HTMLElement>('relic-rates-body').innerHTML = `
+    <p>基础概率：传国 <strong>${Math.round(RELIC_DROP_RATES['传国'] * 100)}%</strong> ｜ 绝世 <strong>${Math.round(RELIC_DROP_RATES['绝世'] * 100)}%</strong> ｜ 珍宝 <strong>${Math.round(RELIC_DROP_RATES['珍宝'] * 100)}%</strong> ｜ 良器 <strong>${Math.round(RELIC_DROP_RATES['良器'] * 100)}%</strong></p>
+    <p>五连/小保底概率：传国 <strong>${Math.round(RELIC_PITY_SLOT_RATES['传国'] * 100)}%</strong> ｜ 绝世 <strong>${Math.round(RELIC_PITY_SLOT_RATES['绝世'] * 100)}%</strong> ｜ 珍宝 <strong>${Math.round(RELIC_PITY_SLOT_RATES['珍宝'] * 100)}%</strong></p>
+    <p>保底规则：单抽与五连共享保底（${RELIC_PITY_THRESHOLDS.epic}抽必出珍宝+、${RELIC_PITY_THRESHOLDS.orange}抽必出绝世+、${RELIC_PITY_THRESHOLDS.red}抽必出传国），同品阶优先抽取未满星名宝；满星溢出自动返还和氏璧与名宝精粹，可在下方定向兑换任意未满星名宝！</p>
+  `;
+
+  // Total relic stats & overflow conversions (#108)
+  const overflowParts: string[] = [];
+  if (totals.critDmgBonus > 0) overflowParts.push(`超额暴击转暴伤 +${Math.round(totals.critDmgBonus * 100)}%`);
+  if (totals.stratagemPowerBonus > 0) overflowParts.push(`超额冷却转计策威力 +${Math.round(totals.stratagemPowerBonus * 100)}%`);
+  $<HTMLElement>('relic-totals-bar').innerHTML = `
+    <span>名宝总加成：主公攻 +${Math.round(totals.heroAtk * 100)}% · 塔伤 +${Math.round(totals.towerDmg * 100)}% · 塔速 +${Math.round(totals.towerRate * 100)}% · 暴击 +${Math.round(totals.critChance * 100)}%（上限35%）· 冷却 -${Math.round(totals.stratagemCd * 100)}%（上限35%）</span>
+    ${overflowParts.length ? `<strong class="overflow-bonus-tag">${overflowParts.join(' · ')}</strong>` : ''}
+  `;
+
+  // Mixed payment dynamic button labels (#008, #109)
+  const pay1 = computeRelicPullPayment(meta, 1);
+  const pay5 = computeRelicPullPayment(meta, 5);
+  $<HTMLButtonElement>('btn-pull-1').innerHTML = `${getUiSvg('tiger_tally')} 单次寻宝（${pay1.label}）`;
+  $<HTMLButtonElement>('btn-pull-5').innerHTML = `${getUiSvg('relic_vault')} <span>虎符五连抽（${pay5.label} · 必出珍宝以上！）</span>`;
 
   const tray = $<HTMLElement>('gacha-reveal-tray');
   if (lastPulls && lastPulls.length > 0) {
@@ -2583,10 +3166,16 @@ function openRelicsModal(lastPulls?: PullResult[]): void {
       const card = document.createElement('div');
       card.className = `pull-card${r.relic.rarity === '传国' || r.relic.rarity === '绝世' ? ' pull-rare-glow' : ''}`;
       card.style.borderColor = r.relic.color;
+      const pityTag = r.pityTriggered ? ` · 保底` : '';
+      const subText = r.isNew
+        ? `✦ 新获得 ★1${pityTag}`
+        : r.refundJade > 0
+          ? `满星折返 +${r.refundJade}璧 +${r.refundEssence}精粹`
+          : `升星至 ★${r.newLevel}${pityTag}`;
       card.innerHTML = `
         <div class="pc-icon">${getRelicSvg(r.relic.id)}</div>
         <div class="pc-name" style="color:${r.relic.color}">[${r.relic.rarity}] ${r.relic.name}</div>
-        <div class="pc-sub">${r.isNew ? '✦ 新获得 ★1' : r.refundJade > 0 ? `满星折返 +${r.refundJade}璧` : `升星至 ★${r.newLevel}!`}</div>
+        <div class="pc-sub">${subText}</div>
       `;
       tray.appendChild(card);
     }
@@ -2606,6 +3195,8 @@ function openRelicsModal(lastPulls?: PullResult[]): void {
     const lv = meta.relicLevels[r.id] || 0;
     const starInfo = getRelicStarSummary(r, Math.max(1, lv));
     const nextStarInfo = lv > 0 && lv < 5 ? getRelicStarSummary(r, lv + 1) : null;
+    const exCost = RELIC_ESSENCE_EXCHANGE_COST[r.rarity];
+    const canExchange = lv < 5 && pity.essence >= exCost;
     const card = document.createElement('div');
     card.className = `codex-card${lv > 0 ? ' unlocked' : ' locked'}${r.rarity === '传国' || r.rarity === '绝世' ? ' relic-high-tier' : ''}`;
     if (lv > 0) card.style.borderColor = r.color;
@@ -2618,59 +3209,93 @@ function openRelicsModal(lastPulls?: PullResult[]): void {
       <div class="relic-star-detail">${starInfo.summary}${nextStarInfo ? ` <span class="relic-next-star">→ ${nextStarInfo.summary}</span>` : ''}</div>
       <div class="cc-foot">
         <span>${lv > 0 ? '★'.repeat(lv) + '☆'.repeat(5 - lv) : '未收集'}</span>
-        <span>${lv > 0 ? `当前生效 ×${lv}` : '寻宝获取'}</span>
+        ${lv < 5
+          ? `<button class="cc-equip-btn relic-exchange-btn" type="button" ${canExchange ? '' : 'disabled'}>精粹兑 · ${exCost}</button>`
+          : '<span>✦ 已满星</span>'}
       </div>
     `;
+    const exBtn = card.querySelector<HTMLButtonElement>('.relic-exchange-btn');
+    exBtn?.addEventListener('click', () => {
+      const res = exchangeEssenceForRelic(meta, r.id);
+      if (!res.ok) return;
+      saveMetaAndQueueCloudSync(meta);
+      audio.play('ultimate');
+      showAppNotice('精粹定向兑换成功', `消耗 ${res.cost} 名宝精粹，【${r.name}】升至 ★${res.newLevel}！`);
+      openRelicsModal();
+      renderLobby();
+    });
     grid.appendChild(card);
   }
 }
 
 function handleRelicPull(count: 1 | 5): void {
-  const jadeCost = count === 5 ? 450 : 100;
-  if (meta.tickets >= count) {
-    meta.tickets -= count;
-  } else if (meta.jade >= jadeCost) {
-    meta.jade -= jadeCost;
-  } else {
-    showAppNotice('虎符与和氏璧不足', `需 ${count} 枚虎符或 ${jadeCost} 和氏璧。通关、每日奇局与每日悬赏均可免费获得虎符！`);
+  const payment = computeRelicPullPayment(meta, count);
+  if (!payment.canAfford) {
+    showAppNotice('虎符与和氏璧不足', `本次寻宝需 ${payment.label}。通关、每日奇局与每日悬赏均可免费获得虎符！`);
     return;
   }
-  const results = pullRelics(meta, count);
-  saveMeta(meta);
-  audio.play(results.some((r) => r.relic.rarity === '传国' || r.relic.rarity === '绝世') ? 'ultimate' : 'victory');
-  openRelicsModal(results);
-  renderLobby();
-  if (guideStep === 1) showGuideStep(2);
+  const doPull = () => {
+    const paid = payForRelicPull(meta, count);
+    if (!paid) return;
+    const results = pullRelics(meta, count);
+    saveMetaAndQueueCloudSync(meta);
+    audio.play(results.some((r) => r.relic.rarity === '传国' || r.relic.rarity === '绝世') ? 'ultimate' : 'victory');
+    openRelicsModal(results);
+    renderLobby();
+    if (guideStep === 1) showGuideStep(0);
+  };
+  // Confirm before consuming Jade on gacha (#109)
+  if (payment.usesJade) {
+    openConfirmDialog({
+      title: `确认${count === 5 ? '五连寻宝' : '单次寻宝'}`,
+      bodyHtml: `<p>当前虎符不足 ${count} 枚，将采用混合扣费：<strong>${payment.label}</strong>。</p><p>和氏璧亦可用于「商鞅变法」永久科技，确认继续寻宝吗？</p>`,
+      okLabel: `确认消耗 ${payment.label}`,
+      onConfirm: doPull
+    });
+  } else {
+    doPull();
+  }
 }
 
-// ==================== MODAL: DAILY QUESTS ====================
+// ==================== MODAL: DAILY QUESTS & 7-DAY CHECK-IN (#098, #099) ====================
 function openQuestsModal(): void {
   ensureDailyReset(meta);
-  const opening = modalQuests.classList.contains('hidden');
-  modalQuests.classList.remove('hidden');
-  if (opening) modalQuests.querySelector<HTMLButtonElement>('.modal-close')?.focus();
+  openOverlayModal(modalQuests);
 
   const activity = dailyQuestActivity(meta);
-  const ready = canClaimDaily(meta);
-  const day = nextCheckInDay(meta);
-  $('check-in-days').replaceChildren(...Array.from({ length: 7 }, (_, i) => {
+  const checkIn = getCheckInStatus(meta);
+  $('check-in-cycle-title').textContent = checkIn.isNoviceCycle
+    ? `首周七日军饷（已累计 ${checkIn.noviceDaysCompleted}/7 日 · 断签不清零）`
+    : `常驻七日周常补给（当前第 ${checkIn.day}/7 日 · 1日容错）`;
+  $('check-in-cycle-hint').textContent = checkIn.isNoviceCycle
+    ? '第 7 日必送绝世名宝 + 5 虎符！'
+    : '第 7 日重赏 +350 和氏璧 + 3 虎符！';
+
+  $('check-in-days').replaceChildren(...checkIn.rewards.map((rw) => {
     const tile = document.createElement('li');
-    tile.classList.toggle('checked', i + 1 < day || (i + 1 === day && !ready));
-    if (i + 1 === day) tile.setAttribute('aria-current', 'step');
-    tile.textContent = `第${i + 1}日`;
+    const isChecked = rw.day < checkIn.day || (rw.day === checkIn.day && !checkIn.canClaim);
+    tile.classList.toggle('checked', isChecked);
+    tile.classList.toggle('grand-day', Boolean(rw.guaranteedOrangeRelic));
+    if (rw.day === checkIn.day) tile.setAttribute('aria-current', 'step');
+    tile.innerHTML = `<strong>第${rw.day}日</strong><small>+${rw.jade}璧${rw.guaranteedOrangeRelic ? ' · 绝世宝' : ` +${rw.tickets}符`}</small>`;
+    tile.title = `${rw.label}：+${rw.jade} 和氏璧 +${rw.tickets} 虎符${rw.guaranteedOrangeRelic ? ' + 随机绝世名宝' : ''}`;
     return tile;
   }));
-  const checkIn = $<HTMLButtonElement>('btn-claim-check-in');
-  checkIn.disabled = !ready;
-  checkIn.textContent = ready ? `领取签到 · +${100 + day * 25} 和氏璧 · +${day === 7 ? 3 : 1} 虎符` : '今日已签到';
-  $<HTMLElement>('daily-act-val').textContent = `${activity} / 100`;
-  $<HTMLElement>('daily-act-fill').style.width = `${Math.min(100, activity)}%`;
+  const checkInBtn = $<HTMLButtonElement>('btn-claim-check-in');
+  checkInBtn.disabled = !checkIn.canClaim;
+  const nr = checkIn.nextReward;
+  checkInBtn.textContent = checkIn.canClaim
+    ? `领取第${nr.day}日军饷 · +${nr.jade}和氏璧 +${nr.tickets}虎符${nr.guaranteedOrangeRelic ? ' +绝世名宝' : ''}`
+    : '今日军饷已领取';
+
+  $<HTMLElement>('daily-act-val').textContent = `${activity} / ${DAILY_QUEST_MAX_ACTIVITY}`;
+  $<HTMLElement>('daily-act-fill').style.width = `${Math.min(100, (activity / DAILY_QUEST_MAX_ACTIVITY) * 100)}%`;
   const grandBtn = $<HTMLButtonElement>('btn-claim-grand-chest');
-  const canGrand = activity >= 100 && !meta.dailyProgress.claimedGrandChest;
+  const canGrand = activity >= DAILY_QUEST_MAX_ACTIVITY && !meta.dailyProgress.claimedGrandChest;
   grandBtn.disabled = !canGrand;
   grandBtn.textContent = meta.dailyProgress.claimedGrandChest
-    ? '✅ 今日金箱已领'
-    : '🏆 领取 (+200🪙 +3🐅)';
+    ? '✓ 今日金箱已领'
+    : '领取 (+200和氏璧 +3虎符)';
 
   const list = $<HTMLElement>('daily-quests-list');
   list.innerHTML = '';
@@ -2684,13 +3309,14 @@ function openQuestsModal(): void {
     item.innerHTML = `
       <h3 class="catalog-icon-head"><span class="ach-svg-inline">${getQuestSvg(q.id)}</span>${q.title}</h3>
       <div class="ach-prog-track"><div class="ach-prog-fill" style="width:${qPct}%"></div></div>
-      <p>进度：${Math.min(cur, q.target)} / ${q.target} ｜ 奖励：+${q.rewardJade}璧 +${q.rewardTickets}虎符 +${q.activity}活跃</p>
+      <p>进度：${Math.min(cur, q.target)} / ${q.target} ｜ 奖励：+${q.rewardJade}和氏璧 +${q.rewardTickets}虎符 +${q.activity}活跃</p>
       <button class="tech-buy-btn" type="button" ${!done || claimed ? 'disabled' : ''}>
         ${claimed ? '✓ 已领取' : done ? '✦ 领取悬赏' : '进行中'}
       </button>
     `;
     item.querySelector('button')!.addEventListener('click', () => {
       if (!claimDailyQuest(meta, q.id)) return;
+      saveMetaAndQueueCloudSync(meta);
       audio.play('victory');
       openQuestsModal();
       renderLobby();
@@ -2699,9 +3325,10 @@ function openQuestsModal(): void {
   }
 }
 
-// ==================== MODAL: 12 ACHIEVEMENTS ====================
+// ==================== MODAL: ACHIEVEMENTS (#089, #100) ====================
 function openAchievementsModal(): void {
-  modalAchievements.classList.remove('hidden');
+  openOverlayModal(modalAchievements);
+  $('achievements-title-text').textContent = `战国军功勋章（${ACHIEVEMENTS.length} 项军功伟业）`;
   const grid = $<HTMLElement>('achievements-grid');
   grid.innerHTML = '';
   const doneCount = ACHIEVEMENTS.filter(a => a.check(meta).current >= a.check(meta).target).length;
@@ -2716,17 +3343,18 @@ function openAchievementsModal(): void {
     const card = document.createElement('div');
     card.className = `codex-card${done && !claimed ? ' equipped' : claimed ? ' unlocked' : ' locked'}`;
     const aPct = Math.min(100, Math.round((Math.min(current, target) / Math.max(1, target)) * 100));
+    const rewardLabel = `+${ach.rewardJade}璧${ach.rewardTickets ? ` +${ach.rewardTickets}符` : ''}`;
     card.innerHTML = `
       <div class="cc-head">
         <span class="cc-title catalog-icon-head"><span class="ach-svg-inline">${getAchievementSvg(ach.id)}</span>${ach.title}</span>
-        <span class="cc-tag">+${ach.rewardJade} 璧</span>
+        <span class="cc-tag">${rewardLabel}</span>
       </div>
       <div class="cc-desc">${highlightStatNumbers(ach.desc)}</div>
       <div class="ach-prog-track"><div class="ach-prog-fill" style="width:${aPct}%"></div></div>
       <div class="cc-foot">
         <span>进度：${Math.min(current, target)} / ${target}</span>
         <button class="cc-equip-btn" type="button" ${!done || claimed ? 'disabled' : ''}>
-          ${claimed ? '✓ 已领取' : done ? '✦ 领取和氏璧' : '未达成'}
+          ${claimed ? '✓ 已领取' : done ? '✦ 领取赏赐' : '未达成'}
         </button>
       </div>
     `;
@@ -2734,7 +3362,8 @@ function openAchievementsModal(): void {
       if (!done || claimed) return;
       meta.claimedAchievements.push(ach.id);
       meta.jade += ach.rewardJade;
-      saveMeta(meta);
+      if (ach.rewardTickets) meta.tickets += ach.rewardTickets;
+      saveMetaAndQueueCloudSync(meta);
       audio.play('victory');
       openAchievementsModal();
       renderLobby();
@@ -2743,7 +3372,9 @@ function openAchievementsModal(): void {
   }
 }
 
+// ==================== MODAL: RANKS & MILESTONE REWARDS (#116) ====================
 function openRanksModal(): void {
+  openOverlayModal(modalRanks);
   const { current, next, merit, progressPct } = getPlayerRank(meta);
   $('rank-crest').innerHTML = `<span class="rank-seal-inline">${renderRankSealSvg(current.tier)}</span>${current.name}`;
   $('rank-merit').textContent = next
@@ -2751,6 +3382,31 @@ function openRanksModal(): void {
     : `军功 ${merit} · 已达最高爵位`;
   $<HTMLProgressElement>('rank-progress').value = progressPct;
   $('rank-buffs').textContent = `永久加成 · 主公与塔伤害 +${Math.round(current.atkBonus * 100)}% · 刀币倍率 +${Math.round(current.goldBonus * 100)}% · 战力 +${current.powerBonus}`;
+
+  const rankMilestonesEl = $<HTMLElement>('rank-milestones-bar');
+  rankMilestonesEl.innerHTML = '';
+  const claimedTiers = new Set(meta.claimedRankRewards ?? []);
+  for (const rm of RANK_MILESTONE_REWARDS) {
+    const reached = current.tier >= rm.tier;
+    const claimed = claimedTiers.has(rm.tier);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `milestone-chip${claimed ? ' claimed' : reached ? ' claimable' : ''}`;
+    btn.disabled = !reached || claimed;
+    btn.innerHTML = `<strong>${rm.tier}阶 · ${rm.title}</strong><span>${claimed ? '✓ 已领' : reached ? `领 +${rm.rewardJade}璧 +${rm.rewardTickets}符` : rm.perk}</span>`;
+    btn.title = `${rm.perk}（+${rm.rewardJade}和氏璧 +${rm.rewardTickets}虎符）`;
+    btn.addEventListener('click', () => {
+      const res = claimRankReward(meta, rm.tier);
+      if (!res) return;
+      saveMetaAndQueueCloudSync(meta);
+      audio.play('victory');
+      showAppNotice('晋爵封赏到账', `领取【${res.title}】：+${res.rewardJade} 和氏璧、+${res.rewardTickets} 虎符！`);
+      openRanksModal();
+      renderLobby();
+    });
+    rankMilestonesEl.appendChild(btn);
+  }
+
   $('rank-grid').replaceChildren(...WARRING_RANKS_20.map(rank => {
     const item = document.createElement('li');
     if (rank.tier === current.tier) item.setAttribute('aria-current', 'step');
@@ -2763,10 +3419,9 @@ function openRanksModal(): void {
     item.append(name, requirement);
     return item;
   }));
-  modalRanks.classList.remove('hidden');
 }
 
-// ==================== MODAL: RESULT ====================
+// ==================== MODAL: RESULT (#006, #086, #088, #089, #110, #119, #122, #125) ====================
 function openResultModal(
   victory: boolean,
   stats: Battle3DStats,
@@ -2776,6 +3431,8 @@ function openResultModal(
     beforeRank: ReturnType<typeof getPlayerRank>;
     afterRank: ReturnType<typeof getPlayerRank>;
     rewardTickets: number;
+    challengeEval?: ChallengeEvaluation | null;
+    runScore?: number;
   }
 ): void {
   const banner = $<HTMLElement>('result-banner');
@@ -2790,18 +3447,54 @@ function openResultModal(
   quote.classList.toggle('hidden', engine.mode !== 'campaign');
   const speakerName = line.speaker === '白起' ? GENERAL_PROFILES[engine.generalId].name : line.speaker;
   quote.textContent = `${speakerName}：「${line.text}」`;
+
+  const modePrefix = engine.mode === 'weekly' ? '周赛秘境' : engine.mode === 'daily' ? '今日奇局' : engine.mode === 'endless' ? '无尽烽火' : `第${engine.stage.id}关`;
   if (victory) {
     const starSpans = [0, 1, 2].map((idx) => {
       const earned = idx < stars;
       return `<span class="result-star-pop${earned ? ' earned' : ''}" style="--star-delay:${(0.12 + idx * 0.16).toFixed(2)}s">${earned ? '★' : '☆'}</span>`;
     }).join('');
-    banner.innerHTML = `第${engine.stage.id}关大捷 · ${engine.stage.name} <span class="result-stars-inline">${starSpans}</span>`;
+    banner.innerHTML = `${modePrefix}大捷 · ${engine.stage.name} <span class="result-stars-inline">${starSpans}</span>`;
+  } else if (engine.mode === 'endless') {
+    banner.textContent = `无尽烽火 · 坚守第 ${stats.wave} 波`;
   } else {
-    banner.textContent = `第${engine.stage.id}关血战 · 虽败犹荣`;
+    banner.textContent = `${modePrefix}血战 · 虽败犹荣`;
   }
   sub.textContent = victory
     ? `守住王城，拔除 ${stats.campsDestroyed} 座敌营，关隘安然无恙！`
-    : `${waveProgress} · 速往变法科技馆强军再战！`;
+    : engine.mode === 'endless'
+      ? `累计斩敌 ${stats.enemiesSlain} 人，最高记录第 ${meta.bestEndlessWave} 波！`
+      : `${waveProgress} · 速往变法科技馆强军再战！`;
+
+  // Friend challenge comparison card (#122)
+  const challengeCardEl = $<HTMLElement>('result-challenge-card');
+  if (extra?.challengeEval) {
+    const ev = extra.challengeEval;
+    challengeCardEl.className = `result-challenge-card ${ev.won ? 'won' : ev.tied ? 'tied' : 'lost'}`;
+    challengeCardEl.innerHTML = `
+      <div class="rcc-head">${getUiSvg('swords')} <strong>挑战对决 · ${ev.summary}</strong></div>
+      <div class="rcc-scores"><span>你的得分 <strong>${ev.myScore}</strong></span><span>${ev.challenger} 得分 <strong>${ev.targetScore}</strong></span></div>
+      <button id="btn-counter-challenge" class="btn-secondary" type="button">发出回击战书</button>
+    `;
+    challengeCardEl.querySelector('#btn-counter-challenge')?.addEventListener('click', async () => {
+      const counterUrl = buildChallengeUrl(window.location.href, {
+        levelId: engine.stage.id,
+        seed: activeRunSeed,
+        targetScore: ev.myScore,
+        challenger: meta.nickname || '大秦名将',
+        weekly: engine.mode === 'weekly'
+      });
+      try {
+        await navigator.clipboard.writeText(`【战国烽火录 3D】我接下你的战书打出 ${ev.myScore} 分，来回击同局种子！${counterUrl}`);
+        showAppNotice('回击战书已复制', '发给战友即可继续同种子对决！');
+      } catch {
+        showAppNotice('回击战书链接', counterUrl);
+      }
+    });
+  } else {
+    challengeCardEl.className = 'result-challenge-card hidden';
+    challengeCardEl.innerHTML = '';
+  }
 
   // Rank promotion decree & next-milestone retention hook!
   const rankUpEl = document.getElementById('result-rank-up');
@@ -2821,7 +3514,7 @@ function openResultModal(
     }
   }
 
-  // Missing-star transparency hint when victory < 3 stars
+  // Missing-star transparency hint when victory < 3 stars (#089 dynamic camps count)
   const starHintEl = document.getElementById('result-star-hint');
   if (starHintEl) {
     if (victory && stars < 3 && engine.mode === 'campaign') {
@@ -2832,7 +3525,7 @@ function openResultModal(
       if (Math.round(stats.elapsed) > 124) reasons.push(`耗时 ${Math.round(stats.elapsed)}s（需 ≤124s）`);
       starHintEl.textContent = reasons.length
         ? `三星条件提示：${reasons.join(' · ')}`
-        : '提示：稳守王城血量 ≥72% 并速破双营即可夺取满星！';
+        : `提示：稳守王城血量 ≥72% 并速破 ${stats.totalCamps} 座敌营即可夺取满星！`;
       starHintEl.classList.remove('hidden');
     } else {
       starHintEl.classList.add('hidden');
@@ -2843,22 +3536,25 @@ function openResultModal(
   const retryBtn = $<HTMLButtonElement>('btn-retry-battle');
   const lobbyBtn = $<HTMLButtonElement>('btn-result-lobby');
   const nextTeaserEl = document.getElementById('result-next-teaser');
-  const hasNext = victory && engine.levelId < TOTAL_CAMPAIGN_STAGES;
+  // ONLY show Next Stage CTA on Campaign victories (#119)
+  const hasNext = victory && engine.mode === 'campaign' && engine.levelId < TOTAL_CAMPAIGN_STAGES;
   nextStageBtn.classList.toggle('hidden', !hasNext);
   retryBtn.classList.toggle('btn-primary-hero', !hasNext);
   retryBtn.classList.toggle('btn-secondary', hasNext);
-  const canUpgradeInLobby = meta.jade >= 80 || meta.tickets >= 1;
+  // Accurate upgrade check (#110)
+  const techAffordable = hasAffordableTechUpgrade(meta);
+  const canUpgradeInLobby = techAffordable || meta.tickets >= 1;
   lobbyBtn.innerHTML = canUpgradeInLobby
     ? `返回主营 <span class="btn-lobby-upgrade-dot">可强化</span>`
     : '返回主营';
   const powerupBtn = document.getElementById('btn-result-powerup') as HTMLButtonElement | null;
   if (powerupBtn) {
     if (meta.tickets >= 1) {
-      powerupBtn.textContent = `🐅 立刻抽神兵 (×${meta.tickets})`;
+      powerupBtn.innerHTML = `${getUiSvg('tiger_tally')} 立刻抽神兵 (×${meta.tickets})`;
       powerupBtn.dataset.action = 'relics';
       powerupBtn.classList.remove('hidden');
-    } else if (meta.jade >= 60) {
-      powerupBtn.textContent = '📜 立刻研变法';
+    } else if (techAffordable) {
+      powerupBtn.innerHTML = `${getUiSvg('scale')} 立刻研变法`;
       powerupBtn.dataset.action = 'tech';
       powerupBtn.classList.remove('hidden');
     } else {
@@ -2867,8 +3563,8 @@ function openResultModal(
   }
   const sealEl = document.getElementById('result-victory-seal');
   if (sealEl) {
-    sealEl.textContent = victory ? '大捷' : '血战';
-    sealEl.classList.toggle('defeat', !victory);
+    sealEl.textContent = engine.mode === 'endless' ? '烽火' : victory ? '大捷' : '血战';
+    sealEl.classList.toggle('defeat', !victory && engine.mode !== 'endless');
   }
   if (hasNext) {
     const nxt = getCampaignStage(engine.levelId + 1);
@@ -2883,16 +3579,28 @@ function openResultModal(
     nextTeaserEl.classList.add('hidden');
   }
 
-  const ticketPill = extra && extra.rewardTickets > 0 ? `　+ ${extra.rewardTickets} 虎符` : '';
+  // Single-line inline-flex reward pills + proper unit sizing (#006) & folded secondary stats (#086)
+  const ticketBadge = extra && extra.rewardTickets > 0
+    ? `<span class="res-reward-pill">${getUiSvg('tiger_tally')}+${extra.rewardTickets} 虎符</span>`
+    : '';
   const statsEl = $<HTMLElement>('result-stats');
   statsEl.innerHTML = `
-    <div class="res-stat-box res-stat-hero" style="--stat-delay:0.04s"><span>战功封赏</span><strong>+<span class="res-roll-num" data-target="${rewardJade}">${rewardJade}</span> 和氏璧${ticketPill}</strong></div>
+    <div class="res-stat-box res-stat-hero" style="--stat-delay:0.04s">
+      <span>战功封赏</span>
+      <div class="res-reward-row">
+        <span class="res-reward-pill">${getUiSvg('jade_bi')}+<strong class="res-roll-num" data-target="${rewardJade}">${rewardJade}</strong> 和氏璧</span>
+        ${ticketBadge}
+      </div>
+    </div>
     <div class="res-stat-box" style="--stat-delay:0.09s"><span>${victory ? '推进波次' : '坚守波次'}</span><strong>${waveProgress}${blitz ? ' · 速战' : ''}</strong></div>
     <div class="res-stat-box" style="--stat-delay:0.14s"><span>斩杀敌军</span><strong><span class="res-roll-num" data-target="${stats.enemiesSlain}">${stats.enemiesSlain}</span></strong></div>
-    <div class="res-stat-box" style="--stat-delay:0.19s"><span>拔除敌营</span><strong>${stats.campsDestroyed} / ${stats.totalCamps}</strong></div>
-    <div class="res-stat-box" style="--stat-delay:0.24s"><span>作战耗时</span><strong><span class="res-roll-num" data-target="${Math.round(stats.elapsed)}">${Math.round(stats.elapsed)}</span>s</strong></div>
-    <div class="res-stat-box" style="--stat-delay:0.29s"><span>施展计策</span><strong>${stats.stratagemsUsed} 次</strong></div>
-    <div class="res-stat-box" style="--stat-delay:0.34s"><span>习得典故</span><strong>${stats.allusionsPicked} 项</strong></div>
+    <div class="res-stat-box" style="--stat-delay:0.19s"><span>作战耗时</span><strong><span class="res-roll-num" data-target="${Math.round(stats.elapsed)}">${Math.round(stats.elapsed)}</span><span class="res-unit">s</span></strong></div>
+  `;
+  const secondaryStatsEl = $<HTMLElement>('result-stats-secondary');
+  secondaryStatsEl.innerHTML = `
+    <div class="res-stat-box"><span>拔除敌营</span><strong>${stats.campsDestroyed} / ${stats.totalCamps}</strong></div>
+    <div class="res-stat-box"><span>施展计策</span><strong>${stats.stratagemsUsed} 次</strong></div>
+    <div class="res-stat-box"><span>习得典故</span><strong>${stats.allusionsPicked} 项</strong></div>
   `;
   const rollEls = Array.from(statsEl.querySelectorAll<HTMLElement>('.res-roll-num'));
   if (rollEls.length && typeof requestAnimationFrame === 'function') {
@@ -2910,11 +3618,13 @@ function openResultModal(
   }
   const fusions = WAR_SYNERGIES.filter(entry => engine.activeSynergies.has(entry.id));
   const resultSynergies = $('result-synergies');
-  resultSynergies.textContent = fusions.map(entry => `${entry.icon} ${entry.name}`).join('　');
+  resultSynergies.innerHTML = fusions.map(entry => `<span class="syn-svg-wrap">${getSynergySvg(entry.id)}</span>${entry.name}`).join('　');
   resultSynergies.classList.toggle('hidden', !victory || fusions.length === 0);
   const rank = getPlayerRank(meta).current;
-  victoryPoster = victory ? {
-    stageName: `第${engine.stage.id}关 · ${engine.stage.name}`,
+  // Support Victory Posters for Endless Mode too + inject nickname & shareUrl (#125)
+  const canGeneratePoster = victory || engine.mode === 'endless';
+  victoryPoster = canGeneratePoster ? {
+    stageName: engine.mode === 'endless' ? `无尽烽火 · ${engine.stage.name}` : `第${engine.stage.id}关 · ${engine.stage.name}`,
     chapterName: engine.stage.chapterName,
     faction: engine.playerFactionChar,
     stars,
@@ -2930,7 +3640,11 @@ function openResultModal(
     synergies: fusions.map(entry => entry.name),
     towersBuilt: stats.towersBuilt,
     accountPower: computeAccountPower(meta),
-    weaponName: HERO_WEAPON_MAP[engine.heroWeaponId].name
+    weaponName: HERO_WEAPON_MAP[engine.heroWeaponId].name,
+    nickname: meta.nickname,
+    shareUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
+    mode: engine.mode === 'endless' ? 'endless' : engine.mode === 'weekly' ? 'weekly' : 'campaign',
+    endlessWave: stats.wave
   } : null;
   $('result-share-summary').classList.add('hidden');
   posterPreview.removeAttribute('src');
@@ -2938,7 +3652,7 @@ function openResultModal(
   $('btn-result-leaderboard').classList.toggle('hidden', !victory && engine.mode !== 'endless');
   posterButton.classList.toggle('hidden', !victoryPoster);
   copyPosterButton.classList.toggle('hidden', !victoryPoster);
-  copyChallengeButton.classList.toggle('hidden', !victory);
+  copyChallengeButton.classList.toggle('hidden', !victory || engine.mode === 'endless');
   setArmoryPopover(false);
   modalResult.classList.remove('hidden');
 }
@@ -2946,6 +3660,10 @@ function openResultModal(
 function closeAllModals(): void {
   leaderboardModal.close();
   edictModal.close();
+  modalConfirm.classList.add('hidden');
+  confirmOnOk = null;
+  activeOverlayModal = null;
+  modalTriggerEl = null;
   modalSettings.classList.add('hidden');
   settingsTrigger = null;
   modalStratagems.classList.add('hidden');
@@ -2985,8 +3703,22 @@ function syncHeroInput(): void {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (!modalConfirm.classList.contains('hidden')) {
+    if (e.code === 'Escape') closeConfirmDialog();
+    return;
+  }
   if (!modalSettings.classList.contains('hidden')) {
-    if (e.code === 'Escape') closeSettings();
+    const activeTag = document.activeElement?.tagName ?? '';
+    if (e.code === 'Escape') {
+      closeSettings();
+      return;
+    }
+    // Space resumes from pause/settings modal when not focused inside an interactive form control (#095)
+    if (e.code === 'Space' && !e.repeat && inBattle && !/^(INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY|A)$/i.test(activeTag)) {
+      e.preventDefault();
+      closeSettings(true);
+      return;
+    }
     if (e.code === 'Tab') {
       const controls = [...modalSettings.querySelectorAll<HTMLElement>('button, input, summary, a')]
         .filter(control => control.getClientRects().length > 0);
@@ -3010,10 +3742,7 @@ window.addEventListener('keydown', (e) => {
       isBattleTypingTarget(target?.tagName, target?.isContentEditable) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Escape') {
     if (engine.selectedPadId) {
-      engine.selectedPadId = null;
-      standingSelection = false;
-      pendingDemolishPadId = null;
-      renderPadDrawer();
+      clearSelectedPad();
       return;
     }
     if (!expandDrawer.classList.contains('hidden')) {
@@ -3025,21 +3754,23 @@ window.addEventListener('keydown', (e) => {
       return;
     }
   }
-  const buttonId = getBattleHotkeyButton(e.code, false);
+  // Pass real e.repeat into getBattleHotkeyButton (#095)
+  const buttonId = getBattleHotkeyButton(e.code, e.repeat);
   if (buttonId) {
     e.preventDefault();
-    if (!e.repeat) $<HTMLButtonElement>(buttonId).click();
+    $<HTMLButtonElement>(buttonId).click();
     return;
   }
   if (/^(Key[WASDQ]|Arrow(Up|Down|Left|Right)|Digit[1-3])$/.test(e.code)) dismissBriefing();
   keysDown.add(e.code);
   syncHeroInput();
 
-  if (/^Digit[1-3]$/.test(e.code)) {
+  if (/^Digit[1-3]$/.test(e.code) && !e.repeat) {
     const card = stratagemSlotsEl.querySelectorAll<HTMLButtonElement>('.strat-btn')[Number(e.code.slice(-1)) - 1];
     card?.click();
   }
-  if (e.code === 'KeyQ') engine.castHeroUltimate();
+  // Route KeyQ through btnHeroUlt.click() so 85ms hitstop & gold/red flash fire cleanly (#095)
+  if (e.code === 'KeyQ' && !e.repeat) btnHeroUlt.click();
   if (e.code === 'KeyE' && !e.repeat) trapButton.click();
 });
 
@@ -3048,26 +3779,32 @@ window.addEventListener('keyup', (e) => {
   syncHeroInput();
 });
 
-// Touch/Pointer Virtual Joystick
+// Prevent stuck Hero movement on window blur / tab switch (#080)
+window.addEventListener('blur', () => {
+  keysDown.clear();
+  resetJoystick();
+});
+
+// Touch/Pointer Virtual Joystick with dynamic radius & lostpointercapture safety (#079, #080)
 const joystickZone = $<HTMLElement>('joystick-zone');
 const joystickKnob = $<HTMLElement>('joystick-knob');
 let joyPointerId: number | null = null;
-const MAX_JOY_RADIUS = 36;
 
 function updateJoystickFromClient(clientX: number, clientY: number): void {
   const rect = joystickZone.getBoundingClientRect();
+  const maxJoyRadius = Math.max(24, rect.width * 0.36);
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
   let dx = clientX - cx;
   let dy = clientY - cy;
   const dist = Math.hypot(dx, dy);
-  if (dist > MAX_JOY_RADIUS) {
-    dx = (dx / dist) * MAX_JOY_RADIUS;
-    dy = (dy / dist) * MAX_JOY_RADIUS;
+  if (dist > maxJoyRadius) {
+    dx = (dx / dist) * maxJoyRadius;
+    dy = (dy / dist) * maxJoyRadius;
   }
   joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-  joyVecX = dx / MAX_JOY_RADIUS;
-  joyVecZ = dy / MAX_JOY_RADIUS;
+  joyVecX = dx / maxJoyRadius;
+  joyVecZ = dy / maxJoyRadius;
   syncHeroInput();
 }
 
@@ -3082,7 +3819,9 @@ function resetJoystick(): void {
 joystickZone.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   joyPointerId = e.pointerId;
-  joystickZone.setPointerCapture(e.pointerId);
+  try {
+    joystickZone.setPointerCapture(e.pointerId);
+  } catch { /* ignore unsupported capture */ }
   updateJoystickFromClient(e.clientX, e.clientY);
 });
 
@@ -3096,30 +3835,32 @@ joystickZone.addEventListener('pointerup', (e) => {
   if (joyPointerId === e.pointerId) resetJoystick();
 });
 joystickZone.addEventListener('pointercancel', resetJoystick);
+joystickZone.addEventListener('lostpointercapture', resetJoystick);
 
 // ==================== BUTTON WIRING ====================
 $<HTMLButtonElement>('btn-start-battle').addEventListener('click', () => {
-  activeWeeklyRun = false;
   void startBattle('campaign');
 });
 $<HTMLButtonElement>('btn-start-daily').addEventListener('click', () => {
-  activeWeeklyRun = false;
   const dc = getDailyChallenge(getTodayStr());
-  void startBattle('daily', dc.stageId, dc.mutators);
+  void startBattle('daily', dc.stageId, [...dc.mutators]);
 });
 $<HTMLButtonElement>('btn-start-weekly').addEventListener('click', () => {
-  activeWeeklyRun = true;
   const weekly = getWeeklyTrial();
-  void startBattle('daily', weekly.levelId, []);
+  // Launch real 'weekly' mode with active engine mutator & seed (#118, #119)
+  void startBattle('weekly', weekly.levelId, [weeklyMutatorToEngineMutator(weekly.mutator)], weekly.seed);
 });
 $<HTMLButtonElement>('btn-accept-challenge').addEventListener('click', () => {
   if (!incomingChallenge) return;
-  activeWeeklyRun = !!incomingChallenge.weekly;
-  const lvl = incomingChallenge.levelId;
-  void startBattle(activeWeeklyRun ? 'daily' : 'campaign', lvl, []);
+  const ch = incomingChallenge;
+  if (ch.weekly) {
+    const weekly = getWeeklyTrial();
+    void startBattle('weekly', ch.levelId, [weeklyMutatorToEngineMutator(weekly.mutator)], ch.seed, ch);
+  } else {
+    void startBattle('campaign', ch.levelId, [], ch.seed, ch);
+  }
 });
 $<HTMLButtonElement>('btn-start-endless').addEventListener('click', () => {
-  activeWeeklyRun = false;
   void startBattle('endless', Math.min(TOTAL_CAMPAIGN_STAGES, Math.max(2, meta.unlockedLevel)));
 });
 questGuidePillEl.addEventListener('click', () => {
@@ -3147,15 +3888,15 @@ questGuidePillEl.addEventListener('click', () => {
   }
 });
 btnClaimIdleEl.addEventListener('click', () => {
-  const idle = computeIdleGranaryReward(meta);
-  if (idle.jade <= 0) return;
-  meta.jade += idle.jade;
-  meta.tickets += idle.tickets;
-  meta.lastIdleClaimMs = Date.now();
-  saveMeta(meta);
+  const res = claimIdleGranary(meta);
+  if (!res.claimed) return;
+  saveMetaAndQueueCloudSync(meta);
   audio.play('victory');
   renderLobby();
-  showAppNotice('🌾 离线屯田收益到账', `累计 ${idle.minutes} 分钟，获得 +${idle.jade} 和氏璧${idle.tickets > 0 ? ` +${idle.tickets} 虎符` : ''}！`);
+  showAppNotice(
+    '离线屯田收益到账',
+    `累计 ${res.minutes} 分钟，获得 +${res.jade} 和氏璧${res.tickets > 0 ? ` +${res.tickets} 虎符` : ''}！（距下 1 枚虎符还差 ${res.nextTicketInMin} 分钟）`
+  );
 });
 $<HTMLButtonElement>('btn-open-relics').addEventListener('click', () => {
   audio.play('ui');
@@ -3164,32 +3905,44 @@ $<HTMLButtonElement>('btn-open-relics').addEventListener('click', () => {
 $<HTMLButtonElement>('btn-one-tap-power').addEventListener('click', runOneTapPowerUp);
 $<HTMLButtonElement>('btn-replay-guide').addEventListener('click', () => {
   audio.play('ui');
-  showGuideStep(1);
+  meta.stageOneSpotlightSkipped = false;
+  guideReplayRequested = true;
+  saveMeta(meta);
+  showGuideStep(1, false);
 });
 btnQuickBuildEl.addEventListener('click', () => purchaseClick('quick-build', () => {
   if (engine.quickBestBuildOrUpgrade(spotlightStep === 0)) {
     syncBattleHud();
-    if (guideStep === 3) showGuideStep(4);
   }
 }));
 btnGuideNextEl.addEventListener('click', () => {
   audio.play('ui');
-  if (!inBattle && (guideStep === 2 ||
-      (guideStep === 1 && screenLobby.classList.contains('lobby-newbie-compact')))) {
-    startBattle('campaign');
+  if (!inBattle) {
+    selectedLevel = 1;
+    guideReplayRequested = true;
+    void startBattle('campaign', 1);
   } else {
-    showGuideStep(guideStep + 1);
+    showGuideStep(0);
   }
 });
 $<HTMLButtonElement>('btn-guide-skip').addEventListener('click', () => {
   audio.play('ui');
+  guideReplayRequested = false;
   showGuideStep(0);
 });
 $<HTMLButtonElement>('btn-pull-1').addEventListener('click', () => handleRelicPull(1));
 $<HTMLButtonElement>('btn-pull-5').addEventListener('click', () => handleRelicPull(5));
 $<HTMLButtonElement>('btn-claim-check-in').addEventListener('click', () => {
-  if (!claimDailySupply(meta)) return;
-  audio.play('victory');
+  const res = claimDailySupplyDetailed(meta);
+  if (!res.claimed) return;
+  saveMetaAndQueueCloudSync(meta);
+  audio.play(res.bonusRelicId ? 'ultimate' : 'victory');
+  const bonusNote = res.bonusRelicId
+    ? `，并获赠绝世名宝！`
+    : res.bonusEssence
+      ? ` + ${res.bonusEssence} 名宝精粹！`
+      : '！';
+  showAppNotice('每日军饷到账', `第 ${res.day} 日签到完成：+${res.jade} 和氏璧 +${res.tickets} 虎符${bonusNote}`);
   openQuestsModal();
   renderLobby();
 });
@@ -3199,6 +3952,7 @@ $<HTMLButtonElement>('btn-open-quests').addEventListener('click', () => {
 });
 $<HTMLButtonElement>('btn-claim-grand-chest').addEventListener('click', () => {
   if (!claimDailyQuestChest(meta)) return;
+  saveMetaAndQueueCloudSync(meta);
   audio.play('ultimate');
   openQuestsModal();
   renderLobby();
@@ -3208,7 +3962,7 @@ $<HTMLButtonElement>('btn-sticky-stages').addEventListener('click', openCampaign
 $('btn-expand-lobby-modes').addEventListener('click', () => {
   lobbyFullExpanded = true;
   renderLobby();
-  if (guideStep === 1) showGuideStep(1);
+  if (guideStep === 1) showGuideStep(1, false);
 });
 $('btn-open-ranks').addEventListener('click', openRanksModal);
 $('action-spotlight-dismiss').addEventListener('click', () => {
@@ -3218,6 +3972,7 @@ $('action-spotlight-dismiss').addEventListener('click', () => {
   syncSpotlight();
 });
 
+// ==================== LEADERBOARD (#123, #124) ====================
 const leaderboardModal = $<HTMLDialogElement>('leaderboard-modal');
 const nicknameInput = $<HTMLInputElement>('leaderboard-nickname');
 const leaderboardButtons = [...leaderboardModal.querySelectorAll<HTMLButtonElement>('[data-board]')];
@@ -3227,20 +3982,54 @@ let leaderboardRequest = 0;
 async function refreshLeaderboard(): Promise<void> {
   const request = ++leaderboardRequest;
   const status = $('leaderboard-status');
+  const head = $('leaderboard-head');
   const table = $('leaderboard-entries');
+  const selfBar = $('leaderboard-self-bar');
   status.textContent = '正在读取榜单…';
   table.replaceChildren();
+  selfBar.classList.add('hidden');
   for (const button of leaderboardButtons) button.setAttribute('aria-pressed', String(button.dataset.board === activeBoard));
-  const entries = await fetchLeaderboard(activeBoard);
+
+  const metricHead = activeBoard === 'endless' ? '最高波次' : '星数';
+  head.innerHTML = `<tr><th scope="col">名次</th><th scope="col">主公</th><th scope="col">名将</th><th scope="col">得分</th><th scope="col">${metricHead}</th><th scope="col">用时</th></tr>`;
+
+  const weekKey = activeBoard === 'weekly' ? getWeeklyTrial().weekKey : undefined;
+  const entries = await fetchLeaderboard(activeBoard, weekKey);
   if (request !== leaderboardRequest || !leaderboardModal.open) return;
-  status.textContent = entries === null ? '暂时无法连接榜单，请刷新重试。' : entries.length ? '' : '暂无上榜战绩';
+  status.textContent = entries === null ? '暂时无法连接榜单，请刷新重试。' : entries.length ? '' : '暂无上榜战绩，快去抢占榜首！';
   entries?.forEach((entry, index) => {
     const row = document.createElement('tr');
-    const values = [String(index + 1), entry.nickname, Number(entry.score).toLocaleString(),
-      String(entry.stars), `${entry.clear_sec}s`];
+    const isSelf = entry.player_id === meta.playerId;
+    if (isSelf) row.classList.add('lb-self-row');
+    const genName = GENERAL_PROFILES[entry.general_id as GeneralId]?.name ?? entry.general_id ?? '—';
+    const metricVal = activeBoard === 'endless' ? `第${getLeaderboardEntryWave(entry)}波` : `${entry.stars}★`;
+    const values = [
+      String(index + 1),
+      isSelf ? `${entry.nickname} (我)` : entry.nickname,
+      genName,
+      Number(entry.score).toLocaleString(),
+      metricVal,
+      `${entry.clear_sec}s`
+    ];
     for (const value of values) row.insertCell().textContent = value;
     table.append(row);
   });
+
+  if (entries && entries.length > 0) {
+    const selfRank = findSelfLeaderboardRank(entries, meta.playerId);
+    if (selfRank) {
+      const mVal = activeBoard === 'endless' ? `第${getLeaderboardEntryWave(selfRank.entry)}波` : `${selfRank.entry.stars}★`;
+      selfBar.textContent = `我的排名：第 ${selfRank.rank} 名 · ${selfRank.entry.nickname} · ${Number(selfRank.entry.score).toLocaleString()} 分 (${mVal})`;
+    } else {
+      const localHint = activeBoard === 'endless'
+        ? `本地最高第 ${meta.bestEndlessWave} 波`
+        : activeBoard === 'weekly'
+          ? `本周最高 ${meta.weeklyClearedWeek === weekKey ? (meta.weeklyBestScore ?? 0) : 0} 分`
+          : `前三关累计 ${computeStages1To3TotalScore(meta)} 分`;
+      selfBar.textContent = `我的战绩：暂未进入当前榜单（${localHint}）`;
+    }
+    selfBar.classList.remove('hidden');
+  }
 }
 
 function openLeaderboard(board: LeaderboardBoard): void {
@@ -3251,29 +4040,61 @@ function openLeaderboard(board: LeaderboardBoard): void {
 }
 
 $('btn-lobby-leaderboard').addEventListener('click', () => openLeaderboard('stages1to3'));
-$('btn-result-leaderboard').addEventListener('click', () => openLeaderboard(engine.mode === 'endless' ? 'endless' : 'stages1to3'));
+$('btn-result-leaderboard').addEventListener('click', () =>
+  openLeaderboard(engine.mode === 'endless' ? 'endless' : engine.mode === 'weekly' ? 'weekly' : 'stages1to3')
+);
 $('btn-leaderboard-refresh').addEventListener('click', () => void refreshLeaderboard());
 for (const button of leaderboardButtons) button.addEventListener('click', () => {
-  activeBoard = button.dataset.board === 'endless' ? 'endless' : 'stages1to3';
+  const b = button.dataset.board;
+  activeBoard = b === 'endless' ? 'endless' : b === 'weekly' ? 'weekly' : 'stages1to3';
   void refreshLeaderboard();
 });
 nicknameInput.addEventListener('change', () => {
   meta.nickname = nicknameInput.value.trim().slice(0, 20);
   initializeCloudProfile(meta);
   nicknameInput.value = meta.nickname;
-  saveMeta(meta);
+  saveMetaAndQueueCloudSync(meta);
 });
 
+// ==================== CLOUD SAVE & OFFLINE TRANSFER (#126, #127, #128) ====================
 const cloudPlayerId = $<HTMLInputElement>('cloud-player-id');
+const cloudRestoreId = $<HTMLInputElement>('cloud-restore-id');
+const cloudLastSyncEl = $('cloud-last-sync');
 const cloudSaveStatus = $('cloud-save-status');
 const cloudBackup = $<HTMLButtonElement>('btn-cloud-backup');
 const cloudRestore = $<HTMLButtonElement>('btn-cloud-restore');
+const undoRestoreBtn = $<HTMLButtonElement>('btn-undo-restore');
 
-function setCloudArchiveBusy(busy: boolean): void {
-  cloudBackup.disabled = cloudRestore.disabled = cloudPlayerId.disabled = busy;
+function formatCloudError(code?: CloudErrorCode): string {
+  switch (code) {
+    case 'offline': return '当前网络离线，无法连接云存档服务。';
+    case 'not_found': return '未找到该编号对应的云存档，请核对编号是否正确。';
+    case 'timeout': return '云存档请求超时，请稍后重试。';
+    case 'server_error': return '云存档服务器繁忙，请稍后再试。';
+    default: return '云存档数据格式无效，请确认编号或重新备份。';
+  }
 }
 
-function applyRestoredProgress(restored: MetaProgress): void {
+function summarizeProgress(m: MetaProgress): string {
+  const stars = Object.values(m.levelStars || {}).reduce((a, b) => a + b, 0);
+  const relicStars = Object.values(m.relicLevels || {}).reduce((a, b) => a + b, 0);
+  return `解锁第 <strong>${m.unlockedLevel}</strong> 关 · 星数 <strong>${stars}</strong> · 和氏璧 <strong>${m.jade}</strong> · 名宝 <strong>${relicStars}★</strong> · 胜场 <strong>${m.wins}</strong>`;
+}
+
+function updateCloudModalMetaUi(): void {
+  cloudPlayerId.value = meta.playerId;
+  cloudLastSyncEl.textContent = meta.lastCloudSyncAt
+    ? `上次云同步：${new Date(meta.lastCloudSyncAt).toLocaleString('zh-CN', { hour12: false })}`
+    : '尚未完成云端备份（关键养成与战局结算后将自动防抖同步）';
+  undoRestoreBtn.classList.toggle('hidden', !hasLocalBackup());
+}
+
+function setCloudArchiveBusy(busy: boolean): void {
+  cloudBackup.disabled = cloudRestore.disabled = cloudRestoreId.disabled = busy;
+}
+
+function applyRestoredProgress(restored: MetaProgress, keepBackup = true): void {
+  if (keepBackup) saveLocalBackupBeforeRestore(meta);
   if (!restored.playerId) restored.playerId = meta.playerId;
   initializeCloudProfile(restored);
   meta = engine.meta = restored;
@@ -3281,68 +4102,104 @@ function applyRestoredProgress(restored: MetaProgress): void {
   selectedLevel = meta.unlockedLevel;
   activeChapter = getCampaignStage(selectedLevel).chapter;
   lobbyFullExpanded = false;
-  renderLobby();
   saveMeta(meta);
+  renderLobby();
+  updateCloudModalMetaUi();
+}
+
+function confirmAndApplyRestore(restored: MetaProgress, sourceLabel: string, onDone?: () => void): void {
+  openConfirmDialog({
+    title: `确认${sourceLabel}覆盖当前存档`,
+    bodyHtml: `
+      <p><strong>当前本机进度：</strong><br>${summarizeProgress(meta)}</p>
+      <p><strong>即将恢复进度：</strong><br>${summarizeProgress(restored)}</p>
+      <p class="confirm-note">覆盖前将自动保存一份本机回滚快照，若误操作可点击「撤销上次恢复」一键还原。</p>
+    `,
+    okLabel: '确认覆盖恢复',
+    onConfirm: () => {
+      applyRestoredProgress(restored, true);
+      saveCodeField.value = exportSaveCode(meta);
+      onDone?.();
+    }
+  });
 }
 
 $('btn-copy-cloud-id').addEventListener('click', async () => {
-  const id = (cloudPlayerId.value || meta.playerId || '').trim();
+  const id = (meta.playerId || '').trim();
   if (!id) return;
   try {
     await navigator.clipboard.writeText(id);
-    cloudSaveStatus.textContent = '已复制云存档编号，换设备粘贴点「云端恢复」即可！';
+    cloudSaveStatus.textContent = '已复制本机云存档编号，换设备粘贴到下方恢复框即可！';
   } catch {
     cloudPlayerId.focus();
     cloudPlayerId.select();
-    cloudSaveStatus.textContent = '已选中云存档编号，请手动复制。';
+    cloudSaveStatus.textContent = '已选中本机云存档编号，请手动复制。';
   }
 });
 
 cloudBackup.addEventListener('click', async () => {
   setCloudArchiveBusy(true);
-  cloudSaveStatus.textContent = '正在备份…';
-  const saved = await syncCloudSave(meta);
+  cloudSaveStatus.textContent = '正在备份至云端…';
+  const res = await syncCloudSaveDetailed(meta);
   setCloudArchiveBusy(false);
-  cloudPlayerId.value = meta.playerId;
-  cloudSaveStatus.textContent = saved ? '云端备份完成。请保留云存档编号。' : '备份失败，请检查网络后重试。';
+  updateCloudModalMetaUi();
+  cloudSaveStatus.textContent = res.ok
+    ? '云端备份完成！本机进度已安全保存。'
+    : `备份失败：${formatCloudError(res.errorCode)}`;
 });
 
 cloudRestore.addEventListener('click', async () => {
-  const playerId = cloudPlayerId.value.trim();
+  const playerId = cloudRestoreId.value.trim();
   if (!/^[a-f0-9-]{32,36}$/i.test(playerId)) {
-    cloudSaveStatus.textContent = '请输入有效的云存档编号。';
+    cloudSaveStatus.textContent = '请在恢复框中输入有效的 32~36 位原设备云存档编号。';
     return;
   }
   setCloudArchiveBusy(true);
-  cloudSaveStatus.textContent = '正在读取云存档…';
-  const restored = await pullCloudSave(playerId);
+  cloudSaveStatus.textContent = '正在读取远端云存档…';
+  const res = await fetchCloudSaveDetailed(playerId);
   setCloudArchiveBusy(false);
-  if (!restored) {
-    cloudSaveStatus.textContent = '未能读取云存档，请检查编号和网络。';
+  if (!res.ok || !res.data) {
+    cloudSaveStatus.textContent = `读取失败：${formatCloudError(res.errorCode)}`;
     return;
   }
   if (modalSaveTransfer.classList.contains('hidden') || inBattle) return;
-  applyRestoredProgress(restored);
+  const incoming = res.data;
+  confirmAndApplyRestore(incoming, '云存档', () => {
+    cloudSaveStatus.textContent = '云存档已安全恢复！如误恢复可点击「撤销上次恢复」。';
+    showAppNotice('云存档已恢复', `已解锁至第 ${selectedLevel} 关。`);
+  });
+});
+
+undoRestoreBtn.addEventListener('click', () => {
+  const prev = restoreLocalBackup();
+  if (!prev) {
+    showAppNotice('暂无回滚快照', '未找到可撤销的本机备份。');
+    return;
+  }
+  clearLocalBackup();
+  applyRestoredProgress(prev, false);
   saveCodeField.value = exportSaveCode(meta);
-  cloudSaveStatus.textContent = '云存档已恢复。';
+  cloudSaveStatus.textContent = '已撤销上次恢复，还原至恢复前的本机存档！';
+  showAppNotice('已撤销恢复', `已还原至第 ${selectedLevel} 关。`);
 });
 
 $('btn-open-save').addEventListener('click', () => {
-  cloudPlayerId.value = meta.playerId;
+  cloudRestoreId.value = '';
   cloudSaveStatus.textContent = '';
   saveCodeField.value = exportSaveCode(meta);
-  modalSaveTransfer.classList.remove('hidden');
+  updateCloudModalMetaUi();
+  openOverlayModal(modalSaveTransfer);
 });
 $('btn-copy-save-code').addEventListener('click', async () => {
   const code = exportSaveCode(meta);
   saveCodeField.value = code;
   try {
     await navigator.clipboard.writeText(code);
-    showAppNotice('📋 已复制存档码', '可在另一台设备导入恢复。');
+    showAppNotice('已复制存档码', '可在另一台设备导入恢复（转发换行自动兼容）。');
   } catch {
     saveCodeField.focus();
     saveCodeField.select();
-    showAppNotice('📋 存档码已选中', '请使用系统复制功能。');
+    showAppNotice('存档码已选中', '请使用系统复制功能。');
   }
 });
 $('btn-import-save-code').addEventListener('click', () => {
@@ -3351,11 +4208,13 @@ $('btn-import-save-code').addEventListener('click', () => {
     showAppNotice('存档码无效', '请重新复制完整的 ZG3D1 存档码。');
     return;
   }
-  applyRestoredProgress(restored);
-  modalSaveTransfer.classList.add('hidden');
-  showAppNotice('📥 存档已恢复', `已解锁至第 ${selectedLevel} 关。`);
+  confirmAndApplyRestore(restored, '离线存档码', () => {
+    closeOverlayModal(modalSaveTransfer);
+    showAppNotice('存档已恢复', `已解锁至第 ${selectedLevel} 关（支持在存档弹窗内一键撤销）。`);
+  });
 });
 $<HTMLButtonElement>('btn-unlock-all-stages').addEventListener('click', () => {
+  if (!import.meta.env.DEV) return;
   lobbyFullExpanded = true;
   meta.unlockedLevel = TOTAL_CAMPAIGN_STAGES;
   saveMeta(meta);
@@ -3363,9 +4222,9 @@ $<HTMLButtonElement>('btn-unlock-all-stages').addEventListener('click', () => {
   renderLobby();
 });
 $<HTMLButtonElement>('btn-next-stage').addEventListener('click', () => {
-  if (engine.levelId < TOTAL_CAMPAIGN_STAGES) {
+  if (engine.mode === 'campaign' && engine.levelId < TOTAL_CAMPAIGN_STAGES) {
     selectedLevel = engine.levelId + 1;
-    startBattle();
+    void startBattle('campaign', selectedLevel);
   }
 });
 $<HTMLButtonElement>('btn-open-stratagems').addEventListener('click', openStratagemsModal);
@@ -3376,13 +4235,10 @@ $<HTMLButtonElement>('btn-open-achievements').addEventListener('click', () => {
   audio.play('ui');
   openAchievementsModal();
 });
+// Clicking Lobby Daily Supply opens the 7-day check-in calendar inside Quests modal (#099)
 $<HTMLButtonElement>('btn-daily-supply').addEventListener('click', () => {
-  const reward = claimDailySupply(meta);
-  if (reward > 0) {
-    audio.play('victory');
-    renderLobby();
-    showAppNotice('🎁 每日军饷领取成功', `连续签到第 ${meta.dailyStreak} 天，获得 +${reward} 和氏璧与 +${meta.dailyStreak === 7 ? 3 : 1} 虎符！`);
-  }
+  audio.play('ui');
+  openQuestsModal();
 });
 
 btnHeroUlt.addEventListener('click', () => {
@@ -3402,7 +4258,7 @@ btnQualityEl.addEventListener('click', () => {
   const qualityHtml = meta.graphicsQuality === 'high'
     ? `<svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 2.5L10.8 7.2L15.5 9L10.8 10.8L9 15.5L7.2 10.8L2.5 9L7.2 7.2L9 2.5Z"/></svg> 高清`
     : `<svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5.5" width="10" height="7" rx="1.2"/><path d="M13 8v2M6.5 9h3"/></svg> 省电`;
-  btnArmoryQuality.innerHTML = btnQualityEl.innerHTML = qualityHtml;
+  btnQualityEl.innerHTML = qualityHtml;
   scene3d?.setGraphicsQuality(meta.graphicsQuality);
   audio.play('ui');
   showToast('画质切换', meta.graphicsQuality === 'high' ? '已切换至【高清画质 + 3D 天气粒子】' : '已切换至【省电流畅模式】');
@@ -3420,7 +4276,11 @@ minimapCanvas.addEventListener('pointerdown', (e) => {
   if (Math.hypot(worldX, worldZ) < 11) {
     engine.focusCameraHome();
   }
+  const wasAuto = engine.autoBattle;
   engine.issueManualGroundOrder(worldX, worldZ);
+  if (wasAuto) {
+    showToast('雷达调遣', '已切入临时驰援，主公正向标定位置疾驰！');
+  }
   syncBattleHud();
 });
 
@@ -3440,11 +4300,15 @@ $<HTMLButtonElement>('btn-next-wave').addEventListener('click', () => {
 });
 
 const btnGrid = $<HTMLButtonElement>('btn-toggle-grid');
-const btnArmoryGrid = $<HTMLButtonElement>('btn-armory-grid');
 btnGrid.addEventListener('click', () => {
   const active = scene3d?.toggleElevationGrid() ?? false;
   btnGrid.classList.toggle('active', active);
-  btnArmoryGrid.setAttribute('aria-pressed', String(active));
+  btnGrid.setAttribute('aria-pressed', String(active));
+});
+
+btnAutoUpgrade.addEventListener('click', () => {
+  engine.toggleAutoUpgrade();
+  syncBattleHud();
 });
 
 btnAutoBattleEl.addEventListener('click', () => {
@@ -3483,6 +4347,12 @@ function rememberBattleMode(): void {
   saveMeta(meta);
 }
 
+// Populate Desktop Keyboard Shortcuts legend inside Settings (#095)
+const hotkeyListEl = $('settings-hotkey-list');
+hotkeyListEl.innerHTML = BATTLE_HOTKEY_LEGEND
+  .map(item => `<div class="hotkey-row"><dt><kbd>${item.key}</kbd></dt><dd>${item.label}</dd></div>`)
+  .join('');
+
 function openSettings(event: Event): void {
   settingsTrigger = event.currentTarget as HTMLElement;
   pausedBeforeSettings = engine.paused;
@@ -3494,6 +4364,7 @@ function openSettings(event: Event): void {
   for (const key of volumeKeys) $<HTMLInputElement>(key).valueAsNumber = meta.settings[key];
   for (const key of flagKeys) $<HTMLInputElement>(key).checked = meta.settings[key];
   $('settings-battle-actions').classList.toggle('hidden', !inBattle);
+  $('settings-battle-tools').classList.toggle('hidden', !inBattle);
   $<HTMLDetailsElement>('settings-controls').open = !inBattle;
   setArmoryPopover(false);
   modalSettings.classList.remove('hidden');
@@ -3507,12 +4378,12 @@ function closeSettings(resume = false): void {
   settingsTrigger = null;
 }
 
-for (const id of ['btn-open-settings', 'btn-pause', 'btn-battle-settings']) {
+for (const id of ['btn-open-settings', 'btn-pause']) {
   $(id).addEventListener('click', openSettings);
 }
 $('btn-close-settings').addEventListener('click', () => closeSettings());
 $('btn-settings-resume').addEventListener('click', () => closeSettings(true));
-$('btn-settings-restart').addEventListener('click', () => void startBattle(activeMode, selectedLevel, activeDailyMutators));
+$('btn-settings-restart').addEventListener('click', () => void startBattle(activeMode, selectedLevel, activeDailyMutators, activeRunSeed));
 $('btn-settings-lobby').addEventListener('click', returnToLobby);
 for (const key of volumeKeys) {
   const slider = $<HTMLInputElement>(key);
@@ -3535,20 +4406,18 @@ $<HTMLButtonElement>('btn-mute').addEventListener('click', (e) => {
   const muted = audio.toggleMute();
   const btn = e.currentTarget as HTMLButtonElement;
   btn.innerHTML = muted
-    ? `<svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l4-3v10l-4-3H3V7Z"/><path d="M12.5 7l3 4m0-4l-3 4"/></svg>`
-    : `<svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l4-3v10l-4-3H3V7Z"/><path d="M13 6.5a3.5 3.5 0 0 1 0 5"/></svg>`;
+    ? `<svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l4-3v10l-4-3H3V7Z"/><path d="M12.5 7l3 4m0-4l-3 4"/></svg> 静音`
+    : `<svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l4-3v10l-4-3H3V7Z"/><path d="M13 6.5a3.5 3.5 0 0 1 0 5"/></svg> 声音`;
   btn.setAttribute('aria-pressed', String(muted));
 });
 
-$<HTMLButtonElement>('btn-back-lobby').addEventListener('click', returnToLobby);
 $<HTMLButtonElement>('btn-close-pad').addEventListener('click', () => {
-  engine.selectedPadId = null;
-  padDrawerEl.classList.add('hidden');
+  clearSelectedPad();
 });
 
 btnCounterAttack.addEventListener('click', () => {
-  engine.toggleCounterAttack();
-  if (guideStep === 4) showGuideStep(0);
+  const active = engine.toggleCounterAttack();
+  showToast('军令切换', active ? '全军进入【调兵总攻】！向敌营发起猛攻！' : '全军转入【调兵回防】！拱卫咸阳王城！');
   syncBattleHud();
 });
 
@@ -3557,25 +4426,15 @@ armoryButton.addEventListener('click', () => {
   const open = armoryPopover.classList.contains('hidden');
   if (open) {
     setExpandDrawer(false);
-    engine.selectedPadId = null;
-    padDrawerEl.classList.add('hidden');
+    clearSelectedPad();
   }
   setArmoryPopover(open);
-  if (guideStep === 4) showGuideStep(4);
 });
-const armoryActions = {
-  'btn-armory-allusions': openAllusionsModal,
-  'btn-armory-stratagems': () => $('btn-battle-swap-strat').click(),
-  'btn-armory-weapon': () => battleWeaponBadge.click(),
-  'btn-armory-grid': () => btnGrid.click(),
-  'btn-armory-quality': () => btnQualityEl.click()
-};
-for (const [id, action] of Object.entries(armoryActions)) {
-  $(id).addEventListener('click', () => {
-    setArmoryPopover(false);
-    action();
-  });
-}
+btnTacticPage.addEventListener('click', () => {
+  if (tacticTab === 'stratagem') return;
+  tacticPages[tacticTab] = 1 - tacticPages[tacticTab];
+  setTacticTab(tacticTab);
+});
 window.matchMedia('(max-width: 760px), (max-height: 480px)').addEventListener('change', () => setArmoryPopover(false));
 $<HTMLButtonElement>('btn-grand-siege').addEventListener('click', orderGrandSiege);
 btnCameraFocus.addEventListener('click', () => {
@@ -3657,16 +4516,12 @@ $<HTMLInputElement>('allusion-search').addEventListener('input', renderAllusions
 document.querySelectorAll<HTMLButtonElement>('[data-close-modal]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const id = btn.dataset.closeModal!;
-    $(id).classList.add('hidden');
-    if (id === 'quests-modal') $('btn-open-quests').focus();
-    if (inBattle && !engine.awaitingDraft) {
-      engine.paused = false;
-    }
+    closeOverlayModal($(id));
   });
 });
 
 $<HTMLButtonElement>('btn-retry-battle').addEventListener('click', () =>
-  startBattle(activeMode, selectedLevel, activeDailyMutators)
+  void startBattle(activeMode, selectedLevel, activeDailyMutators, activeRunSeed)
 );
 $<HTMLButtonElement>('btn-result-lobby').addEventListener('click', returnToLobby);
 document.getElementById('btn-result-powerup')?.addEventListener('click', (ev) => {
@@ -3686,9 +4541,9 @@ posterButton.addEventListener('click', () => {
   posterPreview.classList.remove('hidden');
   const download = document.createElement('a');
   download.href = url;
-  download.download = `zhanguo-3d-victory-stage${engine.stage.id}.png`;
+  download.download = `zhanguo-3d-${engine.mode}-stage${engine.stage.id}.png`;
   download.click();
-  showAppNotice('📸 大捷战报已生成', 'PNG 已发起下载，战报预览已打开。');
+  showAppNotice('战报海报已生成', 'PNG 已发起下载，战报预览已打开。');
 });
 copyPosterButton.addEventListener('click', async () => {
   const poster = victoryPoster;
@@ -3711,13 +4566,13 @@ copyChallengeButton.addEventListener('click', async () => {
     seed: activeRunSeed,
     targetScore: score,
     challenger: meta.nickname || '大秦名将',
-    weekly: activeWeeklyRun
+    weekly: engine.mode === 'weekly'
   });
   try {
     await navigator.clipboard.writeText(`【战国烽火录 3D】我在第 ${engine.stage.id} 关打出 ${score} 分，点链接挑战同地图同种子！${url}`);
-    showAppNotice('🤝 同局挑战链接已复制', '发给好友点开即可直接挑战你这局的同种子战局！');
+    showAppNotice('同局挑战链接已复制', '发给好友点开即可直接挑战你这局的同种子战局！');
   } catch {
-    showAppNotice('🤝 同局挑战链接', url);
+    showAppNotice('同局挑战链接', url);
   }
 });
 $<HTMLButtonElement>('btn-export-replay').addEventListener('click', () => {
@@ -3749,7 +4604,7 @@ function tick(now: number): void {
   }
   if (inBattle && !engine.ended && toastTimer <= 0 && pendingPowerWarning !== undefined &&
       dialogueBanner.classList.contains('hidden')) {
-    showToast('强敌预警', `本关推荐战力 ${pendingPowerWarning}，建议先点大厅【⚡ 一键变强】或抽取名宝提升战力！`);
+    showToast('强敌预警', `本关推荐战力 ${pendingPowerWarning}，建议先点大厅【一键变强】或抽取名宝提升战力！`);
     pendingPowerWarning = undefined;
   }
   if (cutinTimer > 0) {
@@ -3761,13 +4616,16 @@ function tick(now: number): void {
   if (battleRunning) audio.setCombatIntensity(engine.activeBoss || engine.grandSiegeMusicTimer > 0 ? 'boss' :
     engine.waveActive ? 'battle' : 'calm');
   if (!inBattle) audio.setCombatIntensity('calm');
-  audio.setMusicPaused(document.hidden || (battleRunning && (engine.paused || engine.awaitingDraft || !!engine.pendingEdictChoices)));
+  // Smooth BGM ducking during draft/edict screens instead of hard pause (#015)
+  const inDraftOrEdict = battleRunning && (engine.awaitingDraft || !!engine.pendingEdictChoices);
+  audio.setMusicDucked(inDraftOrEdict);
+  audio.setMusicPaused(document.hidden || (battleRunning && engine.paused && !inDraftOrEdict));
   audio.updateCombatAudio(dt);
   if (inBattle) {
     dialogue.update(dt, engine.paused || engine.awaitingDraft);
     renderDialogue();
     engine.stepFrame(dt);
-    syncStandingPad();
+    syncStandingPad(dt);
     scene3d?.render(padDrawerEl);
     if (engine.selectedPadId) {
       positionRadialWheel(engine.pads.find(p => p.id === engine.selectedPadId));
@@ -3944,9 +4802,13 @@ window.__OHMYGAME_PLAYTEST__ = {
 // Paint the lobby before procedural scene setup.
 renderLobby();
 requestAnimationFrame(tick);
+// Periodic 30s Lobby refresh for live Idle Granary & Weekly Countdown updates (#103)
+window.setInterval(() => {
+  if (!inBattle && !document.hidden) renderLobby();
+}, 30_000);
 if (!meta.onboardingDone) {
   setTimeout(() => {
-    if (!inBattle && guideStep === 0 && !meta.onboardingDone) showGuideStep(1);
+    if (!inBattle && guideStep === 0 && !meta.onboardingDone) showGuideStep(1, false);
   }, 280);
 }
 

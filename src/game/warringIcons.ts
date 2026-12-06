@@ -85,12 +85,13 @@ export function getEdictSvg(id: WarEdictId): string {
   return EDICT_SVGS[id];
 }
 
-/** All 4 Legendary War Synergies — bespoke vector SVG icons */
+/** All 5 Legendary War Synergies — bespoke vector SVG icons */
 export const SYNERGY_SVGS: Readonly<Record<WarSynergyId, string>> = {
   fire_arrow_rain: svg('syn-svg-icon', `<path d="M7 20L19 7M12 22L22 11M5 14L14 5" stroke="#ff7a28" stroke-width="2.1" stroke-linecap="round"/><circle cx="19" cy="7" r="2.2" fill="#fff099"/>`),
   meteor_apocalypse: svg('syn-svg-icon', `<circle cx="17" cy="11" r="5" fill="#ff5422" stroke="#ffe678" stroke-width="1.4"/><path d="M5 22L12.5 14.5M8 23L14.5 16.5" stroke="#ffe27a" stroke-width="2" stroke-linecap="round"/>`),
   blood_asura: svg('syn-svg-icon', `<path d="M6 22L21 6M22 22L7 6" stroke="#ff4238" stroke-width="2.4" stroke-linecap="round"/><circle cx="14" cy="14" r="3.4" fill="#ffe066"/>`),
-  imperial_aegis: svg('syn-svg-icon', `<path d="M14 4L22.5 8V15C22.5 19.8 18.8 22.8 14 24.4C9.2 22.8 5.5 19.8 5.5 15V8L14 4Z" fill="#c98e22" stroke="#fff4c4" stroke-width="1.6"/><path d="M10.5 14L13 16.5L18 11" stroke="#fff9de" stroke-width="2.2" stroke-linecap="round"/>`)
+  imperial_aegis: svg('syn-svg-icon', `<path d="M14 4L22.5 8V15C22.5 19.8 18.8 22.8 14 24.4C9.2 22.8 5.5 19.8 5.5 15V8L14 4Z" fill="#c98e22" stroke="#fff4c4" stroke-width="1.6"/><path d="M10.5 14L13 16.5L18 11" stroke="#fff9de" stroke-width="2.2" stroke-linecap="round"/>`),
+  wealth_and_guile: svg('syn-svg-icon', `<circle cx="11.5" cy="15" r="6.5" fill="#d9a030" stroke="#fff0b0" stroke-width="1.4"/><rect x="9.3" y="12.8" width="4.4" height="4.4" rx="0.5" fill="#2c1f10" stroke="#ffe58f" stroke-width="0.9"/><path d="M16.5 5.5L22.5 9.5L18 14.5" stroke="#7de8ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.5 9.5H21.5" stroke="#ffe68c" stroke-width="1.6" stroke-linecap="round"/>`)
 };
 
 export function getSynergySvg(id: WarSynergyId): string {
@@ -194,4 +195,101 @@ export function getAllusionRarityTier(rarity: AllusionRarity): 'common' | 'rare'
     case '奇谋': return 'rare';
     default: return 'common';
   }
+}
+
+/** Crisp Warring States bronze/jade UI SVGs replacing raw emojis (#088, #090) */
+export type UiIconKey =
+  | 'jade_bi'
+  | 'banliang_coin'
+  | 'tiger_tally'
+  | 'siege_ram'
+  | 'relic_vault'
+  | 'gift_chest'
+  | 'rank_seal'
+  | 'scroll'
+  | 'codex'
+  | 'scale'
+  | 'trophy'
+  | 'quest_board'
+  | 'granary'
+  | 'lightning'
+  | 'guide_lamp'
+  | 'camp'
+  | 'shield'
+  | 'cavalry'
+  | 'castle'
+  | 'flame'
+  | 'swords'
+  | 'map'
+  | 'star'
+  | 'gear'
+  | 'save'
+  | 'crown'
+  | 'endless'
+  | 'auto_scroll'
+  | 'target';
+
+export const UI_SVGS: Readonly<Record<UiIconKey, string>> = {
+  // 和氏璧 — imperial green jade bi disc with gilded rim & round center aperture (#090)
+  jade_bi: svg('ui-svg-icon jade-bi-svg', `<circle cx="10" cy="10" r="7.4" fill="#2d9d78" stroke="#c8ffe8" stroke-width="1.4"/><circle cx="10" cy="10" r="5.1" stroke="#8ff0c8" stroke-width="0.9" stroke-dasharray="2 1.8"/><circle cx="10" cy="10" r="2.7" fill="#18221c" stroke="#ffe48f" stroke-width="1.1"/>`, '0 0 20 20'),
+  // 刀币 — Qin Banliang bronze-gold coin with square hole (#090)
+  banliang_coin: svg('ui-svg-icon coin-svg-icon', `<circle cx="10" cy="10" r="7.6" fill="#eab338" stroke="#fff0b0" stroke-width="1.3"/><rect x="7.3" y="7.3" width="5.4" height="5.4" rx="0.6" fill="#2c2214" stroke="#ffe58f" stroke-width="0.9"/>`, '0 0 20 20'),
+  // 虎符 — Qin bronze tiger tally
+  tiger_tally: svg('ui-svg-icon', `<path d="M4 13.5C4.5 9.8 6.8 7.5 10.5 7.2L13 5.5L16.5 7.5L15.2 10L16.5 13.5H4Z" fill="#d99a32" stroke="#fff0b8" stroke-width="1.3" stroke-linejoin="round"/><path d="M8.5 9.8V12.5M11.5 9.5V12.5" stroke="#5a3410" stroke-width="1.2" stroke-linecap="round"/>`, '0 0 20 20'),
+  // 攻城冲车 — replaces tractor emoji (#088)
+  siege_ram: svg('ui-svg-icon', `<path d="M3.5 11.5H14.5L17 9.5L14.5 7.5H3.5V11.5Z" fill="#b87634" stroke="#ffe28a" stroke-width="1.2" stroke-linejoin="round"/><path d="M5.5 7.5L8 4.8H12.5L14 7.5" stroke="#d8c39c" stroke-width="1.3"/><circle cx="6.5" cy="14.5" r="2.2" fill="#4c3e30" stroke="#ffe082" stroke-width="1.2"/><circle cx="13.5" cy="14.5" r="2.2" fill="#4c3e30" stroke="#ffe082" stroke-width="1.2"/>`, '0 0 20 20'),
+  // 名宝阁/青铜宝匣 — replaces slot machine emoji (#088)
+  relic_vault: svg('ui-svg-icon', `<path d="M4.5 8.5H15.5V15.5C15.5 16.3 14.8 17 14 17H6C5.2 17 4.5 16.3 4.5 15.5V8.5Z" fill="#8b3222" stroke="#ffe082" stroke-width="1.3"/><path d="M3.5 8.5L5.5 5H14.5L16.5 8.5H3.5Z" fill="#c88a28" stroke="#fff2b8" stroke-width="1.2" stroke-linejoin="round"/><circle cx="10" cy="12" r="1.8" fill="#fff099"/>`, '0 0 20 20'),
+  // 军饷礼匣
+  gift_chest: svg('ui-svg-icon', `<rect x="4" y="8" width="12" height="8.5" rx="1.4" fill="#9e3828" stroke="#ffe082" stroke-width="1.3"/><path d="M3.2 8H16.8V6H3.2V8ZM10 6V16.5" stroke="#ffe68c" stroke-width="1.4"/><path d="M7.5 6C7.5 4.4 9 3.6 10 5C11 3.6 12.5 4.4 12.5 6" stroke="#fff3c4" stroke-width="1.2" stroke-linecap="round"/>`, '0 0 20 20'),
+  // 军功爵印
+  rank_seal: svg('ui-svg-icon', `<path d="M10 2.5L16 5.8V13.8L10 17.5L4 13.8V5.8L10 2.5Z" fill="#9c2a22" stroke="#ffe082" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="10" r="3.2" fill="#ffd966"/>`, '0 0 20 20'),
+  // 三十六计竹简
+  scroll: svg('ui-svg-icon', `<rect x="4.5" y="3.5" width="11" height="13" rx="1.6" fill="#463322" stroke="#ffe082" stroke-width="1.3"/><path d="M7.2 7H12.8M7.2 10H12.8M7.2 13H11" stroke="#9ef2ff" stroke-width="1.4" stroke-linecap="round"/>`, '0 0 20 20'),
+  // 百典竹册
+  codex: svg('ui-svg-icon', `<path d="M3.5 4.8C6 4 8.2 4.5 10 5.8C11.8 4.5 14 4 16.5 4.8V15.2C14 14.4 11.8 14.9 10 16.2C8.2 14.9 6 14.4 3.5 15.2V4.8Z" fill="#3a2c20" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M10 5.8V16.2" stroke="#f0c86e" stroke-width="1.2"/>`, '0 0 20 20'),
+  // 商鞅铜方升
+  scale: svg('ui-svg-icon', `<path d="M10 3.5V16M5 6.5H15M6.5 16H13.5" stroke="#ffe082" stroke-width="1.5" stroke-linecap="round"/><path d="M5 6.5L3.2 11.2H6.8L5 6.5ZM15 6.5L13.2 11.2H16.8L15 6.5Z" fill="#b88836" stroke="#fff0b8" stroke-width="1.1" stroke-linejoin="round"/>`, '0 0 20 20'),
+  // 全服榜青铜鼎
+  trophy: svg('ui-svg-icon', `<path d="M6 4.5H14V9.5C14 11.8 12.2 13.5 10 13.5C7.8 13.5 6 11.8 6 9.5V4.5Z" fill="#d99e2e" stroke="#fff2b8" stroke-width="1.3"/><path d="M6 6H3.8C3.8 8.2 4.6 9.5 6 9.5M14 6H16.2C16.2 8.2 15.4 9.5 14 9.5M10 13.5V16M7 16H13" stroke="#ffe082" stroke-width="1.4" stroke-linecap="round"/>`, '0 0 20 20'),
+  // 军令赏
+  quest_board: svg('ui-svg-icon', `<rect x="4.5" y="4" width="11" height="12.5" rx="1.6" fill="#3a281e" stroke="#ffe082" stroke-width="1.3"/><path d="M7.5 3H12.5V5.2H7.5V3Z" fill="#d99a32"/><path d="M7.2 8.5L9 10.3L12.8 6.8M7.2 13H12.8" stroke="#9ef5c8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`, '0 0 20 20'),
+  // 离线屯田
+  granary: svg('ui-svg-icon', `<path d="M10 16.5V5.5" stroke="#e4b854" stroke-width="1.7" stroke-linecap="round"/><path d="M10 7.5C7.5 6.8 6.5 5.2 6.5 3.8C8.3 3.8 9.6 5.1 10 7.5ZM10 7.5C12.5 6.8 13.5 5.2 13.5 3.8C11.7 3.8 10.4 5.1 10 7.5Z" fill="#ffe27a"/><path d="M10 11.5C7.2 10.8 6 9.2 6 7.8C8 7.8 9.4 9.1 10 11.5ZM10 11.5C12.8 10.8 14 9.2 14 7.8C12 7.8 10.6 9.1 10 11.5Z" fill="#f5c648"/>`, '0 0 20 20'),
+  // 一键变强 / 闪电
+  lightning: svg('ui-svg-icon', `<path d="M11.2 2.8L5.2 10.8H9.8L8.8 17.2L14.8 9.2H10.2L11.2 2.8Z" fill="#ffe46b" stroke="#fff7d0" stroke-width="1.1" stroke-linejoin="round"/>`, '0 0 20 20'),
+  // 军师引导灯
+  guide_lamp: svg('ui-svg-icon', `<circle cx="10" cy="10" r="7" fill="#223642" stroke="#8de8ff" stroke-width="1.4"/><path d="M8.5 7.8C8.5 6.6 9.3 6 10.2 6C11.2 6 11.8 6.6 11.8 7.5C11.8 8.6 10.2 8.9 10.2 10.4M10.2 13.2V13.6" stroke="#fff2b8" stroke-width="1.6" stroke-linecap="round"/>`, '0 0 20 20'),
+  // 敌营营寨
+  camp: svg('ui-svg-icon', `<path d="M3.5 15.5L10 4.5L16.5 15.5H3.5Z" fill="#8b2a22" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M8.2 15.5V11.2L10 9.8L11.8 11.2V15.5" fill="#241210" stroke="#ffd878" stroke-width="1"/>`, '0 0 20 20'),
+  // 步弩盾阵
+  shield: svg('ui-svg-icon', `<path d="M10 3L15.8 5.6V10.5C15.8 13.8 13.4 16 10 17.2C6.6 16 4.2 13.8 4.2 10.5V5.6L10 3Z" fill="#2c6eb8" stroke="#ffe082" stroke-width="1.4" stroke-linejoin="round"/>`, '0 0 20 20'),
+  // 铁骑战车
+  cavalry: svg('ui-svg-icon', `<path d="M5.5 14.5C6 10.8 7.8 9 10 7.8L9 5.5L12.5 4.5L15 7L13.5 8.5L14.5 10.8C12.5 11.2 11.8 12.6 12 14.5H5.5Z" fill="#d9a452" stroke="#fff0c4" stroke-width="1.2" stroke-linejoin="round"/><path d="M4 16.5H16" stroke="#ff8240" stroke-width="1.5" stroke-linecap="round"/>`, '0 0 20 20'),
+  // 王城
+  castle: svg('ui-svg-icon', `<path d="M4 16V8.5H6.8V10.5H8.8V8.5H11.2V10.5H13.2V8.5H16V16H4Z" fill="#6b5c4c" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M8.5 16V12.8C8.5 12 9.2 11.4 10 11.4C10.8 11.4 11.5 12 11.5 12.8V16" fill="#241a12"/><path d="M10 3.2L13.5 6.5H6.5L10 3.2Z" fill="#c9362b" stroke="#ffe082" stroke-width="1"/>`, '0 0 20 20'),
+  // 烈焰
+  flame: svg('ui-svg-icon', `<path d="M10.2 2.8C11.6 5.6 14.8 7.5 14.5 11.5C14.3 14.4 12.4 16.6 10 16.6C7.4 16.6 5.5 14.5 5.7 11.6C5.9 8.8 7.8 7.2 8.2 5.4C8.8 6.8 9.6 7.1 9.9 6C10.1 4.9 9.8 3.8 10.2 2.8Z" fill="#ff5e22" stroke="#ffe07a" stroke-width="1.2"/>`, '0 0 20 20'),
+  // 双剑
+  swords: svg('ui-svg-icon', `<path d="M4 16L14.5 5.5M11.5 5H15V8.5M16 16L5.5 5.5M8.5 5H5V8.5" stroke="#ffe284" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`, '0 0 20 20'),
+  // 舆图
+  map: svg('ui-svg-icon', `<path d="M3.5 5.2L7.8 3.8L12.2 5.4L16.5 4V14.8L12.2 16.2L7.8 14.6L3.5 16V5.2Z" fill="#3a4a38" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.8 3.8V14.6M12.2 5.4V16.2" stroke="#d8c39c" stroke-width="1.1"/>`, '0 0 20 20'),
+  // 星辉
+  star: svg('ui-svg-icon', `<path d="M10 3L12.2 7.4L17 8.1L13.5 11.5L14.3 16.3L10 14L5.7 16.3L6.5 11.5L3 8.1L7.8 7.4L10 3Z" fill="#ffd95a" stroke="#fff3c4" stroke-width="1.1" stroke-linejoin="round"/>`, '0 0 20 20'),
+  // 设置齿轮
+  gear: svg('ui-svg-icon', `<circle cx="10" cy="10" r="3" stroke="#ffe082" stroke-width="1.5"/><path d="M10 2.8V4.8M10 15.2V17.2M2.8 10H4.8M15.2 10H17.2M4.9 4.9L6.3 6.3M13.7 13.7L15.1 15.1M15.1 4.9L13.7 6.3M6.3 13.7L4.9 15.1" stroke="#ffe082" stroke-width="1.5" stroke-linecap="round"/>`, '0 0 20 20'),
+  // 竹简存档
+  save: svg('ui-svg-icon', `<path d="M4.5 3.8H13.2L15.8 6.4V16.2H4.5V3.8Z" fill="#342b22" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.2 3.8V7.8H12.2V3.8M6.8 16.2V11.5H13.2V16.2" stroke="#ffd878" stroke-width="1.2"/>`, '0 0 20 20'),
+  // 敌将冠
+  crown: svg('ui-svg-icon', `<path d="M3.8 15L5.2 7.5L8.6 10.5L10 5L11.4 10.5L14.8 7.5L16.2 15H3.8Z" fill="#c9362b" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/>`, '0 0 20 20'),
+  // 无尽烽火
+  endless: svg('ui-svg-icon', `<path d="M6.8 13C4.8 13 3.5 11.6 3.5 10C3.5 8.4 4.8 7 6.8 7C8.8 7 11.2 13 13.2 13C15.2 13 16.5 11.6 16.5 10C16.5 8.4 15.2 7 13.2 7C11.2 7 8.8 13 6.8 13Z" stroke="#80f5c4" stroke-width="1.8" stroke-linecap="round"/>`, '0 0 20 20'),
+  // 军师自动作战 — replaces robot emoji (#088)
+  auto_scroll: svg('ui-svg-icon', `<path d="M4 15.5V4.5H12.5L15.5 7.5V15.5H4Z" fill="#243a32" stroke="#8df5c4" stroke-width="1.4" stroke-linejoin="round"/><path d="M7 8.5H12.5M7 11.5H11" stroke="#ffe082" stroke-width="1.4" stroke-linecap="round"/>`, '0 0 20 20'),
+  // 索敌准星
+  target: svg('ui-svg-icon', `<circle cx="10" cy="10" r="5.5" stroke="#8de8ff" stroke-width="1.5"/><circle cx="10" cy="10" r="1.8" fill="#ffe082"/><path d="M10 2.5V5M10 15V17.5M2.5 10H5M15 10H17.5" stroke="#8de8ff" stroke-width="1.4" stroke-linecap="round"/>`, '0 0 20 20')
+};
+
+export function getUiSvg(key: UiIconKey): string {
+  return UI_SVGS[key];
 }

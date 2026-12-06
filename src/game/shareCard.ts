@@ -1,7 +1,16 @@
 import { TOTAL_CAMPAIGN_STAGES } from './campaigns50';
-import { DEFAULT_META, normalizeSettings, type MetaProgress } from './storage';
+import { RELIC_MAP } from './retention';
+import {
+  DEFAULT_META,
+  TECH_MAX_LEVEL,
+  isValidDateStr,
+  isValidWeekKey,
+  normalizeSettings,
+  type MetaProgress
+} from './storage';
 import { STRATAGEM_MAP } from './stratagems36';
 import { isHeroWeaponId } from './weapons';
+import { isKeepSkinId } from './weeklyTrial';
 export { getVictoryPosterShareText, renderVictoryPosterDataUrl, type VictoryPosterData } from './posterCard';
 
 const SAVE_PREFIX = 'ZG3D1:';
@@ -35,15 +44,36 @@ function validSaveField(key: string, value: unknown, fallback: unknown): boolean
       return typeof value === 'string' && value.length <= 20;
     case 'equippedWeapon':
       return isHeroWeaponId(value);
+    case 'keepSkin':
+      return isKeepSkinId(value);
+    case 'lastDailyDate':
+    case 'dailyChallengeClearedDate':
+    case 'dailyProgressDate':
+      return value === '' || isValidDateStr(value);
+    case 'weeklyClearedWeek':
+      return value === '' || isValidWeekKey(value);
     case 'graphicsQuality':
       return value === 'high' || value === 'eco';
     case 'unlockedLevel':
       return isCount(value, TOTAL_CAMPAIGN_STAGES) && value > 0;
+    case 'noviceCheckInDays':
+      return isCount(value, 7);
+    case 'relicPityEpic':
+      return isCount(value, 5);
+    case 'relicPityOrange':
+      return isCount(value, 15);
+    case 'relicPityRed':
+      return isCount(value, 40);
+    case 'idleTicketProgressMin':
+      return isCount(value, 179);
     case 'equippedStratagems':
       return Array.isArray(value) && value.length === 3 &&
         value.every(id => typeof id === 'string' && Object.hasOwn(STRATAGEM_MAP, id));
     case 'discoveredAllusions':
+    case 'claimedAllusionMilestones':
       return Array.isArray(value) && value.every(id => isCount(id, 100) && id > 0);
+    case 'claimedRankRewards':
+      return Array.isArray(value) && value.every(id => isCount(id, 20) && id > 0);
     default:
       if (Array.isArray(fallback)) return Array.isArray(value) && value.every(id => typeof id === 'string');
       if (typeof fallback === 'number') return isCount(value);
@@ -66,20 +96,27 @@ function mergeSaveFields(defaults: Record<string, unknown>, input: Record<string
 
     if (isRecord(fallback)) {
       if (!isRecord(value)) throw new Error('Invalid save object');
-      if (key === 'levelStars' || key === 'relicLevels') {
+      if (key === 'levelStars' || key === 'relicLevels' || key === 'stageBestScores') {
         for (const [id, level] of Object.entries(value)) {
-          const validId = key === 'levelStars'
-            ? /^[1-9]\d*$/.test(id) && Number(id) <= TOTAL_CAMPAIGN_STAGES
-            : /^[a-z][a-z0-9_]*$/i.test(id) && !Object.hasOwn(Object.prototype, id);
-          if (!validId || !isCount(level, key === 'levelStars' ? 3 : 5)) throw new Error('Invalid save level');
+          const validId =
+            key === 'relicLevels'
+              ? Object.hasOwn(RELIC_MAP, id)
+              : /^[1-9]\d*$/.test(id) && Number(id) <= TOTAL_CAMPAIGN_STAGES;
+          const maxVal = key === 'levelStars' ? 3 : key === 'relicLevels' ? 5 : 1_000_000;
+          if (!validId || !isCount(level, maxVal)) throw new Error('Invalid save level');
         }
         merged[key] = value;
       } else {
-        if (key === 'techLevels' && Object.keys(fallback).some(tech => Object.hasOwn(value, tech) && !isCount(value[tech], 5))) {
+        if (
+          key === 'techLevels' &&
+          Object.keys(fallback).some(tech => Object.hasOwn(value, tech) && !isCount(value[tech], TECH_MAX_LEVEL))
+        ) {
           throw new Error('Invalid technology level');
         }
         merged[key] = mergeSaveFields(fallback, value);
       }
+    } else if (key === 'lastIdleClaimMs' && typeof value === 'number') {
+      merged[key] = Math.min(value, Date.now());
     } else {
       merged[key] = value;
     }
@@ -89,7 +126,8 @@ function mergeSaveFields(defaults: Record<string, unknown>, input: Record<string
 
 export function importSaveCode(code: string): MetaProgress | null {
   try {
-    const cleaned = code.trim();
+    // Strip all internal whitespace (newlines/spaces added by WeChat/QQ forwarding) (#128)
+    const cleaned = code.replace(/\s+/g, '');
     if (cleaned.length > MAX_CODE_LENGTH || !cleaned.startsWith(SAVE_PREFIX)) return null;
     const [expected, base64, extra] = cleaned.slice(SAVE_PREFIX.length).split(':');
     if (extra !== undefined || !/^[0-9a-f]{8}$/.test(expected) || !base64) return null;

@@ -105,7 +105,7 @@ it.each(stockRoutes)('clears Stages 1-$lastStage from a fresh $general save', ({
   expect(progress.tickets).toBe(DEFAULT_META.tickets + lastStage);
   expect(progress.jade).toBe(DEFAULT_META.jade + earnedJade - spentJade);
   expect(progress.techLevels).toEqual(lastStage === 50
-    ? { ...DEFAULT_META.techLevels, moziFortify: 5, crossbowMastery: 5 }
+    ? { ...DEFAULT_META.techLevels, moziFortify: 12, crossbowMastery: 12 }
     : DEFAULT_META.techLevels);
   expect(progress.relicLevels).toEqual(DEFAULT_META.relicLevels);
   expect(importSaveCode(exportSaveCode(progress))).toEqual(progress);

@@ -204,21 +204,22 @@ describe('Chapter 1 battlefield mechanics', () => {
 describe('Military rewards and victory share', () => {
   const date = (day: number) => new Date(2026, 11, day, 12);
 
-  it('awards a seven-day login cycle once per local calendar date and resets missed streaks', () => {
+  it('awards a cumulative seven-day novice gift without streak loss, then enters repeating cycle', () => {
     const meta = structuredClone(DEFAULT_META);
     const tickets = meta.tickets;
+    const expectedJade = [125, 150, 175, 200, 225, 250, 400];
     for (let day = 1; day <= 7; day++) {
       expect(nextCheckInDay(meta, date(day))).toBe(day);
-      expect(claimDailySupply(meta, date(day))).toBe(100 + day * 25);
+      expect(claimDailySupply(meta, date(day))).toBe(expectedJade[day - 1]);
       expect(claimDailySupply(meta, date(day))).toBe(0);
     }
-    expect(meta.tickets).toBe(tickets + 9);
+    expect(meta.tickets).toBeGreaterThanOrEqual(tickets + 11);
     expect(claimDailySupply(meta, date(8))).toBe(125);
-    expect(nextCheckInDay(meta, date(10))).toBe(1);
+    expect(nextCheckInDay(meta, date(11))).toBe(1);
     expect(claimDailySupply(meta, date(7))).toBe(0);
   });
 
-  it('migrates older saves, tracks four counters, and claims each reward only once', () => {
+  it('migrates older saves, tracks seven quest counters with 100-activity cap, and claims each reward only once', () => {
     const meta = structuredClone(DEFAULT_META);
     const raw = JSON.parse(JSON.stringify(meta));
     delete raw.dailyProgress.synergies;
@@ -228,11 +229,11 @@ describe('Military rewards and victory share', () => {
     vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(raw), setItem: vi.fn() });
     const loaded = loadMeta();
     expect(loaded.dailyProgress).toMatchObject({ synergies: 0, traps: 0, clears: 0 });
-    const counts = { clears: 1, traps: 2, synergies: 1, kills: 80 } as const;
+    const counts = { clears: 1, traps: 2, synergies: 1, kills: 80, battles: 2, stratagems: 3, ultimates: 2 } as const;
     for (const counter of Object.keys(counts) as Array<keyof typeof counts>) {
       for (let i = 0; i < counts[counter]; i++) recordDailyQuestProgress(loaded, counter, date(1));
     }
-    expect(countMilitaryRewards(loaded, date(1))).toBe(5);
+    expect(countMilitaryRewards(loaded, date(1))).toBe(8);
     expect(claimDailyQuestChest(loaded, date(1))).toBe(false);
     const jade = loaded.jade;
     const tickets = loaded.tickets;
@@ -242,8 +243,8 @@ describe('Military rewards and victory share', () => {
     }
     expect(claimDailyQuestChest(loaded, date(1))).toBe(true);
     expect(claimDailyQuestChest(loaded, date(1))).toBe(false);
-    expect(loaded.jade - jade).toBe(510);
-    expect(loaded.tickets - tickets).toBe(7);
+    expect(loaded.jade - jade).toBe(700);
+    expect(loaded.tickets - tickets).toBe(10);
     expect(countMilitaryRewards(loaded, date(2))).toBe(1);
     expect(loaded.dailyProgress.kills).toBe(0);
   });

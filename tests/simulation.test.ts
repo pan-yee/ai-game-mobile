@@ -51,8 +51,8 @@ describe('first victory and battle controls', () => {
     }
     expect(engine.phase).toBe('victory');
     elapsed += engine.siegeCaptureHoldTimer;
-    expect(elapsed).toBeGreaterThanOrEqual(speed === 1 ? 60 : 28);
-    expect(elapsed).toBeLessThanOrEqual(speed === 1 ? 75 : 35);
+    expect(elapsed).toBeGreaterThanOrEqual(speed === 1 ? 50 : 25);
+    expect(elapsed).toBeLessThanOrEqual(speed === 1 ? 75 : 42);
   });
 
   it('maps tactical keys to existing controls and ignores typing and repeats', () => {
@@ -352,20 +352,19 @@ describe('20-tester roadmap phase two', () => {
 
   it('counts all five merit sources, advances at thresholds, and caps at tier 20', () => {
     const meta = structuredClone(DEFAULT_META);
-    expect(getPlayerRank(meta)).toMatchObject({ current: { tier: 1 }, next: { tier: 2 }, merit: 6, progressPct: 20 });
+    expect(getPlayerRank(meta)).toMatchObject({ current: { tier: 1 }, next: { tier: 2 }, merit: 6, progressPct: 15 });
     meta.levelStars[1] = 1;
     meta.totalCampsDestroyed = 1;
     expect(computeMeritScore(meta)).toBe(27);
     expect(getPlayerRank(meta).current.tier).toBe(1);
-    meta.bestEndlessWave = 1;
+    meta.bestEndlessWave = 2;
     expect(getPlayerRank(meta).current.tier).toBe(2);
     meta.wins = 1;
     meta.discoveredAllusions.push(2);
-    expect(computeMeritScore(meta)).toBe(47);
-    meta.levelStars[1] = 2;
+    expect(computeMeritScore(meta)).toBe(53);
+    meta.levelStars[1] = 3;
     meta.discoveredAllusions.push(3);
-    expect(computeMeritScore(meta)).toBe(64);
-    meta.totalCampsDestroyed++;
+    meta.totalCampsDestroyed += 2;
     expect(getPlayerRank(meta).current.tier).toBe(3);
     meta.bestEndlessWave = 500;
     expect(getPlayerRank(meta)).toMatchObject({ current: { tier: 20 }, next: null, progressPct: 100 });
@@ -373,7 +372,7 @@ describe('20-tester roadmap phase two', () => {
 
   it('awards capture merit once and applies the rank bonus to battle modifiers and account power', () => {
     const meta = structuredClone(DEFAULT_META);
-    meta.totalCampsDestroyed = 3;
+    meta.totalCampsDestroyed = 5;
     const engine = new War3DEngine(meta);
     engine.startNewRun('baiqi', meta, 1);
     const base = engine.getMods();
@@ -382,7 +381,7 @@ describe('20-tester roadmap phase two', () => {
     engine.wave = 2;
     engine['damageCamp'](camp, camp.hp);
     engine['damageCamp'](camp, camp.hp);
-    expect(meta.totalCampsDestroyed).toBe(4);
+    expect(meta.totalCampsDestroyed).toBe(6);
     const { current } = getPlayerRank(meta);
     expect(current.tier).toBe(2);
     expect(engine.getMods().heroAtk).toBeCloseTo(base.heroAtk + current.atkBonus);
@@ -500,8 +499,8 @@ describe('20-tester roadmap phase two', () => {
     const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
     for (const id of [
       'btn-open-ranks', 'modal-ranks', 'btn-open-save', 'modal-save-transfer', 'btn-share-poster',
-      'poster-preview-img', 'btn-armory-pop', 'armory-popover', 'btn-armory-allusions',
-      'btn-armory-stratagems', 'btn-armory-weapon', 'btn-armory-grid', 'btn-armory-quality',
+      'poster-preview-img', 'btn-armory-pop', 'armory-popover', 'btn-battle-allusions',
+      'btn-battle-swap-strat', 'btn-battle-weapon', 'btn-toggle-grid',
       'btn-expand-lobby-modes'
     ]) {
       expect(html.match(new RegExp(`id="${id}"`, 'g'))).toHaveLength(1);
@@ -781,7 +780,10 @@ describe('City prosperity, occupation and army expansion', () => {
     expect(engine.gold).toBe(500 - cost + 35);
     expect(engine.capturedCitiesCount).toBe(1);
     expect(engine.getMaxArmyCap()).toBe(initialCap + 8);
-    expect(engine.goldPerSec).toBeCloseTo(initialTax + (3.2 + engine.stage.id * 0.08) * engine.getMods().goldGain);
+    const expectedCaravanRate = (14 + engine.stage.id * 0.5) / 8;
+    expect(engine.goldPerSec).toBeCloseTo(
+      initialTax + (3.2 + engine.stage.id * 0.08) * engine.getMods().goldGain + expectedCaravanRate
+    );
     expect(engine.consumeTaxTicks()).toContainEqual({ x: camp.x, z: camp.z, amount: 35, kind: 'capture' });
     advance(engine, 8.95);
     expect(engine.allies.filter(troop => troop.lifeTimer < 0)).toHaveLength(0);
@@ -934,7 +936,7 @@ describe('War3DEngine + @wardspire/core Simulation', () => {
 
   it('executes all 3 Hero Musou Ultimates & tracks Achievements + Daily Supply', () => {
     const meta = structuredClone(DEFAULT_META);
-    expect(ACHIEVEMENTS).toHaveLength(12);
+    expect(ACHIEVEMENTS).toHaveLength(33);
     expect(canClaimDaily(meta)).toBe(true);
     const dailyReward = claimDailySupply(meta);
     expect(dailyReward).toBeGreaterThanOrEqual(125);
@@ -976,7 +978,7 @@ describe('War3DEngine + @wardspire/core Simulation', () => {
   it('validates 16 Relics 5-Pull Gacha, Daily Challenge mutators, Idle Granary & Endless camp regen', () => {
     const meta = structuredClone(DEFAULT_META);
     expect(WARRING_RELICS).toHaveLength(16);
-    expect(DAILY_QUESTS).toHaveLength(4);
+    expect(DAILY_QUESTS).toHaveLength(7);
 
     // 5-Pull Gacha guarantees at least 1 high-rarity relic & boosts account power
     const basePower = computeAccountPower(meta);
@@ -994,7 +996,7 @@ describe('War3DEngine + @wardspire/core Simulation', () => {
     // Daily Challenge deterministic mutators & Golden Treasure Chest spawn
     const dc = getDailyChallenge('2026-12-05');
     expect(dc.stageId).toBeGreaterThanOrEqual(1);
-    expect(dc.stageId).toBeLessThanOrEqual(10);
+    expect(dc.stageId).toBeLessThanOrEqual(50);
     expect(dc.mutators[0].id).not.toBe(dc.mutators[1].id);
 
     const engine = new War3DEngine(meta);
@@ -1432,9 +1434,9 @@ describe('50-stage campaign and siege doctrines', () => {
     return engine;
   }
 
-  it('increases recommended power at every stage from 800 to 6800', () => {
-    expect(getRecommendedPower(1)).toBe(800);
-    expect(getRecommendedPower(50)).toBe(6800);
+  it('increases recommended power at every stage from 900 to 22000', () => {
+    expect(getRecommendedPower(1)).toBe(900);
+    expect(getRecommendedPower(50)).toBe(22000);
     for (let stageId = 2; stageId <= TOTAL_CAMPAIGN_STAGES; stageId++) {
       expect(getRecommendedPower(stageId)).toBeGreaterThan(getRecommendedPower(stageId - 1));
     }

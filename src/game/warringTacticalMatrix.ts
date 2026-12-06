@@ -7,7 +7,7 @@ import type { GeneralId, PadBuildingKind } from './war3dEngine';
 const svg = (cls: string, body: string) =>
   `<svg class="${cls}" viewBox="0 0 22 22" fill="none" aria-hidden="true">${body}</svg>`;
 
-/** 10 Mutator Bespoke Vector SVGs (6 Daily + 4 Weekly) */
+/** 20 Mutator Bespoke Vector SVGs (12 Daily + 8 Weekly) */
 export const MUTATOR_SVGS: Readonly<Record<string, string>> = {
   mut_gold_rush: svg('mut-svg-icon', `<circle cx="11" cy="11" r="7" fill="#e6ae32" stroke="#fff0b0" stroke-width="1.3"/><rect x="8.6" y="8.6" width="4.8" height="4.8" rx="0.6" fill="#2b2012" stroke="#ffe58f" stroke-width="0.9"/>`),
   mut_fire_frenzy: svg('mut-svg-icon', `<rect x="5" y="4" width="12" height="14" rx="2" fill="#3a4c56" stroke="#8de8ff" stroke-width="1.3"/><path d="M8 8.5H14M8 11.5H14M8 14.5H12" stroke="#ffe082" stroke-width="1.4" stroke-linecap="round"/>`),
@@ -15,10 +15,20 @@ export const MUTATOR_SVGS: Readonly<Record<string, string>> = {
   mut_allusion_feast: svg('mut-svg-icon', `<path d="M4 6C6.5 5.2 9 5.5 11 7.2C13 5.5 15.5 5.2 18 6V16.5C15.5 15.8 13 16 11 17.5C9 16 6.5 15.8 4 16.5V6Z" fill="#3c5848" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/>`),
   mut_musou_god: svg('mut-svg-icon', `<path d="M6 17.5L16.5 5" stroke="#f2c464" stroke-width="2" stroke-linecap="round"/><path d="M10.5 5.5C14 4.5 17 6.5 18 9.5C15.5 10.2 13.2 9.8 11.5 8.5" fill="#ff5436" stroke="#ffe68c" stroke-width="1.1"/>`),
   mut_boss_parade: svg('mut-svg-icon', `<path d="M4.5 16L6 8L9.5 11.2L11 5.5L12.5 11.2L16 8L17.5 16H4.5Z" fill="#d93829" stroke="#ffe07a" stroke-width="1.3" stroke-linejoin="round"/>`),
+  mut_iron_tide: svg('mut-svg-icon', `<path d="M11 3L17.5 6V12C17.5 15.8 14.8 18.2 11 19.5C7.2 18.2 4.5 15.8 4.5 12V6L11 3Z" fill="#4f6b8a" stroke="#ffe082" stroke-width="1.4"/><path d="M8 11H14M11 8V14" stroke="#fff0b8" stroke-width="1.5" stroke-linecap="round"/>`),
+  mut_swift_raiders: svg('mut-svg-icon', `<path d="M4 15L9 7.5L13 10.5L17.5 5.5" stroke="#ffe082" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 17.5H17" stroke="#9ef2ff" stroke-width="1.5" stroke-linecap="round"/>`),
+  mut_war_economy: svg('mut-svg-icon', `<path d="M11 4V18M5.5 8.5H16.5M7 8.5L5 13.5H9L7 8.5ZM15 8.5L13 13.5H17L15 8.5Z" stroke="#ffe28a" stroke-width="1.4" stroke-linejoin="round"/>`),
+  mut_great_wall: svg('mut-svg-icon', `<path d="M4.5 17.5V9H7.5V11H10V9H12V11H14.5V9H17.5V17.5H4.5Z" fill="#5e6870" stroke="#ffe082" stroke-width="1.3"/>`),
+  mut_blood_frenzy: svg('mut-svg-icon', `<path d="M5.5 17L16.5 5M16.5 17L5.5 5" stroke="#ff6b52" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="11" r="2.2" fill="#ffe68c"/>`),
+  mut_scholar_council: svg('mut-svg-icon', `<path d="M16 4C10.5 6 7 10.5 5.5 18C10.5 15.5 15 11.5 16 4Z" fill="#63b8d8" stroke="#fff2be" stroke-width="1.3"/><path d="M5.5 18L13.5 8.5" stroke="#ffe082" stroke-width="1.2" stroke-linecap="round"/>`),
   gale_assault: svg('mut-svg-icon', `<path d="M3.5 8.5H14.5C16.5 8.5 17.5 7.2 17.5 6C17.5 4.8 16.5 4 15 4" stroke="#9ef2ff" stroke-width="1.8" stroke-linecap="round"/><path d="M3.5 12.5H17C18.2 12.5 19 13.4 19 14.5C19 15.6 18 16.5 16.5 16.5" stroke="#ffe28a" stroke-width="1.8" stroke-linecap="round"/>`),
   iron_legion: svg('mut-svg-icon', `<path d="M11 3.5L17.5 6.5V11.8C17.5 15.4 14.8 17.8 11 19C7.2 17.8 4.5 15.4 4.5 11.8V6.5L11 3.5Z" fill="#3b5a7a" stroke="#c8ecff" stroke-width="1.4"/>`),
   golden_age: svg('mut-svg-icon', `<circle cx="11" cy="11" r="7" fill="#e6ae32" stroke="#fff2be" stroke-width="1.4"/><path d="M11 6.5V15.5M8 9.5H14M8 12.5H14" stroke="#3a2408" stroke-width="1.3" stroke-linecap="round"/>`),
-  siege_storm: svg('mut-svg-icon', `<path d="M11 3.2C12.8 6.2 15.5 8.2 15.2 12.4C15 15.6 13.2 18 11 18C8.6 18 6.8 15.6 7 12.4C7.2 8.8 9.2 6.5 11 3.2Z" fill="#ff5a22" stroke="#ffe27a" stroke-width="1.2"/>`)
+  siege_storm: svg('mut-svg-icon', `<path d="M11 3.2C12.8 6.2 15.5 8.2 15.2 12.4C15 15.6 13.2 18 11 18C8.6 18 6.8 15.6 7 12.4C7.2 8.8 9.2 6.5 11 3.2Z" fill="#ff5a22" stroke="#ffe27a" stroke-width="1.2"/>`),
+  boss_gauntlet: svg('mut-svg-icon', `<path d="M4 16.5L6 7L9.5 10.5L11 4.5L12.5 10.5L16 7L18 16.5H4Z" fill="#8b2654" stroke="#ffe68c" stroke-width="1.4" stroke-linejoin="round"/><circle cx="11" cy="13.2" r="1.6" fill="#ff7662"/>`),
+  arcane_volley: svg('mut-svg-icon', `<path d="M12.5 3.5L6.5 12H11L9.5 18.5L16 10H11.5L12.5 3.5Z" fill="#7be0ff" stroke="#ffe47a" stroke-width="1.2" stroke-linejoin="round"/>`),
+  titan_bastion: svg('mut-svg-icon', `<polygon points="11,3 18,7 18,15 11,19 4,15 4,7" fill="#4e5968" stroke="#ffe082" stroke-width="1.4"/><rect x="8.5" y="8.5" width="5" height="5" fill="#e0a630"/>`),
+  musou_trial: svg('mut-svg-icon', `<circle cx="11" cy="11" r="7.2" fill="#7a1e1a" stroke="#ffe47a" stroke-width="1.4"/><path d="M11 5.5L12.6 9.4L16.5 11L12.6 12.6L11 16.5L9.4 12.6L5.5 11L9.4 9.4L11 5.5Z" fill="#fff09c"/>`)
 };
 
 export function getMutatorSvg(id: string): string {

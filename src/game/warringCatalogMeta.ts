@@ -30,7 +30,7 @@ export function getRelicSvg(id: string): string {
   return RELIC_SVGS[id] ?? RELIC_SVGS.relic_heshibi;
 }
 
-/** All 12 Achievements — bespoke bronze/gold medal SVGs */
+/** All 33 Achievements — unique bespoke bronze/gold medal SVGs */
 export const ACHIEVEMENT_SVGS: Readonly<Record<string, string>> = {
   ach_first_win: svg('ach-svg-icon', `<path d="M8.5 7H19.5V12.5C19.5 15.8 17 18 14 18C11 18 8.5 15.8 8.5 12.5V7Z" fill="#e0a832" stroke="#fff0b8" stroke-width="1.4"/><path d="M14 18V22M10.5 22H17.5" stroke="#ffe082" stroke-width="1.8" stroke-linecap="round"/>`),
   ach_five_wins: svg('ach-svg-icon', `<circle cx="14" cy="12" r="6" fill="#c9362b" stroke="#ffe07a" stroke-width="1.5"/><path d="M11 17.5L9.5 23.5L14 21L18.5 23.5L17 17.5" stroke="#ffd878" stroke-width="1.5" stroke-linejoin="round"/>`),
@@ -43,7 +43,28 @@ export const ACHIEVEMENT_SVGS: Readonly<Record<string, string>> = {
   ach_ult_5: svg('ach-svg-icon', `<path d="M15.5 4.5L9 15H14L12.5 23.5L19.5 12.5H14.5L15.5 4.5Z" fill="#ffe066" stroke="#ff7a38" stroke-width="1.3" stroke-linejoin="round"/>`),
   ach_coins_200: svg('ach-svg-icon', `<circle cx="14" cy="14" r="7.5" fill="#e6ae32" stroke="#fff0b0" stroke-width="1.4"/><rect x="11.4" y="11.4" width="5.2" height="5.2" rx="0.6" fill="#2b2012" stroke="#ffe58f" stroke-width="1"/>`),
   ach_codex_12: svg('ach-svg-icon', `<path d="M5.5 7.5C8.5 6.5 11.5 7 14 9C16.5 7 19.5 6.5 22.5 7.5V21C19.5 20 16.5 20.5 14 22C11.5 20.5 8.5 20 5.5 21V7.5Z" fill="#3d5244" stroke="#ffe082" stroke-width="1.4" stroke-linejoin="round"/>`),
-  ach_tech_5: svg('ach-svg-icon', `<path d="M14 5V22M7 10H21M9 10L6.5 16H11.5L9 10ZM19 10L16.5 16H21.5L19 10Z" stroke="#ffe082" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`)
+  ach_tech_5: svg('ach-svg-icon', `<path d="M14 5V22M7 10H21M9 10L6.5 16H11.5L9 10ZM19 10L16.5 16H21.5L19 10Z" stroke="#ffe082" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`),
+  ach_clear_stage20: svg('ach-svg-icon', `<path d="M6 21V11L14 5.5L22 11V21H6Z" fill="#4f6c58" stroke="#ffe082" stroke-width="1.4"/><path d="M11 21V15H17V21" fill="#c9362b"/>`),
+  ach_clear_stage30: svg('ach-svg-icon', `<path d="M7 22L19 6M9 9L14 14M21 22L9 6" stroke="#ff6e4a" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="14" r="4" stroke="#ffe68c" stroke-width="1.3"/>`),
+  ach_clear_stage40: svg('ach-svg-icon', `<path d="M14 4L21 9.5V17.5L14 23.5L7 17.5V9.5L14 4Z" fill="#8f2920" stroke="#ffe27a" stroke-width="1.4"/><path d="M14 8.5L17.5 14L14 19.5L10.5 14L14 8.5Z" fill="#ffbe48"/>`),
+  ach_clear_stage50: svg('ach-svg-icon', `<path d="M5 19.5L7.5 8.5L12 13L14 5L16 13L20.5 8.5L23 19.5H5Z" fill="#d92b24" stroke="#fff3be" stroke-width="1.5" stroke-linejoin="round"/><circle cx="14" cy="15.5" r="2.2" fill="#ffe68c"/>`),
+  ach_stars_45: svg('ach-svg-icon', `<path d="M14 4L16.4 9.8L22.5 10.4L17.8 14.6L19.1 20.8L14 17.6L8.9 20.8L10.2 14.6L5.5 10.4L11.6 9.8L14 4Z" fill="#f0b638" stroke="#fff4c4" stroke-width="1.2"/><circle cx="21" cy="6.5" r="1.8" fill="#ffe894"/>`),
+  ach_stars_90: svg('ach-svg-icon', `<path d="M14 3.5L16.8 10L23.5 10.8L18.5 15.4L19.9 22L14 18.6L8.1 22L9.5 15.4L4.5 10.8L11.2 10L14 3.5Z" fill="#ff9e36" stroke="#fff4c4" stroke-width="1.3"/><circle cx="6.5" cy="6.5" r="1.8" fill="#ffe894"/><circle cx="21.5" cy="6.5" r="1.8" fill="#ffe894"/>`),
+  ach_stars_150: svg('ach-svg-icon', `<circle cx="14" cy="14" r="9.5" fill="#703616" stroke="#ffe47a" stroke-width="1.5"/><path d="M14 6L16.2 11.2L21.5 11.8L17.4 15.5L18.6 20.8L14 18L9.4 20.8L10.6 15.5L6.5 11.8L11.8 11.2L14 6Z" fill="#fff09c"/>`),
+  ach_codex_30: svg('ach-svg-icon', `<path d="M5 7C8 6 11 6.5 14 8.5C17 6.5 20 6 23 7V20.5C20 19.5 17 20 14 21.5C11 20 8 19.5 5 20.5V7Z" fill="#2d4c5c" stroke="#9ef2ff" stroke-width="1.4"/><path d="M14 8.5V21.5" stroke="#ffe082" stroke-width="1.3"/>`),
+  ach_codex_60: svg('ach-svg-icon', `<rect x="6" y="4.5" width="16" height="19" rx="2.5" fill="#4f355c" stroke="#ffe082" stroke-width="1.4"/><path d="M9.5 9.5H18.5M9.5 13.5H18.5M9.5 17.5H15.5" stroke="#fff2be" stroke-width="1.5" stroke-linecap="round"/>`),
+  ach_codex_100: svg('ach-svg-icon', `<path d="M5 10L14 5L23 10H5Z" fill="#d9a438" stroke="#fff2be" stroke-width="1.3"/><path d="M7.5 10V19.5M11.8 10V19.5M16.2 10V19.5M20.5 10V19.5M5 21.5H23" stroke="#ffe082" stroke-width="1.6" stroke-linecap="round"/>`),
+  ach_endless_10: svg('ach-svg-icon', `<path d="M14 4.5C17.5 8 20.5 11.5 19.8 16.5C19.2 20.5 16.8 23 14 23C11.2 23 8.8 20.5 8.2 16.5C7.5 11.5 10.5 8 14 4.5Z" fill="#d95426" stroke="#ffe68c" stroke-width="1.3"/><path d="M14 11.5C15.5 13.5 16.2 15.8 15.5 18.2C14.8 19.8 13.2 19.8 12.5 18.2C11.8 15.8 12.5 13.5 14 11.5Z" fill="#fff09c"/>`),
+  ach_endless_25: svg('ach-svg-icon', `<path d="M14 4L21.5 7.5V14.5C21.5 19.2 18.2 22.4 14 24C9.8 22.4 6.5 19.2 6.5 14.5V7.5L14 4Z" fill="#445e78" stroke="#ffe082" stroke-width="1.5"/><path d="M10 13.5L13 16.5L18.5 10.5" stroke="#9ef2ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`),
+  ach_endless_50: svg('ach-svg-icon', `<circle cx="14" cy="14" r="8.5" fill="#2c1d2e" stroke="#ff7a48" stroke-width="1.6"/><path d="M9.5 17C10.5 11.5 13 8.5 18.5 9.5C17.5 14 15.5 17.5 9.5 17Z" fill="#ffe066"/>`),
+  ach_weekly_1: svg('ach-svg-icon', `<rect x="5.5" y="6.5" width="17" height="15.5" rx="2" fill="#3a4c56" stroke="#ffe082" stroke-width="1.4"/><path d="M5.5 11H22.5M10 4.5V8M18 4.5V8M10.5 15.5L13 18L17.5 13.5" stroke="#9ef2ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`),
+  ach_weekly_4: svg('ach-svg-icon', `<path d="M7.5 6.5H20.5V12C20.5 15.8 17.8 18.5 14 18.5C10.2 18.5 7.5 15.8 7.5 12V6.5Z" fill="#c9362b" stroke="#fff0b8" stroke-width="1.4"/><path d="M14 18.5V22.5M9.5 22.5H18.5M14 9.5L15.2 12L17.8 12.3L15.9 14L16.4 16.5L14 15.2L11.6 16.5L12.1 14L10.2 12.3L12.8 12L14 9.5Z" fill="#ffe47a" stroke="#ffe082" stroke-width="1"/>`),
+  ach_relics_20: svg('ach-svg-icon', `<path d="M9.5 7H18.5L20 12.5C20 17 17.5 21 14 21.5C10.5 21 8 17 8 12.5L9.5 7Z" fill="#6b4e8e" stroke="#ffe082" stroke-width="1.4"/><path d="M11 5H17" stroke="#fff2be" stroke-width="1.8" stroke-linecap="round"/>`),
+  ach_relics_50: svg('ach-svg-icon', `<path d="M7.5 11H20.5L19 19H9L7.5 11Z" fill="#9e3b24" stroke="#ffe47a" stroke-width="1.5"/><path d="M10 19L8.5 23M18 19L19.5 23M14 19V23M9.5 7.5L14 4.5L18.5 7.5" stroke="#fff0b8" stroke-width="1.5" stroke-linecap="round"/>`),
+  ach_relics_80: svg('ach-svg-icon', `<circle cx="14" cy="14" r="9" fill="#d99a26" stroke="#fff6c8" stroke-width="1.6"/><circle cx="14" cy="14" r="4" fill="#8f241c" stroke="#ffe68c" stroke-width="1.2"/><path d="M14 2.5V5M14 23V25.5M2.5 14H5M23 14H25.5" stroke="#fff2be" stroke-width="1.6" stroke-linecap="round"/>`),
+  ach_tech_24: svg('ach-svg-icon', `<path d="M14 4V23M6 9H22M8 9L5.5 15.5H10.5L8 9ZM20 9L17.5 15.5H22.5L20 9Z" fill="#5e4424" stroke="#9ef2ff" stroke-width="1.5" stroke-linejoin="round"/><circle cx="14" cy="6.5" r="2" fill="#ffe47a"/>`),
+  ach_rank_9: svg('ach-svg-icon', `<path d="M6.5 18.5C6.5 12.5 10.5 9 16 9C19.5 9 22 11 22 14.2C22 17 20 18.5 17 18.5H6.5Z" fill="#c98e22" stroke="#fff3be" stroke-width="1.4"/><path d="M10.5 12V16M14 11.5V16M17.5 12V15.5" stroke="#3a1c08" stroke-width="1.4" stroke-linecap="round"/>`),
+  ach_rank_20: svg('ach-svg-icon', `<polygon points="14,3.5 22.5,8.5 22.5,19.5 14,24.5 5.5,19.5 5.5,8.5" fill="#9b221e" stroke="#ffe68c" stroke-width="1.6"/><path d="M9.5 17L11 10.5L14 13.5L17 10.5L18.5 17H9.5Z" fill="#ffe68c"/>`)
 };
 
 export function getAchievementSvg(id: string): string {
@@ -74,12 +95,15 @@ export function getKeepSkinSvg(id: KeepSkinId): string {
   return KEEP_SKIN_SVGS[id];
 }
 
-/** All 4 Daily Military Quests — bespoke SVGs */
+/** All 7 Daily Military Quests — bespoke SVGs */
 export const QUEST_SVGS: Readonly<Record<string, string>> = {
   dq_military_clears: ACHIEVEMENT_SVGS.ach_first_win,
   dq_military_traps: svg('ach-svg-icon', `<path d="M14 5L21 18.5H7L14 5Z" fill="#c96e28" stroke="#ffe28a" stroke-width="1.4" stroke-linejoin="round"/><path d="M14 10.5V14.5M14 16.5V17" stroke="#fff4d0" stroke-width="1.8" stroke-linecap="round"/>`),
   dq_military_synergies: ACHIEVEMENT_SVGS.ach_stars_15,
-  dq_military_kills: ACHIEVEMENT_SVGS.ach_kills_100
+  dq_military_kills: ACHIEVEMENT_SVGS.ach_kills_100,
+  dq_military_battles: svg('ach-svg-icon', `<path d="M8 5V23M8 6.5L20 10L8 14.5Z" fill="#c9362b" stroke="#ffe082" stroke-width="1.5" stroke-linejoin="round"/>`),
+  dq_military_stratagems: ACHIEVEMENT_SVGS.ach_strat_10,
+  dq_military_ultimates: ACHIEVEMENT_SVGS.ach_ult_5
 };
 
 export function getQuestSvg(id: string): string {

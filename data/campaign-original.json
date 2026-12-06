@@ -829,137 +829,16 @@
       "sunIntensity": 3.06
     },
     "pads": [
-      {
-        "id": "pad_nw_hill",
-        "name": "崤山西高台",
-        "gx": 7,
-        "gy": 7,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_ne_hill",
-        "name": "崤函东陵台",
-        "gx": 16,
-        "gy": 7,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_se_hill",
-        "name": "桃林南高台",
-        "gx": 16,
-        "gy": 16,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_sw_hill",
-        "name": "函谷前高台",
-        "gx": 7,
-        "gy": 16,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_n_gate",
-        "name": "北关校场",
-        "gx": 11,
-        "gy": 7,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_e_gate",
-        "name": "东关兵营",
-        "gx": 16,
-        "gy": 12,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_s_gate",
-        "name": "南门校场",
-        "gx": 12,
-        "gy": 16,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "farm",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_w_farm",
-        "name": "关中屯田·西",
-        "gx": 7,
-        "gy": 11,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "barracks",
-          "crossbow"
-        ]
-      },
-      {
-        "id": "pad_nw_farm",
-        "name": "渭水良田·北",
-        "gx": 9,
-        "gy": 14,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "crossbow"
-        ]
-      },
-      {
-        "id": "pad_se_farm",
-        "name": "河东屯田·东",
-        "gx": 14,
-        "gy": 14,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "barracks"
-        ]
-      }
+      { "id": "pad_nw_hill", "name": "胶东望海台", "gx": 9, "gy": 6, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_ne_hill", "name": "即墨东崖台", "gx": 16, "gy": 5, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_se_hill", "name": "南港烽火台", "gx": 16, "gy": 17, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_sw_hill", "name": "海湾西南台", "gx": 8, "gy": 16, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_n_gate", "name": "北港校场", "gx": 12, "gy": 6, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_e_gate", "name": "东岸关营", "gx": 17, "gy": 10, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_s_gate", "name": "南湾军寨", "gx": 14, "gy": 14, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "farm", "flamethrower"] },
+      { "id": "pad_w_farm", "name": "齐盐屯坊·北", "gx": 6, "gy": 9, "elevation": 1, "allowedKinds": ["farm", "barracks", "crossbow"] },
+      { "id": "pad_nw_farm", "name": "齐盐屯坊·西", "gx": 6, "gy": 13, "elevation": 1, "allowedKinds": ["farm", "crossbow"] },
+      { "id": "pad_se_farm", "name": "即墨内仓", "gx": 9, "gy": 13, "elevation": 1, "allowedKinds": ["farm", "barracks"] }
     ],
     "camps": [
       {
@@ -968,30 +847,15 @@
         "factionShort": "燕",
         "color": 3901124,
         "roadId": "road_north",
-        "gx": 3,
+        "gx": 19,
         "gy": 3,
         "hp": 600,
         "waypoints": [
-          {
-            "x": 3,
-            "y": 3
-          },
-          {
-            "x": 9,
-            "y": 3
-          },
-          {
-            "x": 9,
-            "y": 9
-          },
-          {
-            "x": 11,
-            "y": 9
-          },
-          {
-            "x": 11,
-            "y": 11
-          }
+          { "x": 19, "y": 3 },
+          { "x": 14, "y": 3 },
+          { "x": 14, "y": 8 },
+          { "x": 12, "y": 8 },
+          { "x": 12, "y": 11 }
         ],
         "preferredUnit": "cavalry"
       },
@@ -1001,30 +865,15 @@
         "factionShort": "燕",
         "color": 4549008,
         "roadId": "road_east",
-        "gx": 20,
-        "gy": 4,
+        "gx": 21,
+        "gy": 12,
         "hp": 630,
         "waypoints": [
-          {
-            "x": 20,
-            "y": 4
-          },
-          {
-            "x": 20,
-            "y": 11
-          },
-          {
-            "x": 14,
-            "y": 11
-          },
-          {
-            "x": 14,
-            "y": 12
-          },
-          {
-            "x": 12,
-            "y": 12
-          }
+          { "x": 21, "y": 12 },
+          { "x": 16, "y": 12 },
+          { "x": 16, "y": 11 },
+          { "x": 13, "y": 11 },
+          { "x": 12, "y": 12 }
         ],
         "preferredUnit": "chariot"
       },
@@ -1034,30 +883,15 @@
         "factionShort": "燕",
         "color": 3103367,
         "roadId": "road_south",
-        "gx": 19,
+        "gx": 18,
         "gy": 20,
         "hp": 660,
         "waypoints": [
-          {
-            "x": 19,
-            "y": 20
-          },
-          {
-            "x": 12,
-            "y": 20
-          },
-          {
-            "x": 12,
-            "y": 14
-          },
-          {
-            "x": 11,
-            "y": 14
-          },
-          {
-            "x": 11,
-            "y": 12
-          }
+          { "x": 18, "y": 20 },
+          { "x": 18, "y": 16 },
+          { "x": 13, "y": 16 },
+          { "x": 13, "y": 14 },
+          { "x": 11, "y": 13 }
         ],
         "preferredUnit": "heavy"
       }
@@ -1068,7 +902,7 @@
     "sceneArchetype": "maling",
     "name": "五国伐齐",
     "eraYear": "前284年",
-    "subtitle": "乐毅统率燕赵韩魏四面压境！首场 4 路合围大战，考验屯田与兵营反推节奏。",
+    "subtitle": "乐毅统率燕赵韩魏四面压境！首场 4 路斜穿合围大战，考验屯田与兵营反推节奏。",
     "bossName": "昌国君·乐毅",
     "difficulty": "险关",
     "startGold": 62,
@@ -1103,139 +937,16 @@
       "sunIntensity": 3.1
     },
     "pads": [
-      {
-        "id": "pad_nw_hill",
-        "name": "西北箭崖",
-        "gx": 7,
-        "gy": 7,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_ne_hill",
-        "name": "东北炮台",
-        "gx": 16,
-        "gy": 7,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_se_hill",
-        "name": "东南烽台",
-        "gx": 16,
-        "gy": 16,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_sw_hill",
-        "name": "西南高堡",
-        "gx": 7,
-        "gy": 16,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_n_gate",
-        "name": "北门重营",
-        "gx": 11,
-        "gy": 7,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_e_gate",
-        "name": "东门重营",
-        "gx": 16,
-        "gy": 11,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_s_gate",
-        "name": "南门重营",
-        "gx": 12,
-        "gy": 16,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_w_gate",
-        "name": "西门重营",
-        "gx": 7,
-        "gy": 12,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "farm",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_in_farm1",
-        "name": "内城粮仓·北",
-        "gx": 9,
-        "gy": 9,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "crossbow"
-        ]
-      },
-      {
-        "id": "pad_in_farm2",
-        "name": "内城粮仓·南",
-        "gx": 14,
-        "gy": 14,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "barracks"
-        ]
-      }
+      { "id": "pad_nw_hill", "name": "济西箭崖", "gx": 8, "gy": 8, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_ne_hill", "name": "东北炮台", "gx": 16, "gy": 6, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_se_hill", "name": "东南烽台", "gx": 15, "gy": 15, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_sw_hill", "name": "西南高堡", "gx": 7, "gy": 17, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_n_gate", "name": "北门重营", "gx": 12, "gy": 7, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_e_gate", "name": "东门重营", "gx": 17, "gy": 12, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_s_gate", "name": "南门重营", "gx": 11, "gy": 16, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_w_gate", "name": "西门重营", "gx": 6, "gy": 11, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "farm", "flamethrower"] },
+      { "id": "pad_in_farm1", "name": "临淄粮仓·西", "gx": 9, "gy": 13, "elevation": 1, "allowedKinds": ["farm", "crossbow"] },
+      { "id": "pad_in_farm2", "name": "临淄粮仓·东", "gx": 14, "gy": 9, "elevation": 1, "allowedKinds": ["farm", "barracks"] }
     ],
     "camps": [
       {
@@ -1248,26 +959,11 @@
         "gy": 3,
         "hp": 660,
         "waypoints": [
-          {
-            "x": 3,
-            "y": 3
-          },
-          {
-            "x": 9,
-            "y": 3
-          },
-          {
-            "x": 9,
-            "y": 9
-          },
-          {
-            "x": 11,
-            "y": 9
-          },
-          {
-            "x": 11,
-            "y": 11
-          }
+          { "x": 3, "y": 3 },
+          { "x": 6, "y": 6 },
+          { "x": 10, "y": 6 },
+          { "x": 10, "y": 10 },
+          { "x": 11, "y": 11 }
         ],
         "preferredUnit": "bannerman"
       },
@@ -1278,29 +974,14 @@
         "color": 3122360,
         "roadId": "road_east",
         "gx": 20,
-        "gy": 4,
+        "gy": 3,
         "hp": 660,
         "waypoints": [
-          {
-            "x": 20,
-            "y": 4
-          },
-          {
-            "x": 20,
-            "y": 11
-          },
-          {
-            "x": 14,
-            "y": 11
-          },
-          {
-            "x": 14,
-            "y": 12
-          },
-          {
-            "x": 12,
-            "y": 12
-          }
+          { "x": 20, "y": 3 },
+          { "x": 18, "y": 8 },
+          { "x": 14, "y": 8 },
+          { "x": 14, "y": 11 },
+          { "x": 12, "y": 11 }
         ],
         "preferredUnit": "cavalry"
       },
@@ -1310,30 +991,15 @@
         "factionShort": "魏",
         "color": 14262587,
         "roadId": "road_south",
-        "gx": 19,
+        "gx": 20,
         "gy": 20,
         "hp": 680,
         "waypoints": [
-          {
-            "x": 19,
-            "y": 20
-          },
-          {
-            "x": 12,
-            "y": 20
-          },
-          {
-            "x": 12,
-            "y": 14
-          },
-          {
-            "x": 11,
-            "y": 14
-          },
-          {
-            "x": 11,
-            "y": 12
-          }
+          { "x": 20, "y": 20 },
+          { "x": 17, "y": 17 },
+          { "x": 13, "y": 17 },
+          { "x": 13, "y": 13 },
+          { "x": 12, "y": 12 }
         ],
         "preferredUnit": "heavy"
       },
@@ -1344,29 +1010,14 @@
         "color": 9329848,
         "roadId": "road_west",
         "gx": 3,
-        "gy": 19,
+        "gy": 20,
         "hp": 650,
         "waypoints": [
-          {
-            "x": 3,
-            "y": 19
-          },
-          {
-            "x": 3,
-            "y": 12
-          },
-          {
-            "x": 9,
-            "y": 12
-          },
-          {
-            "x": 9,
-            "y": 11
-          },
-          {
-            "x": 11,
-            "y": 11
-          }
+          { "x": 3, "y": 20 },
+          { "x": 6, "y": 15 },
+          { "x": 9, "y": 15 },
+          { "x": 9, "y": 12 },
+          { "x": 11, "y": 12 }
         ],
         "preferredUnit": "archer"
       }
@@ -1377,7 +1028,7 @@
     "sceneArchetype": "changping",
     "name": "伊阙血战",
     "eraYear": "前293年",
-    "subtitle": "白起扬威之战！青石河谷重甲与战车并进，以烽火减速阵+霹雳车轰穿敌阵！",
+    "subtitle": "白起扬威之战！狭长峡谷重甲与战车并进，以两翼峭壁高台夹击轰穿敌阵！",
     "bossName": "联军帅·公孙喜",
     "difficulty": "险关",
     "startGold": 64,
@@ -1412,137 +1063,16 @@
       "sunIntensity": 2.9
     },
     "pads": [
-      {
-        "id": "pad_nw_hill",
-        "name": "崤山西高台",
-        "gx": 7,
-        "gy": 7,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_ne_hill",
-        "name": "崤函东陵台",
-        "gx": 16,
-        "gy": 7,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_se_hill",
-        "name": "桃林南高台",
-        "gx": 16,
-        "gy": 16,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_sw_hill",
-        "name": "函谷前高台",
-        "gx": 7,
-        "gy": 16,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_n_gate",
-        "name": "北关校场",
-        "gx": 11,
-        "gy": 7,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_e_gate",
-        "name": "东关兵营",
-        "gx": 16,
-        "gy": 12,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_s_gate",
-        "name": "南门校场",
-        "gx": 12,
-        "gy": 16,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "farm",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_w_farm",
-        "name": "关中屯田·西",
-        "gx": 7,
-        "gy": 11,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "barracks",
-          "crossbow"
-        ]
-      },
-      {
-        "id": "pad_nw_farm",
-        "name": "渭水良田·北",
-        "gx": 9,
-        "gy": 14,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "crossbow"
-        ]
-      },
-      {
-        "id": "pad_se_farm",
-        "name": "河东屯田·东",
-        "gx": 14,
-        "gy": 14,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "barracks"
-        ]
-      }
+      { "id": "pad_nw_hill", "name": "伊阙西崖台", "gx": 8, "gy": 6, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_ne_hill", "name": "龙门东崖台", "gx": 14, "gy": 7, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_se_hill", "name": "峡南东高台", "gx": 15, "gy": 15, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_sw_hill", "name": "峡南西高台", "gx": 8, "gy": 15, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_n_gate", "name": "北隘关营", "gx": 12, "gy": 5, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_e_gate", "name": "东谷兵营", "gx": 17, "gy": 11, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_s_gate", "name": "南峡校场", "gx": 10, "gy": 15, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "farm", "flamethrower"] },
+      { "id": "pad_w_farm", "name": "谷西屯田", "gx": 6, "gy": 10, "elevation": 1, "allowedKinds": ["farm", "barracks", "crossbow"] },
+      { "id": "pad_nw_farm", "name": "河谷良田·西", "gx": 8, "gy": 12, "elevation": 1, "allowedKinds": ["farm", "crossbow"] },
+      { "id": "pad_se_farm", "name": "河谷良田·东", "gx": 15, "gy": 12, "elevation": 1, "allowedKinds": ["farm", "barracks"] }
     ],
     "camps": [
       {
@@ -1551,30 +1081,14 @@
         "factionShort": "韩",
         "color": 8279208,
         "roadId": "road_north",
-        "gx": 3,
-        "gy": 3,
+        "gx": 10,
+        "gy": 2,
         "hp": 760,
         "waypoints": [
-          {
-            "x": 3,
-            "y": 3
-          },
-          {
-            "x": 9,
-            "y": 3
-          },
-          {
-            "x": 9,
-            "y": 9
-          },
-          {
-            "x": 11,
-            "y": 9
-          },
-          {
-            "x": 11,
-            "y": 11
-          }
+          { "x": 10, "y": 2 },
+          { "x": 10, "y": 7 },
+          { "x": 11, "y": 7 },
+          { "x": 11, "y": 11 }
         ],
         "preferredUnit": "heavy"
       },
@@ -1584,30 +1098,15 @@
         "factionShort": "魏",
         "color": 14262587,
         "roadId": "road_east",
-        "gx": 20,
-        "gy": 4,
+        "gx": 19,
+        "gy": 5,
         "hp": 790,
         "waypoints": [
-          {
-            "x": 20,
-            "y": 4
-          },
-          {
-            "x": 20,
-            "y": 11
-          },
-          {
-            "x": 14,
-            "y": 11
-          },
-          {
-            "x": 14,
-            "y": 12
-          },
-          {
-            "x": 12,
-            "y": 12
-          }
+          { "x": 19, "y": 5 },
+          { "x": 15, "y": 5 },
+          { "x": 15, "y": 10 },
+          { "x": 12, "y": 10 },
+          { "x": 12, "y": 11 }
         ],
         "preferredUnit": "chariot"
       },
@@ -1617,30 +1116,14 @@
         "factionShort": "联",
         "color": 13189688,
         "roadId": "road_south",
-        "gx": 19,
-        "gy": 20,
+        "gx": 13,
+        "gy": 21,
         "hp": 820,
         "waypoints": [
-          {
-            "x": 19,
-            "y": 20
-          },
-          {
-            "x": 12,
-            "y": 20
-          },
-          {
-            "x": 12,
-            "y": 14
-          },
-          {
-            "x": 11,
-            "y": 14
-          },
-          {
-            "x": 11,
-            "y": 12
-          }
+          { "x": 13, "y": 21 },
+          { "x": 13, "y": 16 },
+          { "x": 12, "y": 16 },
+          { "x": 12, "y": 12 }
         ],
         "preferredUnit": "heavy"
       }
@@ -1651,7 +1134,7 @@
     "sceneArchetype": "snow_pass",
     "name": "阏与奇袭",
     "eraYear": "前269年",
-    "subtitle": "太行雪岭冰原鏖战！大雪封山敌骑疾驰，高台连弩与急行军反攻决胜负！",
+    "subtitle": "太行雪岭冰原盘山鏖战！大雪封山敌骑疾驰，高台连弩与急行军反攻决胜负！",
     "bossName": "强秦将·胡伤",
     "difficulty": "险关",
     "startGold": 66,
@@ -1686,137 +1169,16 @@
       "sunIntensity": 2.98
     },
     "pads": [
-      {
-        "id": "pad_nw_hill",
-        "name": "崤山西高台",
-        "gx": 7,
-        "gy": 7,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_ne_hill",
-        "name": "崤函东陵台",
-        "gx": 16,
-        "gy": 7,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_se_hill",
-        "name": "桃林南高台",
-        "gx": 16,
-        "gy": 16,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_sw_hill",
-        "name": "函谷前高台",
-        "gx": 7,
-        "gy": 16,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_n_gate",
-        "name": "北关校场",
-        "gx": 11,
-        "gy": 7,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_e_gate",
-        "name": "东关兵营",
-        "gx": 16,
-        "gy": 12,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_s_gate",
-        "name": "南门校场",
-        "gx": 12,
-        "gy": 16,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "farm",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_w_farm",
-        "name": "关中屯田·西",
-        "gx": 7,
-        "gy": 11,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "barracks",
-          "crossbow"
-        ]
-      },
-      {
-        "id": "pad_nw_farm",
-        "name": "渭水良田·北",
-        "gx": 9,
-        "gy": 14,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "crossbow"
-        ]
-      },
-      {
-        "id": "pad_se_farm",
-        "name": "河东屯田·东",
-        "gx": 14,
-        "gy": 14,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "barracks"
-        ]
-      }
+      { "id": "pad_nw_hill", "name": "太行北雪台", "gx": 7, "gy": 5, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_ne_hill", "name": "冰崖东高台", "gx": 15, "gy": 7, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_se_hill", "name": "寒关南高台", "gx": 15, "gy": 16, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_sw_hill", "name": "雪岭西高台", "gx": 7, "gy": 15, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_n_gate", "name": "北山口军营", "gx": 9, "gy": 9, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_e_gate", "name": "东坡关营", "gx": 15, "gy": 11, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_s_gate", "name": "南冰桥校场", "gx": 13, "gy": 16, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "farm", "flamethrower"] },
+      { "id": "pad_w_farm", "name": "雪原粮坊·西", "gx": 6, "gy": 11, "elevation": 1, "allowedKinds": ["farm", "barracks", "crossbow"] },
+      { "id": "pad_nw_farm", "name": "雪原粮坊·北", "gx": 13, "gy": 8, "elevation": 1, "allowedKinds": ["farm", "crossbow"] },
+      { "id": "pad_se_farm", "name": "雪原粮坊·南", "gx": 9, "gy": 13, "elevation": 1, "allowedKinds": ["farm", "barracks"] }
     ],
     "camps": [
       {
@@ -1825,30 +1187,14 @@
         "factionShort": "秦",
         "color": 3885142,
         "roadId": "road_north",
-        "gx": 3,
-        "gy": 3,
+        "gx": 4,
+        "gy": 2,
         "hp": 860,
         "waypoints": [
-          {
-            "x": 3,
-            "y": 3
-          },
-          {
-            "x": 9,
-            "y": 3
-          },
-          {
-            "x": 9,
-            "y": 9
-          },
-          {
-            "x": 11,
-            "y": 9
-          },
-          {
-            "x": 11,
-            "y": 11
-          }
+          { "x": 4, "y": 2 },
+          { "x": 4, "y": 7 },
+          { "x": 11, "y": 7 },
+          { "x": 11, "y": 11 }
         ],
         "preferredUnit": "cavalry"
       },
@@ -1858,30 +1204,15 @@
         "factionShort": "秦",
         "color": 6041134,
         "roadId": "road_east",
-        "gx": 20,
-        "gy": 4,
+        "gx": 21,
+        "gy": 9,
         "hp": 890,
         "waypoints": [
-          {
-            "x": 20,
-            "y": 4
-          },
-          {
-            "x": 20,
-            "y": 11
-          },
-          {
-            "x": 14,
-            "y": 11
-          },
-          {
-            "x": 14,
-            "y": 12
-          },
-          {
-            "x": 12,
-            "y": 12
-          }
+          { "x": 21, "y": 9 },
+          { "x": 17, "y": 9 },
+          { "x": 17, "y": 14 },
+          { "x": 13, "y": 14 },
+          { "x": 12, "y": 12 }
         ],
         "preferredUnit": "heavy"
       },
@@ -1891,30 +1222,15 @@
         "factionShort": "秦",
         "color": 8205609,
         "roadId": "road_south",
-        "gx": 19,
-        "gy": 20,
+        "gx": 5,
+        "gy": 21,
         "hp": 920,
         "waypoints": [
-          {
-            "x": 19,
-            "y": 20
-          },
-          {
-            "x": 12,
-            "y": 20
-          },
-          {
-            "x": 12,
-            "y": 14
-          },
-          {
-            "x": 11,
-            "y": 14
-          },
-          {
-            "x": 11,
-            "y": 12
-          }
+          { "x": 5, "y": 21 },
+          { "x": 10, "y": 21 },
+          { "x": 10, "y": 15 },
+          { "x": 11, "y": 15 },
+          { "x": 11, "y": 12 }
         ],
         "preferredUnit": "chariot"
       }
@@ -1925,7 +1241,7 @@
     "sceneArchetype": "changping",
     "name": "长平决战",
     "eraYear": "前260年",
-    "subtitle": "丹水赤土四十万大军生死决！四座大营连番猛攻，请尽施三十六计与典故羁绊！",
+    "subtitle": "丹水赤土四十万大军生死决！四向大道连番猛攻，请尽施三十六计与典故羁绊！",
     "bossName": "马服子·赵括",
     "difficulty": "绝战",
     "startGold": 72,
@@ -1960,139 +1276,16 @@
       "sunIntensity": 2.9
     },
     "pads": [
-      {
-        "id": "pad_nw_hill",
-        "name": "西北箭崖",
-        "gx": 7,
-        "gy": 7,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_ne_hill",
-        "name": "东北炮台",
-        "gx": 16,
-        "gy": 7,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_se_hill",
-        "name": "东南烽台",
-        "gx": 16,
-        "gy": 16,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_sw_hill",
-        "name": "西南高堡",
-        "gx": 7,
-        "gy": 16,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_n_gate",
-        "name": "北门重营",
-        "gx": 11,
-        "gy": 7,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_e_gate",
-        "name": "东门重营",
-        "gx": 16,
-        "gy": 11,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_s_gate",
-        "name": "南门重营",
-        "gx": 12,
-        "gy": 16,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_w_gate",
-        "name": "西门重营",
-        "gx": 7,
-        "gy": 12,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "farm",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_in_farm1",
-        "name": "内城粮仓·北",
-        "gx": 9,
-        "gy": 9,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "crossbow"
-        ]
-      },
-      {
-        "id": "pad_in_farm2",
-        "name": "内城粮仓·南",
-        "gx": 14,
-        "gy": 14,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "barracks"
-        ]
-      }
+      { "id": "pad_nw_hill", "name": "丹水西北垒", "gx": 8, "gy": 6, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_ne_hill", "name": "长平东北台", "gx": 15, "gy": 6, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_se_hill", "name": "石城东南台", "gx": 15, "gy": 15, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_sw_hill", "name": "丹水西南垒", "gx": 8, "gy": 15, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_n_gate", "name": "北壁重营", "gx": 13, "gy": 8, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_e_gate", "name": "东壁重营", "gx": 15, "gy": 13, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_s_gate", "name": "南壁重营", "gx": 10, "gy": 14, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_w_gate", "name": "西壁重营", "gx": 8, "gy": 10, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "farm", "flamethrower"] },
+      { "id": "pad_in_farm1", "name": "中军粮仓·北", "gx": 9, "gy": 8, "elevation": 1, "allowedKinds": ["farm", "crossbow"] },
+      { "id": "pad_in_farm2", "name": "中军粮仓·东", "gx": 14, "gy": 10, "elevation": 1, "allowedKinds": ["farm", "barracks"] }
     ],
     "camps": [
       {
@@ -2101,30 +1294,14 @@
         "factionShort": "赵",
         "color": 3122360,
         "roadId": "road_north",
-        "gx": 3,
-        "gy": 3,
+        "gx": 11,
+        "gy": 2,
         "hp": 950,
         "waypoints": [
-          {
-            "x": 3,
-            "y": 3
-          },
-          {
-            "x": 9,
-            "y": 3
-          },
-          {
-            "x": 9,
-            "y": 9
-          },
-          {
-            "x": 11,
-            "y": 9
-          },
-          {
-            "x": 11,
-            "y": 11
-          }
+          { "x": 11, "y": 2 },
+          { "x": 11, "y": 6 },
+          { "x": 12, "y": 6 },
+          { "x": 12, "y": 11 }
         ],
         "preferredUnit": "cavalry"
       },
@@ -2134,30 +1311,14 @@
         "factionShort": "赵",
         "color": 3048086,
         "roadId": "road_east",
-        "gx": 20,
-        "gy": 4,
+        "gx": 21,
+        "gy": 11,
         "hp": 980,
         "waypoints": [
-          {
-            "x": 20,
-            "y": 4
-          },
-          {
-            "x": 20,
-            "y": 11
-          },
-          {
-            "x": 14,
-            "y": 11
-          },
-          {
-            "x": 14,
-            "y": 12
-          },
-          {
-            "x": 12,
-            "y": 12
-          }
+          { "x": 21, "y": 11 },
+          { "x": 17, "y": 11 },
+          { "x": 17, "y": 12 },
+          { "x": 12, "y": 12 }
         ],
         "preferredUnit": "heavy"
       },
@@ -2167,30 +1328,14 @@
         "factionShort": "赵",
         "color": 14243387,
         "roadId": "road_south",
-        "gx": 19,
-        "gy": 20,
+        "gx": 12,
+        "gy": 21,
         "hp": 1020,
         "waypoints": [
-          {
-            "x": 19,
-            "y": 20
-          },
-          {
-            "x": 12,
-            "y": 20
-          },
-          {
-            "x": 12,
-            "y": 14
-          },
-          {
-            "x": 11,
-            "y": 14
-          },
-          {
-            "x": 11,
-            "y": 12
-          }
+          { "x": 12, "y": 21 },
+          { "x": 12, "y": 16 },
+          { "x": 11, "y": 16 },
+          { "x": 11, "y": 12 }
         ],
         "preferredUnit": "chariot"
       },
@@ -2200,30 +1345,14 @@
         "factionShort": "赵",
         "color": 14261819,
         "roadId": "road_west",
-        "gx": 3,
-        "gy": 19,
+        "gx": 2,
+        "gy": 12,
         "hp": 950,
         "waypoints": [
-          {
-            "x": 3,
-            "y": 19
-          },
-          {
-            "x": 3,
-            "y": 12
-          },
-          {
-            "x": 9,
-            "y": 12
-          },
-          {
-            "x": 9,
-            "y": 11
-          },
-          {
-            "x": 11,
-            "y": 11
-          }
+          { "x": 2, "y": 12 },
+          { "x": 6, "y": 12 },
+          { "x": 6, "y": 11 },
+          { "x": 11, "y": 11 }
         ],
         "preferredUnit": "cavalry"
       }
@@ -2234,7 +1363,7 @@
     "sceneArchetype": "xianyang",
     "name": "邯郸保卫",
     "eraYear": "前258年",
-    "subtitle": "冰原孤城血战！信陵君窃符救赵前夕，四面强敌重压，守城反击缺一不可！",
+    "subtitle": "孤城护城河四桥血战！信陵君窃符救赵前夕，四门强敌直逼石桥，守城反击缺一不可！",
     "bossName": "秦大将·王龁",
     "difficulty": "绝战",
     "startGold": 76,
@@ -2269,139 +1398,16 @@
       "sunIntensity": 3.25
     },
     "pads": [
-      {
-        "id": "pad_nw_hill",
-        "name": "西北箭崖",
-        "gx": 7,
-        "gy": 7,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_ne_hill",
-        "name": "东北炮台",
-        "gx": 16,
-        "gy": 7,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_se_hill",
-        "name": "东南烽台",
-        "gx": 16,
-        "gy": 16,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_sw_hill",
-        "name": "西南高堡",
-        "gx": 7,
-        "gy": 16,
-        "elevation": 3,
-        "allowedKinds": [
-          "crossbow",
-          "catapult",
-          "beacon",
-          "ballista",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_n_gate",
-        "name": "北门重营",
-        "gx": 11,
-        "gy": 7,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_e_gate",
-        "name": "东门重营",
-        "gx": 16,
-        "gy": 11,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_s_gate",
-        "name": "南门重营",
-        "gx": 12,
-        "gy": 16,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "catapult",
-          "beacon",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_w_gate",
-        "name": "西门重营",
-        "gx": 7,
-        "gy": 12,
-        "elevation": 2,
-        "allowedKinds": [
-          "barracks",
-          "crossbow",
-          "farm",
-          "flamethrower"
-        ]
-      },
-      {
-        "id": "pad_in_farm1",
-        "name": "内城粮仓·北",
-        "gx": 9,
-        "gy": 9,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "crossbow"
-        ]
-      },
-      {
-        "id": "pad_in_farm2",
-        "name": "内城粮仓·南",
-        "gx": 14,
-        "gy": 14,
-        "elevation": 1,
-        "allowedKinds": [
-          "farm",
-          "barracks"
-        ]
-      }
+      { "id": "pad_nw_hill", "name": "内郭西北角楼", "gx": 8, "gy": 8, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_ne_hill", "name": "内郭东北角楼", "gx": 15, "gy": 8, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_se_hill", "name": "内郭东南角楼", "gx": 15, "gy": 15, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_sw_hill", "name": "内郭西南角楼", "gx": 8, "gy": 15, "elevation": 3, "allowedKinds": ["crossbow", "catapult", "beacon", "ballista", "flamethrower"] },
+      { "id": "pad_n_gate", "name": "北石桥守营", "gx": 12, "gy": 7, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_e_gate", "name": "东石桥守营", "gx": 16, "gy": 12, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_s_gate", "name": "南石桥守营", "gx": 11, "gy": 16, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "catapult", "beacon", "flamethrower"] },
+      { "id": "pad_w_gate", "name": "西石桥守营", "gx": 7, "gy": 11, "elevation": 2, "allowedKinds": ["barracks", "crossbow", "farm", "flamethrower"] },
+      { "id": "pad_in_farm1", "name": "宫城仓廪·西", "gx": 9, "gy": 10, "elevation": 1, "allowedKinds": ["farm", "crossbow"] },
+      { "id": "pad_in_farm2", "name": "宫城仓廪·东", "gx": 14, "gy": 13, "elevation": 1, "allowedKinds": ["farm", "barracks"] }
     ],
     "camps": [
       {
@@ -2410,30 +1416,13 @@
         "factionShort": "秦",
         "color": 3885142,
         "roadId": "road_north",
-        "gx": 3,
-        "gy": 3,
+        "gx": 11,
+        "gy": 2,
         "hp": 1120,
         "waypoints": [
-          {
-            "x": 3,
-            "y": 3
-          },
-          {
-            "x": 9,
-            "y": 3
-          },
-          {
-            "x": 9,
-            "y": 9
-          },
-          {
-            "x": 11,
-            "y": 9
-          },
-          {
-            "x": 11,
-            "y": 11
-          }
+          { "x": 11, "y": 2 },
+          { "x": 11, "y": 7 },
+          { "x": 11, "y": 11 }
         ],
         "preferredUnit": "heavy"
       },
@@ -2443,30 +1432,13 @@
         "factionShort": "秦",
         "color": 12072233,
         "roadId": "road_east",
-        "gx": 20,
-        "gy": 4,
+        "gx": 21,
+        "gy": 11,
         "hp": 1150,
         "waypoints": [
-          {
-            "x": 20,
-            "y": 4
-          },
-          {
-            "x": 20,
-            "y": 11
-          },
-          {
-            "x": 14,
-            "y": 11
-          },
-          {
-            "x": 14,
-            "y": 12
-          },
-          {
-            "x": 12,
-            "y": 12
-          }
+          { "x": 21, "y": 11 },
+          { "x": 16, "y": 11 },
+          { "x": 12, "y": 11 }
         ],
         "preferredUnit": "cavalry"
       },
@@ -2476,30 +1448,13 @@
         "factionShort": "秦",
         "color": 9382948,
         "roadId": "road_south",
-        "gx": 19,
-        "gy": 20,
+        "gx": 12,
+        "gy": 21,
         "hp": 1180,
         "waypoints": [
-          {
-            "x": 19,
-            "y": 20
-          },
-          {
-            "x": 12,
-            "y": 20
-          },
-          {
-            "x": 12,
-            "y": 14
-          },
-          {
-            "x": 11,
-            "y": 14
-          },
-          {
-            "x": 11,
-            "y": 12
-          }
+          { "x": 12, "y": 21 },
+          { "x": 12, "y": 16 },
+          { "x": 12, "y": 12 }
         ],
         "preferredUnit": "chariot"
       },
@@ -2509,30 +1464,13 @@
         "factionShort": "秦",
         "color": 6047544,
         "roadId": "road_west",
-        "gx": 3,
-        "gy": 19,
+        "gx": 2,
+        "gy": 12,
         "hp": 1120,
         "waypoints": [
-          {
-            "x": 3,
-            "y": 19
-          },
-          {
-            "x": 3,
-            "y": 12
-          },
-          {
-            "x": 9,
-            "y": 12
-          },
-          {
-            "x": 9,
-            "y": 11
-          },
-          {
-            "x": 11,
-            "y": 11
-          }
+          { "x": 2, "y": 12 },
+          { "x": 7, "y": 12 },
+          { "x": 11, "y": 12 }
         ],
         "preferredUnit": "heavy"
       }

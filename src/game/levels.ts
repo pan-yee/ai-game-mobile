@@ -94,6 +94,9 @@ function resolveChapterMechanic(stage: CampaignStage): { mechanic?: ChapterMecha
   if (chapterOne[stage.id]) return chapterOne[stage.id];
   if (stage.id <= 10) return undefined;
   const idx = ((stage.id - 1) % 10) + 1;
+  const waterOrDryTrap = (fallback: StageTrapSpec = TRAP_PRESETS.hangu_boulders): StageTrapSpec =>
+    stage.hasRiver ? TRAP_PRESETS.gudu_sluice : (stage.sceneArchetype === 'xianyang' ? TRAP_PRESETS.road_caltrops : fallback);
+
   if (idx === 10) return { mechanic: 'coalition', stageTrap: TRAP_PRESETS.war_drum_rally };
   if (stage.chapter === 2) {
     if (idx === 1 || idx === 4 || idx === 7) return { stageTrap: TRAP_PRESETS.hangu_boulders };
@@ -101,11 +104,11 @@ function resolveChapterMechanic(stage: CampaignStage): { mechanic?: ChapterMecha
     return { mechanic: 'night_fog', stageTrap: TRAP_PRESETS.flare_signal };
   }
   if (stage.chapter === 3) {
-    if (idx === 3 || idx === 4 || idx === 6 || idx === 8) return { stageTrap: TRAP_PRESETS.gudu_sluice };
+    if (idx === 3 || idx === 4 || idx === 6 || idx === 8) return { stageTrap: waterOrDryTrap(TRAP_PRESETS.hangu_boulders) };
     return { mechanic: 'frost_chill', stageTrap: TRAP_PRESETS.hearth_overdrive };
   }
   if (stage.chapter === 4) {
-    if (idx === 1 || idx === 4 || idx === 7) return { stageTrap: TRAP_PRESETS.gudu_sluice };
+    if (idx === 1 || idx === 4 || idx === 7) return { stageTrap: waterOrDryTrap(TRAP_PRESETS.hangu_boulders) };
     if (idx === 2 || idx === 5 || idx === 8) return { mechanic: 'night_fog', stageTrap: TRAP_PRESETS.flare_signal };
     return { mechanic: 'sappers', stageTrap: TRAP_PRESETS.road_caltrops };
   }
@@ -113,6 +116,28 @@ function resolveChapterMechanic(stage: CampaignStage): { mechanic?: ChapterMecha
   if (idx === 1 || idx === 4 || idx === 7) return { mechanic: 'sappers', stageTrap: TRAP_PRESETS.road_caltrops };
   if (idx === 2 || idx === 5 || idx === 8) return { mechanic: 'night_fog', stageTrap: TRAP_PRESETS.flare_signal };
   return { mechanic: 'frost_chill', stageTrap: TRAP_PRESETS.hearth_overdrive };
+}
+
+const EXPANSION_BARREL_STAGES = new Set([6, 12, 16, 24, 28, 34, 38, 44, 48]);
+const EXPANSION_SUPPLY_STAGES = new Set([13, 19, 25, 31, 39, 45]);
+
+function buildRoadBarrels(stage: CampaignStage): BarrelPlacement[] {
+  if (!EXPANSION_BARREL_STAGES.has(stage.id)) return [];
+  const placements: BarrelPlacement[] = [];
+  for (let i = 0; i < Math.min(2, stage.camps.length); i++) {
+    const camp = stage.camps[i];
+    const wps = camp.waypoints;
+    if (wps.length < 3) continue;
+    const mid = wps[Math.floor(wps.length / 2)];
+    const prev = wps[Math.max(0, Math.floor(wps.length / 2) - 1)];
+    const wx = ((mid.x + prev.x) * 0.5 - 11.5) * 2;
+    const wz = ((mid.y + prev.y) * 0.5 - 11.5) * 2;
+    placements.push(
+      { id: `oil-${stage.id}-${i}-a`, x: Number(wx.toFixed(1)), z: Number(wz.toFixed(1)) },
+      { id: `oil-${stage.id}-${i}-b`, x: Number(((mid.x - 11.5) * 2).toFixed(1)), z: Number(((mid.y - 11.5) * 2).toFixed(1)) }
+    );
+  }
+  return placements;
 }
 
 function buildLevelScript(stage: CampaignStage): LevelNarrativeConfig {
@@ -147,11 +172,21 @@ function buildLevelScript(stage: CampaignStage): LevelNarrativeConfig {
     waves,
     mechanic: bespoke?.mechanic,
     stageTrap: script?.stageTrap ?? bespoke?.stageTrap,
-    barrels: script?.barrels ?? [],
-    supplyCut: script?.supplyCut && {
-      multiplier: script.supplyCut.multiplier,
-      line: { ...line(script.supplyCut.line), title: script.supplyCut.announcement }
-    }
+    barrels: script?.barrels ?? buildRoadBarrels(stage),
+    supplyCut: script?.supplyCut
+      ? {
+          multiplier: script.supplyCut.multiplier,
+          line: { ...line(script.supplyCut.line), title: script.supplyCut.announcement }
+        }
+      : EXPANSION_SUPPLY_STAGES.has(stage.id)
+        ? {
+            multiplier: 0.78,
+            line: {
+              ...line(['advisor', `${name}敌军辎重车已被截断，敌全军士气受挫、攻防下降！`]),
+              title: '🔥 断敌粮道！敌军攻防 -22%！'
+            }
+          }
+        : undefined
   };
 }
 

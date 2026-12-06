@@ -354,7 +354,7 @@ body,
 
 .daily-modes-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 9px;
 }
 
@@ -405,7 +405,7 @@ body,
 }
 
 .lobby-secondary-row.retention-row {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
 .btn-secondary.gold-glow {
@@ -848,9 +848,10 @@ body,
 }
 
 .lobby-secondary-row.commercial-row {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
+.has-dot,
 .btn-secondary.has-dot {
   position: relative;
 }
@@ -2911,20 +2912,15 @@ body,
     white-space: nowrap;
   }
 
+  /* Clean flowing top event banners on mobile without !important truncation (#075, #093) */
   .battle-toast,
   #action-spotlight {
-    top: calc(max(8px, env(safe-area-inset-top)) + 96px) !important;
-    left: max(8px, env(safe-area-inset-left)) !important;
-    right: 90px !important;
-    transform: none !important;
-    padding: 4px 10px !important;
-    font-size: 11px !important;
-    max-width: calc(100vw - 98px) !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    border-radius: 999px !important;
-    background: rgba(18, 22, 18, 0.80) !important;
+    padding: 5px 12px;
+    font-size: 11.5px;
+    max-width: min(94vw, 360px);
+    white-space: normal;
+    border-radius: 14px;
+    background: rgba(18, 22, 18, 0.88);
   }
 
   #expand-drawer,
@@ -2949,8 +2945,8 @@ body,
 }
 
 @media (max-width: 760px) and (min-height: 481px) {
-  body.manual-mode #joystick-zone { bottom: 198px; }
-  body.manual-mode #pad-drawer { bottom: 194px; }
+  /* Keep portrait joystick rock-steady across auto/manual toggle (#079) */
+  body.manual-mode #pad-drawer { bottom: 184px; }
 }
 
 @media (max-height: 480px) {
@@ -3175,6 +3171,9 @@ body,
 .lobby-newbie-compact .daily-modes-row,
 .lobby-newbie-compact .lobby-actions,
 .lobby-newbie-compact .retention-row,
+.lobby-newbie-compact .meta-utility,
+.lobby-newbie-compact .weapon-section,
+.lobby-newbie-compact .loadout-section,
 .lobby-newbie-compact #campaign-chapters button:not(:first-child),
 #app:has(.lobby-newbie-compact) #campaign-modal-chapters button:not(:first-child) {
   display: none;
@@ -3426,7 +3425,7 @@ body,
 .battle-hud-top .hud-wave-group { margin-inline-start: -5px; }
 .battle-hud-top .hud-right { flex-wrap: nowrap; }
 .battle-hud-top .hud-right .hud-icon-btn { min-width: 34px; }
-.hud-sub-strip:not(:has(#btn-camera-focus:not(.hidden))) { display: none; }
+.hud-sub-strip:not(:has(#btn-camera-focus:not(.hidden), #hud-synergies:not(.hidden))) { display: none; }
 
 .battle-dock .dock-top-row {
   grid-column: 1 / -1;
@@ -3891,8 +3890,11 @@ body,
   gap: 6px;
 }
 
-#screen-battle #hud-controls-hint {
-  display: none;
+/* Keep #hud-controls-hint visible on fine-pointer desktop for first 6s (#077) */
+@media (pointer: coarse), (max-width: 760px) {
+  #screen-battle #hud-controls-hint {
+    display: none;
+  }
 }
 
 .qgp-dot {
@@ -4116,9 +4118,13 @@ body,
 }
 
 .result-actions-main {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.result-actions-main > button {
+  flex: 1 1 112px;
 }
 
 .result-actions-utils {
@@ -5305,4 +5311,992 @@ body,
 :is(.codex-card, .draft-card, .edict-card, .stage-chip, .general-card):focus-visible {
   outline: 2px solid #ffe284;
   outline-offset: 2px;
+}
+
+/* ==================== TRACK D: MULTI-DEVICE UX, FTUE, TOUCH, A11Y & TRACK A-C UI ==================== */
+
+/* #096: Selectable text in inputs, codex cards, modals & save codes */
+input,
+textarea,
+.codex-card,
+.modal-card p,
+.modal-card li,
+.save-transfer-card,
+.hotkey-legend {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* #097: Global keyboard focus outline & improved disabled contrast */
+:is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #ffe488;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  color: #d4cab4;
+  border-color: rgba(210, 188, 140, 0.32);
+}
+
+.pad-build-btn:disabled,
+.tech-buy-btn:disabled,
+.btn-quick-build:disabled,
+.radial-wedge:disabled {
+  opacity: 0.68;
+}
+
+/* #088, #090: Unified bronze/jade UI icons */
+.ui-svg-icon {
+  width: 15px;
+  height: 15px;
+  display: inline-block;
+  vertical-align: -2px;
+  flex-shrink: 0;
+}
+
+.jade-bi-svg {
+  filter: drop-shadow(0 0 4px rgba(72, 218, 168, 0.45));
+}
+
+/* #003, #092: Zero horizontal overflow on Lobby + Desktop non-slicing CTA + 6/3/2 responsive grid */
+.lobby-shell {
+  overflow-x: hidden;
+  padding-bottom: 22px;
+}
+
+@media (min-width: 761px) {
+  .lobby-cta-row {
+    position: static;
+    margin-top: 6px;
+  }
+}
+
+@media (max-width: 960px) and (min-width: 761px) {
+  .lobby-secondary-row.commercial-row.retention-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .daily-modes-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* #005: 2-line wrap on #btn-start-battle, taller utility chips, zero orphan wrap on keep skins */
+#start-battle-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.25;
+}
+
+.cta-stage-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px 6px;
+}
+
+.cta-stage-name {
+  font-size: 0.92em;
+  color: #fff6d6;
+}
+
+#lobby-header .meta-primary .meta-chip,
+#lobby-header .meta-utility .meta-chip {
+  min-height: 34px;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
+.keep-skin-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.keep-skin-grid .skin-name-txt {
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .keep-skin-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #lobby-header .meta-utility .meta-chip {
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+  .cta-stage-wrap {
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+  }
+}
+
+/* #004, #075, #093, #094: Unified top HUD + non-overlapping event stack across desktop, mobile & landscape */
+.battle-top-stack {
+  position: absolute;
+  top: max(6px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.battle-top-stack .battle-hud-top {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  pointer-events: auto;
+}
+
+.battle-event-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  pointer-events: none;
+}
+
+.battle-event-stack > * {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+}
+
+.battle-event-stack .boss-hp-bar {
+  width: min(360px, calc(100vw - 140px));
+}
+
+.battle-event-stack .fever-pill {
+  max-width: min(92vw, 380px);
+}
+
+.battle-event-stack .action-spotlight {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  max-width: min(92vw, 440px);
+  padding: 5px 8px 5px 12px;
+  white-space: normal;
+  line-height: 1.35;
+  pointer-events: auto;
+}
+
+.battle-event-stack .siege-ready-banner {
+  max-width: min(92vw, 460px);
+  pointer-events: auto;
+}
+
+.battle-event-stack .cutin-banner {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.battle-event-stack .battle-toast {
+  max-width: min(92vw, 480px);
+  white-space: normal;
+}
+
+/* #004: Hide fever pill when pad drawer or radial wheel is open */
+#screen-battle.pad-ui-open .fever-pill {
+  display: none;
+}
+
+/* #074, #040, #064: Primary HUD camps pill, camp ironwall shield badge & hero respawn pill */
+.primary-camps-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(24, 28, 24, 0.72);
+  border: 1px solid rgba(236, 198, 122, 0.48);
+  color: #fff4d6;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.camp-shield-badge {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(74, 134, 186, 0.35);
+  border: 1px solid rgba(142, 218, 255, 0.65);
+  color: #d6f4ff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.hud-respawn-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(168, 42, 32, 0.86);
+  border: 1px solid #ffd884;
+  color: #fff6dc;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* #069: Briefing CTA + live progress bar + keep Quick Build bright during briefing */
+#screen-battle.briefing-active .battle-dock > :is(.dock-bottom-row, #manual-command-bar, #armory-popover) {
+  opacity: 0.38;
+  filter: saturate(0.55);
+}
+
+#screen-battle.briefing-active .battle-dock > .dock-top-row {
+  opacity: 1;
+  filter: none;
+}
+
+#screen-battle.briefing-active .battle-dock > .dock-top-row > :not(#btn-quick-build) {
+  opacity: 0.48;
+}
+
+#dialogue-banner {
+  overflow: hidden;
+  padding-bottom: 9px;
+}
+
+#dialogue-skip {
+  min-height: 44px;
+  padding: 6px 13px;
+  border: 1.5px solid #fff0b8;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #d84a2a, #e29e26);
+  color: #fffef5;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(224, 96, 36, 0.45);
+}
+
+.dialogue-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.dialogue-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #ff9838, #ffe884);
+  transition: width 0.08s linear;
+}
+
+/* #001, #079, #081: Portrait joystick (96px steady), quest pill cleanly above joystick, larger minimap with touch-action */
+.minimap-wrap,
+#minimap-canvas {
+  touch-action: none;
+}
+
+@media (max-width: 760px) {
+  .minimap-wrap {
+    width: 84px;
+    height: 84px;
+    top: calc(max(8px, env(safe-area-inset-top)) + 98px);
+    right: max(8px, env(safe-area-inset-right));
+  }
+
+  .joystick-zone {
+    left: max(12px, env(safe-area-inset-left));
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 132px);
+    width: 96px;
+    height: 96px;
+  }
+
+  .quest-guide-pill {
+    left: max(10px, env(safe-area-inset-left));
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 244px);
+    font-size: 12px;
+    padding: 5px 12px 5px 6px;
+  }
+}
+
+/* #076, #082, #094: Landscape safe docking for pad drawer, horizontal build bar, Boss HP bar & manual bar */
+.pad-radial-wheel.horizontal-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 102px;
+  top: auto;
+  transform: translateX(-50%);
+  width: auto;
+  height: auto;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 14px;
+  background: rgba(20, 26, 20, 0.94);
+  border: 1.5px solid rgba(244, 204, 114, 0.8);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+  pointer-events: auto;
+}
+
+.pad-radial-wheel.horizontal-bar .radial-pad-header {
+  position: static;
+  transform: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.radial-bar-items {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.pad-radial-wheel.horizontal-bar .radial-wedge {
+  position: static;
+  margin: 0;
+  width: 62px;
+  height: 54px;
+  border-radius: 10px;
+  flex: 0 0 auto;
+}
+
+@media (max-height: 480px) {
+  #screen-battle #pad-drawer {
+    position: fixed;
+    top: auto;
+    bottom: 98px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(460px, 86vw);
+    max-height: calc(100dvh - 168px);
+    z-index: 45;
+  }
+
+  .battle-event-stack .boss-hp-bar {
+    width: min(300px, calc(100vw - 190px));
+    padding: 4px 10px;
+  }
+
+  #manual-command-bar {
+    top: 56px;
+    left: 6px;
+    padding: 3px 4px;
+    gap: 3px;
+  }
+
+  #manual-command-bar button {
+    font-size: 11px;
+    padding: 3px 5px;
+    min-height: 28px;
+  }
+
+  .quest-guide-pill {
+    left: 96px;
+    bottom: 12px;
+  }
+}
+
+/* #007: Structured 2-row equal-height Expand Drawer buttons */
+#expand-drawer .expand-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+#expand-drawer .expand-actions button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 52px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--border-gold);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+}
+
+#expand-drawer .ea-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+#expand-drawer .ea-cost {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(245, 206, 107, 0.16);
+  border: 1px solid rgba(245, 206, 107, 0.4);
+  color: var(--gold-bright);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* #008: Clean stratagem cooldown display (no overlap with card text) & high-contrast 5-pull button */
+.strat-btn.on-cooldown :is(.sb-name, .sb-cost, .sb-icon) {
+  opacity: 0.16;
+}
+
+.strat-btn .sb-cd-overlay {
+  background: rgba(12, 14, 12, 0.84);
+  font-size: 17px;
+  letter-spacing: 0.5px;
+}
+
+#modal-relics .gacha-5-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #fffef8;
+  text-shadow: 0 1px 3px rgba(48, 18, 4, 0.85);
+}
+
+#modal-relics .gacha-5-btn .ui-svg-icon {
+  filter: drop-shadow(0 1px 2px rgba(40, 14, 4, 0.85)) brightness(1.18);
+}
+
+/* #006, #086, #122: Single-line reward badges, bold stat roll numbers, folded details & challenge card */
+.res-reward-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.res-reward-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--gold-bright);
+}
+
+.res-reward-pill .ui-svg-icon {
+  align-self: center;
+}
+
+.res-roll-num {
+  font: inherit;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.res-unit {
+  font-size: 0.78em;
+  font-weight: 700;
+  margin-left: 1px;
+  color: var(--text-dim);
+}
+
+.result-details-fold,
+.result-share-fold,
+.stage-intel-fold,
+.relic-rates-disclosure {
+  text-align: left;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 6px 10px;
+}
+
+.result-details-fold summary,
+.result-share-fold summary,
+.stage-intel-fold summary,
+.relic-rates-disclosure summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold);
+  list-style: none;
+}
+
+.result-details-fold summary::before,
+.result-share-fold summary::before,
+.stage-intel-fold summary::before,
+.relic-rates-disclosure summary::before {
+  content: '▸ ';
+}
+
+details[open] > summary::before {
+  content: '▾ ';
+}
+
+.result-stats-secondary {
+  margin-top: 8px;
+}
+
+.result-share-fold .result-actions-utils {
+  margin-top: 8px;
+}
+
+.result-challenge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #ffd46a;
+  background: linear-gradient(135deg, rgba(64, 42, 16, 0.85), rgba(26, 32, 42, 0.9));
+}
+
+.result-challenge-card.won {
+  border-color: #7ef5b4;
+}
+
+.result-challenge-card.lost {
+  border-color: #ff8e7a;
+}
+
+.rcc-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #fff2cf;
+  font-size: 13px;
+}
+
+.rcc-scores {
+  display: flex;
+  justify-content: space-around;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.rcc-scores strong {
+  color: var(--gold-bright);
+  font-size: 14px;
+}
+
+/* #091: Draft countdown progress bar & pause button */
+.draft-timer-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.draft-pause-btn {
+  padding: 3px 10px;
+  font-size: 11.5px;
+  border-color: var(--border-gold);
+}
+
+.draft-pause-btn[aria-pressed="true"] {
+  background: rgba(245, 206, 107, 0.25);
+  color: var(--gold-bright);
+}
+
+.draft-timer-bar {
+  width: min(360px, 100%);
+  height: 5px;
+  margin: 6px auto 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.draft-timer-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ff8f32, #ffe682);
+  transition: width 0.1s linear;
+}
+
+.draft-card .draft-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 6px;
+}
+
+.draft-card .draft-head .badge-pill,
+.draft-card .draft-head .cc-tag {
+  white-space: nowrap;
+}
+
+/* #105-#108, #113, #116: Relics Pity/Rates/Totals + Allusion/Rank Milestones */
+.relic-pity-bar,
+.milestones-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pity-pill {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(192, 122, 255, 0.45);
+  font-size: 11.5px;
+  color: #efe2ff;
+}
+
+.pity-pill.orange {
+  border-color: rgba(255, 168, 56, 0.65);
+  color: #ffe2b8;
+}
+
+.pity-pill.red {
+  border-color: rgba(255, 92, 92, 0.72);
+  color: #ffd0cc;
+}
+
+.pity-pill.essence {
+  border-color: rgba(103, 216, 239, 0.62);
+  color: #ccf6ff;
+}
+
+.relic-rates-body {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  line-height: 1.45;
+}
+
+.relic-rates-body p {
+  margin: 4px 0;
+}
+
+.relic-totals-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(34, 42, 34, 0.72);
+  border: 1px solid rgba(226, 188, 108, 0.32);
+  font-size: 11.5px;
+  color: #e8dec4;
+}
+
+.overflow-bonus-tag {
+  color: #88ffba;
+  font-size: 11.5px;
+}
+
+.milestone-chip {
+  flex: 1 1 135px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-dim);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.milestone-chip strong {
+  color: #fff2cf;
+  font-size: 12px;
+}
+
+.milestone-chip.claimable {
+  border-color: #ffe27a;
+  background: linear-gradient(135deg, rgba(214, 88, 34, 0.38), rgba(226, 168, 42, 0.34));
+  color: #fff9e0;
+  box-shadow: 0 0 12px rgba(245, 206, 107, 0.32);
+}
+
+.milestone-chip.claimed {
+  border-color: rgba(110, 231, 183, 0.45);
+  color: #9ef5c8;
+}
+
+.sub-filter-tabs {
+  margin-top: -4px;
+}
+
+/* #099: 7-day check-in header & grand day highlight */
+.check-in-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.check-in-days li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 2px;
+}
+
+.check-in-days li small {
+  font-size: 11px;
+  line-height: 1.15;
+}
+
+.check-in-days li.grand-day {
+  border-color: #ffae42;
+  background: rgba(186, 82, 22, 0.28);
+}
+
+/* #058, #074, #085, #095: Settings battle tools, tactic page switcher & keyboard legend */
+.settings-battle-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-battle-tools button {
+  flex: 1 1 92px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-gold);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-battle-tools button.active,
+.settings-battle-tools button[aria-pressed="true"] {
+  border-color: #ffe284;
+  background: rgba(206, 134, 28, 0.32);
+  color: #fff6d6;
+}
+
+.tactic-page-btn {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-gold);
+  background: rgba(245, 206, 107, 0.16);
+  color: var(--gold-bright);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.hotkey-legend {
+  margin: 8px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 6px 12px;
+}
+
+.hotkey-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12px;
+}
+
+.hotkey-row dt {
+  margin: 0;
+}
+
+.hotkey-row dd {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.hotkey-row kbd {
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border-gold);
+  background: rgba(30, 24, 16, 0.9);
+  color: var(--gold-bright);
+  font-family: monospace;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+/* #124: Leaderboard self highlight & sticky self bar */
+.lb-self-row td {
+  background: rgba(245, 206, 107, 0.18);
+  color: #fff4cc;
+  font-weight: 800;
+}
+
+.leaderboard-self-bar {
+  margin-top: 8px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-gold);
+  background: rgba(54, 38, 18, 0.85);
+  color: #ffe8a3;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* #127, #128: Separated Save Sections & Confirmation Modal */
+.save-section-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+#cloud-restore-id {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #8a704d;
+  border-radius: 7px;
+  background: #16130f;
+  color: #fff2d3;
+  font: inherit;
+}
+
+#modal-confirm {
+  z-index: 65;
+}
+
+.confirm-card {
+  width: min(440px, 100%);
+}
+
+.confirm-body {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+
+.confirm-body p {
+  margin: 6px 0;
+}
+
+.confirm-list {
+  margin: 6px 0;
+  padding-left: 18px;
+  color: #ffe6a8;
+  font-size: 12.5px;
+}
+
+.confirm-note {
+  font-size: 11.5px;
+  color: var(--jade);
+}
+
+/* #097: Raise micro fonts to >= 11px for legibility */
+.minimap-caption,
+.radial-wedge .rw-name,
+.radial-wedge .rw-cost,
+.sc-meta,
+.pad-build-btn .pb-desc,
+.pull-card .pc-sub,
+.allusion-stat-chip,
+.stage-telem-pill,
+.allusion-arch-chip,
+.camp-dossier-chip,
+.gen-fit-tag,
+#pad-drawer .pad-elev-badge,
+#ult-pct {
+  font-size: 11px;
+}
+
+/* #078: >= 44x44px invisible touch hit-target expansion on coarse touchscreens without bloating visuals */
+@media (pointer: coarse) {
+  :is(
+    .modal-close,
+    .pad-close-btn,
+    .radial-close-btn,
+    #action-spotlight-dismiss,
+    .battle-hud-top .hud-icon-btn,
+    .hud-rush-btn,
+    .dock-top-row button,
+    #manual-command-bar button,
+    .siege-ready-actions button,
+    #lobby-header .meta-chip
+  ) {
+    position: relative;
+  }
+
+  :is(
+    .modal-close,
+    .pad-close-btn,
+    .radial-close-btn,
+    #action-spotlight-dismiss,
+    .battle-hud-top .hud-icon-btn,
+    .hud-rush-btn,
+    .dock-top-row button,
+    #manual-command-bar button,
+    .siege-ready-actions button,
+    #lobby-header .meta-chip
+  )::before {
+    content: '';
+    position: absolute;
+    inset: -7px;
+  }
+
+  .modal-close,
+  .pad-close-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
+/* #097: Pause ALL looping animations under prefers-reduced-motion: reduce */
+@media (prefers-reduced-motion: reduce) {
+  .guide-spotlight,
+  .fever-overlay,
+  .hero-ult-btn.ready,
+  .has-upgrade-dot::after,
+  .spotlight-target,
+  .qgp-hand,
+  .siege-ready-pulse,
+  #btn-stage-trap.trap-kill-ready,
+  #screen-battle[data-keep-danger]::after,
+  .edict-card::after,
+  .draft-card::after,
+  .pull-card.pull-rare-glow::after,
+  #btn-start-battle::after,
+  .red-dot:not(.hidden) {
+    animation: none !important;
+  }
 }

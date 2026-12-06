@@ -11,7 +11,7 @@
       52
     ],
     "range": 15,
-    "damage": 45,
+    "damage": 26,
     "interval": 1.25
   },
   {
@@ -19,14 +19,14 @@
     "name": "墨家猛火油柜",
     "shortName": "猛火油柜",
     "icon": "🔥",
-    "desc": "扇形火流同时灼烧最多五敌",
+    "desc": "近距扇形火流灼烧最多五敌，强效破除重甲",
     "costs": [
       19,
       30,
       46
     ],
     "range": 7,
-    "damage": 21,
-    "interval": 0.86
+    "damage": 12,
+    "interval": 0.88
   }
 ]

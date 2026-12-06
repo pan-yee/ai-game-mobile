@@ -35,10 +35,10 @@ describe('v6.0.0 unified Tripo PBR world & meta systems', () => {
     }
   });
 
-  it('produces deterministic Weekly Seeded Trials per ISO week', () => {
-    const a = getWeeklyTrial(new Date('2026-12-06T12:00:00Z'));
-    const b = getWeeklyTrial(new Date('2026-12-06T18:00:00Z'));
-    expect(a.weekKey).toBe(getIsoWeekKey(new Date('2026-12-06T12:00:00Z')));
+  it('produces deterministic Weekly Seeded Trials per local ISO week', () => {
+    const a = getWeeklyTrial(new Date(2026, 11, 6, 10, 0, 0));
+    const b = getWeeklyTrial(new Date(2026, 11, 6, 20, 0, 0));
+    expect(a.weekKey).toBe(getIsoWeekKey(new Date(2026, 11, 6, 10, 0, 0)));
     expect(a.seed).toBe(b.seed);
     expect(a.levelId).toBe(b.levelId);
     expect(a.mutator.id).toBe(b.mutator.id);

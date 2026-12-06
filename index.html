@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="theme-color" content="#16120c" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -21,7 +21,7 @@
         <div class="lobby-shell">
           <header id="lobby-header" class="lobby-header">
             <div class="lobby-badges">
-              <span id="preload-badge" class="badge-pill gold">⚡ 3D 城防 · 即点即开</span>
+              <span id="preload-badge" class="badge-pill gold">3D 城防 · 即点即开</span>
               <span class="badge-pill crimson">三十六计</span>
               <span class="badge-pill jade">百大典故</span>
               <span class="badge-pill slate">即时沙盘</span>
@@ -31,48 +31,52 @@
               策马巡城 · 高台塔防 · 全军反推敌营 · 融合《三十六计》与《春秋战国百大典故》
             </p>
             <div class="meta-bar meta-primary">
-              <button id="btn-lobby-leaderboard" class="meta-chip" type="button" aria-haspopup="dialog">🏆 全服榜</button>
-              <button id="btn-open-ranks" class="meta-chip rank-plaque" type="button" aria-controls="modal-ranks">🎖️ 公士</button>
+              <button id="btn-lobby-leaderboard" class="meta-chip" type="button" aria-haspopup="dialog">
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6 4.5H14V9.5C14 11.8 12.2 13.5 10 13.5C7.8 13.5 6 11.8 6 9.5V4.5Z" fill="#d99e2e" stroke="#fff2b8" stroke-width="1.3"/><path d="M6 6H3.8C3.8 8.2 4.6 9.5 6 9.5M14 6H16.2C16.2 8.2 15.4 9.5 14 9.5M10 13.5V16M7 16H13" stroke="#ffe082" stroke-width="1.4" stroke-linecap="round"/></svg> 全服榜
+              </button>
+              <button id="btn-open-ranks" class="meta-chip rank-plaque has-dot" type="button" aria-controls="modal-ranks">
+                <span id="rank-btn-label">公士</span><span id="rank-red-dot" class="red-dot hidden">1</span>
+              </button>
               <div class="meta-chip power"><svg class="meta-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 14.5L13.5 4.5M10.5 4H14V7.5M14.5 14.5L4.5 4.5M7.5 4H4V7.5"/></svg> 战力 <strong id="meta-power">1060</strong></div>
-              <div class="meta-chip"><svg class="coin-svg-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="#eab338" stroke="#fff0b0" stroke-width="1.3"/><rect x="6.5" y="6.5" width="5" height="5" rx="0.6" fill="#2c2214" stroke="#ffe58f" stroke-width="0.9"/></svg> 和氏璧 <strong id="meta-jade">150</strong></div>
-              <div class="meta-chip">🐅 虎符 <strong id="meta-tickets">5</strong></div>
+              <div class="meta-chip" title="局外永久货币：和氏璧"><svg class="ui-svg-icon jade-bi-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.4" fill="#2d9d78" stroke="#c8ffe8" stroke-width="1.4"/><circle cx="10" cy="10" r="5.1" stroke="#8ff0c8" stroke-width="0.9" stroke-dasharray="2 1.8"/><circle cx="10" cy="10" r="2.7" fill="#18221c" stroke="#ffe48f" stroke-width="1.1"/></svg> 和氏璧 <strong id="meta-jade">150</strong></div>
+              <div class="meta-chip" title="名宝寻宝凭证：虎符"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 13.5C4.5 9.8 6.8 7.5 10.5 7.2L13 5.5L16.5 7.5L15.2 10L16.5 13.5H4Z" fill="#d99a32" stroke="#fff0b8" stroke-width="1.3" stroke-linejoin="round"/><path d="M8.5 9.8V12.5M11.5 9.5V12.5" stroke="#5a3410" stroke-width="1.2" stroke-linecap="round"/></svg> 虎符 <strong id="meta-tickets">5</strong></div>
               <button id="btn-open-settings" class="meta-chip meta-icon" type="button" aria-controls="modal-settings" aria-label="设置" title="设置"><svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="3"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"/></svg></button>
               <button id="btn-open-save" class="meta-chip meta-icon" type="button" aria-controls="modal-save-transfer" aria-label="存档" title="存档"><svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h9.5L16.5 6.5V16.5H4V3.5Z"/><path d="M7 3.5v4.5h5.5V3.5M6.5 16.5v-5h7v5"/></svg></button>
             </div>
             <div class="meta-bar meta-utility">
               <button id="btn-open-quests" class="meta-chip has-dot" aria-haspopup="dialog" aria-controls="quests-modal" type="button">
-                📋 军令赏 <span id="quest-red-dot" class="red-dot hidden">!</span>
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4.5" y="4" width="11" height="12.5" rx="1.6" fill="#3a281e" stroke="#ffe082" stroke-width="1.3"/><path d="M7.5 3H12.5V5.2H7.5V3Z" fill="#d99a32"/><path d="M7.2 8.5L9 10.3L12.8 6.8M7.2 13H12.8" stroke="#9ef5c8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> 军令赏 <span id="quest-red-dot" class="red-dot hidden">!</span>
               </button>
-              <div class="meta-chip">⭐ <strong id="meta-stars">0 / 150</strong></div>
-              <div class="meta-chip">📚 百典 <strong id="meta-codex">3 / 100</strong></div>
+              <div class="meta-chip"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3L12.2 7.4L17 8.1L13.5 11.5L14.3 16.3L10 14L5.7 16.3L6.5 11.5L3 8.1L7.8 7.4L10 3Z" fill="#ffd95a" stroke="#fff3c4" stroke-width="1.1" stroke-linejoin="round"/></svg> <strong id="meta-stars">0 / 150</strong></div>
+              <div class="meta-chip"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 4.8C6 4 8.2 4.5 10 5.8C11.8 4.5 14 4 16.5 4.8V15.2C14 14.4 11.8 14.9 10 16.2C8.2 14.9 6 14.4 3.5 15.2V4.8Z" fill="#3a2c20" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M10 5.8V16.2" stroke="#f0c86e" stroke-width="1.2"/></svg> 百典 <strong id="meta-codex">3 / 100</strong></div>
               <button id="btn-claim-idle" class="meta-chip idle-btn" type="button">
-                🌾 离线屯田 <strong id="idle-jade-preview">+60🪙</strong>
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 16.5V5.5" stroke="#e4b854" stroke-width="1.7" stroke-linecap="round"/><path d="M10 7.5C7.5 6.8 6.5 5.2 6.5 3.8C8.3 3.8 9.6 5.1 10 7.5ZM10 7.5C12.5 6.8 13.5 5.2 13.5 3.8C11.7 3.8 10.4 5.1 10 7.5Z" fill="#ffe27a"/><path d="M10 11.5C7.2 10.8 6 9.2 6 7.8C8 7.8 9.4 9.1 10 11.5ZM10 11.5C12.8 10.8 14 9.2 14 7.8C12 7.8 10.6 9.1 10 11.5Z" fill="#f5c648"/></svg> 离线屯田 <strong id="idle-jade-preview">+60璧</strong>
               </button>
               <button id="btn-one-tap-power" class="meta-chip power-up-btn" type="button">
-                ⚡ 一键变强
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M11.2 2.8L5.2 10.8H9.8L8.8 17.2L14.8 9.2H10.2L11.2 2.8Z" fill="#ffe46b" stroke="#fff7d0" stroke-width="1.1" stroke-linejoin="round"/></svg> 一键变强
               </button>
               <button id="btn-replay-guide" class="meta-chip guide-replay-btn" type="button">
-                ❓ 引导
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="#223642" stroke="#8de8ff" stroke-width="1.4"/><path d="M8.5 7.8C8.5 6.6 9.3 6 10.2 6C11.2 6 11.8 6.6 11.8 7.5C11.8 8.6 10.2 8.9 10.2 10.4M10.2 13.2V13.6" stroke="#fff2b8" stroke-width="1.6" stroke-linecap="round"/></svg> 引导
               </button>
             </div>
           </header>
 
           <div id="guide-bar" class="guide-bar hidden" role="dialog" aria-label="新手操作引导">
             <div class="guide-body">
-              <span id="guide-step-badge" class="badge-pill gold">新手引导 1/4</span>
+              <span id="guide-step-badge" class="badge-pill gold">新手引导</span>
               <p id="guide-text" class="guide-text"></p>
             </div>
             <div class="guide-actions">
-              <button id="btn-guide-next" class="btn-guide-next" type="button">知道了 · 下一步 ▸</button>
+              <button id="btn-guide-next" class="btn-guide-next" type="button">立即出征 ▸</button>
               <button id="btn-guide-skip" class="btn-guide-skip" type="button">跳过</button>
             </div>
           </div>
 
           <section class="lobby-section compact">
             <div class="section-head">
-              <h2>🗺️ 战国战役 · 五章五十关</h2>
+              <h2 class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 5.2L7.8 3.8L12.2 5.4L16.5 4V14.8L12.2 16.2L7.8 14.6L3.5 16V5.2Z" fill="#3a4a38" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.8 3.8V14.6M12.2 5.4V16.2" stroke="#d8c39c" stroke-width="1.1"/></svg> 战国战役 · 五章五十关</h2>
               <div class="stage-head-actions">
-                <button id="btn-unlock-all-stages" class="link-btn" type="button">🔓 解锁全50关试玩</button>
+                <button id="btn-unlock-all-stages" class="link-btn hidden" type="button">开发试玩 · 解锁全50关</button>
                 <button id="btn-open-campaigns" class="link-btn" type="button">全部50关详情 ▸</button>
               </div>
             </div>
@@ -80,16 +84,16 @@
             <div id="campaign-strip" class="campaign-strip"></div>
           </section>
 
-          <!-- Daily Retention Modes: Daily Mutator Challenge + Endless Tower -->
-          <button id="btn-expand-lobby-modes" class="rank-plaque hidden" type="button">🌟 展开更多玩法（每日奇局 · 无尽爬塔 · 全 50 关）</button>
+          <!-- Daily Retention Modes: Daily Mutator Challenge + Weekly Trial + Endless Tower -->
+          <button id="btn-expand-lobby-modes" class="rank-plaque hidden" type="button">展开更多玩法（每日奇局 · 周赛秘境 · 无尽爬塔 · 全 50 关）</button>
           <section class="daily-modes-row">
             <div class="mode-card daily-card">
               <div class="mc-left">
                 <span class="badge-pill crimson">每日刷新 · 首通豪礼</span>
                 <h3 id="daily-title">今日奇局 · 加载中…</h3>
-                <p id="daily-desc">每日随机地图 + 2 条疯狂词条，首通赏 260🪙 + 2🐅</p>
+                <p id="daily-desc">每日随机地图 + 双重词条，首通赏和氏璧与虎符</p>
               </div>
-              <button id="btn-start-daily" class="btn-mode-go" type="button">🔥 挑战奇局</button>
+              <button id="btn-start-daily" class="btn-mode-go" type="button">挑战奇局</button>
             </div>
             <div class="mode-card weekly-card">
               <div class="mc-left">
@@ -97,20 +101,20 @@
                 <h3 id="weekly-title">周赛秘境 · 加载中…</h3>
                 <p id="weekly-desc">全服同种子同词缀速通竞榜，首通解锁「玄黑霸府」主城皮肤！</p>
               </div>
-              <button id="btn-start-weekly" class="btn-mode-go weekly" type="button">🏆 冲刺周赛</button>
+              <button id="btn-start-weekly" class="btn-mode-go weekly" type="button">冲刺周赛</button>
             </div>
             <div class="mode-card endless-card">
               <div class="mc-left">
                 <span class="badge-pill jade">无限爬塔 · 永不枯竭</span>
-                <h3>♾️ 无尽烽火守城</h3>
+                <h3 class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6.8 13C4.8 13 3.5 11.6 3.5 10C3.5 8.4 4.8 7 6.8 7C8.8 7 11.2 13 13.2 13C15.2 13 16.5 11.6 16.5 10C16.5 8.4 15.2 7 13.2 7C11.2 7 8.8 13 6.8 13Z" stroke="#80f5c4" stroke-width="1.8" stroke-linecap="round"/></svg> 无尽烽火守城</h3>
                 <p id="endless-desc">最高记录：第 0 波 · 敌营再生冲榜赢海量虎符</p>
               </div>
-              <button id="btn-start-endless" class="btn-mode-go endless" type="button">♾️ 无尽冲榜</button>
+              <button id="btn-start-endless" class="btn-mode-go endless" type="button">无尽冲榜</button>
             </div>
           </section>
           <div id="challenge-banner" class="challenge-banner hidden" role="status">
-            <span id="challenge-banner-text">⚔️ 收到战友同局挑战！</span>
-            <button id="btn-accept-challenge" class="btn-mode-go weekly" type="button">⚔️ 立即应战</button>
+            <span id="challenge-banner-text">收到战友同局挑战！</span>
+            <button id="btn-accept-challenge" class="btn-mode-go weekly" type="button">立即应战</button>
           </div>
 
           <section class="lobby-section">
@@ -125,13 +129,13 @@
               <p id="lobby-weapon-detail" class="weapon-detail" aria-live="polite"></p>
             </section>
             <section class="weapon-section keep-skin-section" aria-labelledby="keep-skin-heading">
-              <div class="weapon-heading"><h3 id="keep-skin-heading">🏯 王城皮肤外观</h3><span class="section-tip">实时生效于 3D 咸阳主城</span></div>
-              <div id="lobby-keep-skins" class="weapon-list"></div>
+              <div class="weapon-heading"><h3 id="keep-skin-heading" class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 16V8.5H6.8V10.5H8.8V8.5H11.2V10.5H13.2V8.5H16V16H4Z" fill="#6b5c4c" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M8.5 16V12.8C8.5 12 9.2 11.4 10 11.4C10.8 11.4 11.5 12 11.5 12.8V16" fill="#241a12"/><path d="M10 3.2L13.5 6.5H6.5L10 3.2Z" fill="#c9362b" stroke="#ffe082" stroke-width="1"/></svg> 王城皮肤外观</h3><span class="section-tip">实时生效于 3D 咸阳主城</span></div>
+              <div id="lobby-keep-skins" class="weapon-list keep-skin-grid"></div>
               <p id="lobby-keep-skin-detail" class="weapon-detail" aria-live="polite"></p>
             </section>
           </section>
 
-          <section class="lobby-section compact">
+          <section class="lobby-section compact loadout-section">
             <div class="section-head">
               <h2>已配装 · 三十六计（可随时更换）</h2>
               <button id="btn-lobby-stratagems-inline" class="link-btn" type="button">
@@ -144,22 +148,22 @@
           <div class="lobby-actions">
             <div class="lobby-secondary-row commercial-row retention-row">
               <button id="btn-open-relics" class="btn-secondary has-dot gold-glow" type="button">
-                🎰 虎符寻宝 <span id="relic-red-dot" class="red-dot hidden">5</span>
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 8.5H15.5V15.5C15.5 16.3 14.8 17 14 17H6C5.2 17 4.5 16.3 4.5 15.5V8.5Z" fill="#8b3222" stroke="#ffe082" stroke-width="1.3"/><path d="M3.5 8.5L5.5 5H14.5L16.5 8.5H3.5Z" fill="#c88a28" stroke="#fff2b8" stroke-width="1.2" stroke-linejoin="round"/><circle cx="10" cy="12" r="1.8" fill="#fff099"/></svg> 虎符寻宝 <span id="relic-red-dot" class="red-dot hidden">5</span>
               </button>
               <button id="btn-open-stratagems" class="btn-secondary" type="button">
-                📜 三十六计
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4.5" y="3.5" width="11" height="13" rx="1.6" fill="#463322" stroke="#ffe082" stroke-width="1.3"/><path d="M7.2 7H12.8M7.2 10H12.8M7.2 13H11" stroke="#9ef2ff" stroke-width="1.4" stroke-linecap="round"/></svg> 三十六计
               </button>
-              <button id="btn-open-allusions" class="btn-secondary" type="button">
-                📚 百典(<span id="btn-codex-count">3</span>)
+              <button id="btn-open-allusions" class="btn-secondary has-dot" type="button">
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 4.8C6 4 8.2 4.5 10 5.8C11.8 4.5 14 4 16.5 4.8V15.2C14 14.4 11.8 14.9 10 16.2C8.2 14.9 6 14.4 3.5 15.2V4.8Z" fill="#3a2c20" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M10 5.8V16.2" stroke="#f0c86e" stroke-width="1.2"/></svg> 百典(<span id="btn-codex-count">3</span>)<span id="codex-red-dot" class="red-dot hidden">1</span>
               </button>
               <button id="btn-open-tech" class="btn-secondary" type="button">
-                ⚖️ 变法科技
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.5V16M5 6.5H15M6.5 16H13.5" stroke="#ffe082" stroke-width="1.5" stroke-linecap="round"/><path d="M5 6.5L3.2 11.2H6.8L5 6.5ZM15 6.5L13.2 11.2H16.8L15 6.5Z" fill="#b88836" stroke="#fff0b8" stroke-width="1.1" stroke-linejoin="round"/></svg> 变法科技
               </button>
               <button id="btn-open-achievements" class="btn-secondary has-dot" type="button">
-                🎖️ 军功勋章 <span id="ach-red-dot" class="red-dot hidden">0</span>
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5L16 5.8V13.8L10 17.5L4 13.8V5.8L10 2.5Z" fill="#9c2a22" stroke="#ffe082" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="10" r="3.2" fill="#ffd966"/></svg> 军功勋章 <span id="ach-red-dot" class="red-dot hidden">0</span>
               </button>
               <button id="btn-daily-supply" class="btn-secondary has-dot" type="button">
-                🎁 每日军饷 <span id="daily-red-dot" class="red-dot hidden">领</span>
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4" y="8" width="12" height="8.5" rx="1.4" fill="#9e3828" stroke="#ffe082" stroke-width="1.3"/><path d="M3.2 8H16.8V6H3.2V8ZM10 6V16.5" stroke="#ffe68c" stroke-width="1.4"/><path d="M7.5 6C7.5 4.4 9 3.6 10 5C11 3.6 12.5 4.4 12.5 6" stroke="#fff3c4" stroke-width="1.2" stroke-linecap="round"/></svg> <span id="daily-supply-label">七日军饷</span> <span id="daily-red-dot" class="red-dot hidden">领</span>
               </button>
             </div>
           </div>
@@ -178,11 +182,9 @@
       <!-- ==================== 3D BATTLE SCREEN ==================== -->
       <section id="screen-battle" class="screen">
         <div id="three-stage" class="three-stage"></div>
-        <div id="fever-overlay" class="fever-overlay hidden">
-          <div id="fever-pill" class="fever-pill">🔥 战意沸腾 · 攻速+45% 爆币+50%</div>
-        </div>
+        <div id="fever-overlay" class="fever-overlay hidden" aria-hidden="true"></div>
 
-        <!-- Top HUD -->
+        <!-- Unified Top HUD + Non-Overlapping Event Stack (#075) -->
         <div class="battle-top-stack">
           <header class="battle-hud-top">
             <div class="hud-left">
@@ -190,6 +192,14 @@
               <div class="hud-wave-group">
                 <span id="hud-wave-label" class="hud-wave-pill">第1波 · 8s</span>
               </div>
+              <div class="hud-stat camps primary-camps-pill" title="剩余敌国前哨营寨（全毁即大胜）">
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 15.5L10 4.5L16.5 15.5H3.5Z" fill="#8b2a22" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M8.2 15.5V11.2L10 9.8L11.8 11.2V15.5" fill="#241210" stroke="#ffd878" stroke-width="1"/></svg>
+                <strong id="hud-camps">3/3</strong>
+                <span id="hud-camp-shield" class="camp-shield-badge hidden" title="首波期间敌营开启营寨铁壁护盾，第2波后可彻底攻破">铁壁</span>
+              </div>
+              <button id="btn-next-wave" class="hud-rush-btn hidden" type="button">
+                <svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M11.2 2.8L5.2 10.8H9.8L8.8 17.2L14.8 9.2H10.2L11.2 2.8Z" fill="#ffe46b" stroke="#fff7d0" stroke-width="1.1" stroke-linejoin="round"/></svg> 立刻来敌
+              </button>
               <button id="btn-stage-trap" class="hud-rush-btn hidden" type="button" aria-keyshortcuts="E"></button>
               <div class="keep-hp-box" title="王城耐久">
                 <span class="hp-icon" aria-hidden="true"><svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 8l8-5 8 5M4 8v8h12V8M8 16v-4h4v4M6 11h1M13 11h1"/></svg></span>
@@ -199,20 +209,20 @@
                   <span id="hud-keep-text" class="hp-text">1000 / 1000</span>
                 </div>
               </div>
-              <div class="hud-stat gold" title="黄金刀币">
-                <svg class="coin-svg-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="#eab338" stroke="#fff0b0" stroke-width="1.3"/><rect x="6.5" y="6.5" width="5" height="5" rx="0.6" fill="#2c2214" stroke="#ffe58f" stroke-width="0.9"/></svg>
+              <div class="hud-stat gold" title="局内军费：半两刀币">
+                <svg class="coin-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.6" fill="#eab338" stroke="#fff0b0" stroke-width="1.3"/><rect x="7.3" y="7.3" width="5.4" height="5.4" rx="0.6" fill="#2c2214" stroke="#ffe58f" stroke-width="0.9"/></svg>
                 <strong id="hud-gold">46</strong>
               </div>
+              <div id="hud-hero-respawn" class="hud-respawn-pill hidden" role="status">主公休整 8s</div>
             </div>
 
             <div class="hud-controls">
               <div class="hud-right">
                 <button id="btn-auto-battle" class="hud-icon-btn active" type="button" aria-pressed="true" title="当前为默认自动作战，点击一键切为手动亲自指挥">
-                  🤖 自动作战
+                  <svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 16V4h9l3 3v9H4zm3-8h6M7 11h4"/></svg><span class="auto-mode-txt">自动</span>
                 </button>
                 <button id="btn-speed" class="hud-icon-btn" type="button" title="切换倍速">1x</button>
-                <button id="btn-pause" class="hud-icon-btn" type="button" title="暂停" aria-label="暂停" aria-controls="modal-settings"><svg class="hud-svg-icon" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><rect x="4.5" y="3.5" width="3.2" height="11" rx="0.9"/><rect x="10.3" y="3.5" width="3.2" height="11" rx="0.9"/></svg></button>
-                <button id="btn-battle-settings" class="hud-icon-btn" type="button" title="战斗菜单" aria-label="战斗菜单" aria-controls="modal-settings"><svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 5h11M3.5 9h11M3.5 13h11"/></svg></button>
+                <button id="btn-pause" class="hud-icon-btn" type="button" title="暂停 / 战斗菜单 (Space)" aria-label="暂停与战斗菜单" aria-controls="modal-settings"><svg class="hud-svg-icon" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><rect x="4.5" y="3.5" width="3.2" height="11" rx="0.9"/><rect x="10.3" y="3.5" width="3.2" height="11" rx="0.9"/></svg></button>
               </div>
             </div>
             <div class="hud-sub-strip">
@@ -222,47 +232,54 @@
               </div>
             </div>
           </header>
-          <div id="action-spotlight" class="action-spotlight hidden">
-            <span id="action-spotlight-text" aria-live="polite"></span>
-            <button id="action-spotlight-dismiss" type="button" aria-label="跳过战斗指引">✕</button>
+
+          <!-- Unified Top Status/Event Flow (#075) -->
+          <div class="battle-event-stack">
+            <div id="boss-hp-bar" class="boss-hp-bar hidden">
+              <div class="boss-hp-head">
+                <span id="boss-hp-name">敌军统帅</span>
+                <span id="boss-hp-val">1000 / 1000</span>
+              </div>
+              <div class="boss-hp-track">
+                <div id="boss-hp-trail" class="boss-hp-trail" style="width: 100%"></div>
+                <div id="boss-hp-fill" class="boss-hp-fill" style="width: 100%"></div>
+              </div>
+            </div>
+            <div id="fever-pill" class="fever-pill hidden">战意沸腾 · 攻速+45% 爆币+50%</div>
+            <div id="action-spotlight" class="action-spotlight hidden">
+              <span id="action-spotlight-text" aria-live="polite"></span>
+              <button id="action-spotlight-dismiss" type="button" aria-label="跳过战斗指引">✕</button>
+            </div>
+            <section id="siege-ready-banner" class="siege-ready-banner hidden" aria-label="攻城诏令">
+              <strong>攻城诏令</strong>
+              <p id="siege-ready-message"></p>
+              <div class="siege-ready-actions">
+                <button id="btn-lead-siege" class="btn-grand-siege" type="button"><svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 17V3m0 1l11 3-11 4"/></svg> 亲率大军攻城</button>
+                <button id="btn-dismiss-siege" class="btn-mini-pill" type="button">暂缓</button>
+              </div>
+            </section>
+            <div id="cutin-banner" class="cutin-banner hidden">
+              <div id="cutin-tag" class="cutin-tag">主公无双</div>
+              <div id="cutin-title" class="cutin-title">白起 · 长平杀阵</div>
+              <div id="cutin-sub" class="cutin-sub"></div>
+            </div>
+            <div id="battle-toast" class="battle-toast hidden" role="status">
+              <span id="toast-tag" class="toast-tag">三十六计</span>
+              <span id="toast-msg" class="toast-msg"></span>
+            </div>
           </div>
         </div>
-        <section id="siege-ready-banner" class="siege-ready-banner hidden" aria-label="攻城诏令">
-          <strong>攻城诏令</strong>
-          <p id="siege-ready-message"></p>
-          <div class="siege-ready-actions">
-            <button id="btn-lead-siege" class="btn-grand-siege" type="button"><svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 17V3m0 1l11 3-11 4"/></svg> 亲率大军攻城</button>
-            <button id="btn-dismiss-siege" class="btn-mini-pill" type="button">暂缓</button>
-          </div>
-        </section>
 
-        <!-- Dedicated Boss General HP Bar -->
-        <div id="boss-hp-bar" class="boss-hp-bar hidden">
-          <div class="boss-hp-head">
-            <span id="boss-hp-name">👑 敌军统帅</span>
-            <span id="boss-hp-val">1000 / 1000</span>
-          </div>
-          <div class="boss-hp-track">
-            <div id="boss-hp-trail" class="boss-hp-trail" style="width: 100%"></div>
-            <div id="boss-hp-fill" class="boss-hp-fill" style="width: 100%"></div>
-          </div>
-        </div>
-
-        <!-- Dramatic Full-Width Cut-In Banner (Boss Arrival & Hero Musou Ultimate) -->
+        <!-- Dramatic Full-Width Cut-In Overlay (Hero Musou Ultimate) -->
         <div id="ult-cutin" aria-hidden="true">
           <div class="ult-ink-slash">
             <img id="ult-cutin-portrait" alt="">
             <strong id="ult-cutin-title"></strong>
           </div>
         </div>
-        <div id="cutin-banner" class="cutin-banner hidden">
-          <div id="cutin-tag" class="cutin-tag">主公无双</div>
-          <div id="cutin-title" class="cutin-title">白起 · 长平杀阵</div>
-          <div id="cutin-sub" class="cutin-sub"></div>
-        </div>
 
         <!-- Live Kill Combo Badge -->
-        <div id="hud-combo" class="hud-combo hidden">🔥 5 连斩</div>
+        <div id="hud-combo" class="hud-combo hidden">5 连斩</div>
 
         <!-- Interactive Tactical Minimap Radar (Click to gallop anywhere!) -->
         <div id="minimap-wrap" class="minimap-wrap" title="点击小地图快速策马驰援">
@@ -270,25 +287,19 @@
           <span class="minimap-caption">战局雷达</span>
         </div>
 
-        <!-- Floating Battle Toast -->
-        <div id="battle-toast" class="battle-toast hidden" role="status">
-          <span id="toast-tag" class="toast-tag">三十六计</span>
-          <span id="toast-msg" class="toast-msg"></span>
-        </div>
-
-        <!-- Quick Guide Hint (fades after first action) -->
+        <!-- Quick Guide Hint (fades after first action on desktop) -->
         <div id="hud-controls-hint" class="hud-controls-hint">
-          🕹️ 摇杆 / WASD / 点击地面骑马驰骋 · 靠近或点击金色地基筑城 · 摧毁 3 座敌营即大捷！
+          WASD / 方向键移动 · 点击高台筑城 · Q 无双 · E 机关 · 1-3 计策 · 摧毁全部敌营即大捷！
         </div>
 
         <!-- 3D World-Anchored Radial Build Wheel -->
         <div id="pad-radial-wheel" class="pad-radial-wheel hidden" role="group" aria-label="快捷环形筑城"></div>
 
-        <!-- Whiteout-Inspired Bottom-Left Main Quest Guide Pill -->
+        <!-- Main Quest Guide Pill (positioned cleanly above joystick on portrait #001) -->
         <button id="quest-guide-pill" class="quest-guide-pill hidden" type="button" aria-label="当前主线军令指引">
-          <span class="qgp-badge">🏯<i class="qgp-dot"></i></span>
+          <span class="qgp-badge"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 16V8.5H6.8V10.5H8.8V8.5H11.2V10.5H13.2V8.5H16V16H4Z" fill="#d9a452" stroke="#fff2b8" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 3.2L13.5 6.5H6.5L10 3.2Z" fill="#e04a3a"/></svg><i class="qgp-dot"></i></span>
           <span id="quest-guide-text" class="qgp-text">建造防御塔 (0/1)</span>
-          <span id="quest-guide-hand" class="qgp-hand" aria-hidden="true">👆</span>
+          <span id="quest-guide-hand" class="qgp-hand" aria-hidden="true">▸</span>
         </button>
 
         <!-- Context Build Pad Drawer -->
@@ -296,9 +307,9 @@
           <div class="pad-drawer-head">
             <div>
               <strong id="pad-drawer-title">崤山西高台</strong>
-              <span id="pad-drawer-elev" class="pad-elev-badge">⛰️ 高地 z=3 · 伤害+30% 射程+28%</span>
+              <span id="pad-drawer-elev" class="pad-elev-badge">高地 · 伤害+30% 射程+28%</span>
             </div>
-            <button id="btn-close-pad" class="pad-close-btn" type="button">✕</button>
+            <button id="btn-close-pad" class="pad-close-btn" type="button" aria-label="关闭塔基面板">✕</button>
           </div>
           <div id="pad-drawer-progress" class="pad-drawer-progress hidden">
             <div class="pdp-track"><div id="pad-drawer-progress-fill" class="pdp-fill"></div></div>
@@ -332,21 +343,42 @@
                 <span id="dialogue-text"></span>
               </span>
             </button>
-            <button id="dialogue-skip" type="button">跳过</button>
+            <button id="dialogue-skip" type="button">立即开战 ▸</button>
+            <div id="dialogue-progress" class="dialogue-progress" aria-hidden="true">
+              <div id="dialogue-progress-fill" class="dialogue-progress-fill"></div>
+            </div>
           </section>
           <section id="expand-drawer" class="pad-drawer expand-drawer hidden" aria-label="扩军发展">
             <div class="pad-drawer-head">
               <strong id="expand-city-level"></strong>
-              <button id="btn-close-expand" class="btn-mini-pill" type="button">关闭</button>
+              <button id="btn-close-expand" class="btn-mini-pill" type="button" aria-label="关闭扩军抽屉">关闭</button>
             </div>
             <p id="expand-economy-summary"></p>
             <div class="expand-actions">
-              <button type="button" data-recruit-squad="vanguard">🛡️ 征召步弩营 24🪙</button>
-              <button type="button" data-recruit-squad="cavalry_chariot">🐎 征召铁骑战车 42🪙</button>
-              <button type="button" data-recruit-squad="siege_corps">🚜 打造攻城重器 55🪙</button>
-              <button id="btn-city-prosperity" type="button">🏛️ 扩建王城</button>
-              <button id="btn-feast-army" type="button">🔥 犒赏三军 35🪙</button>
-              <button id="btn-forge-weapons" type="button">⚔️ 兵器锻造 Lv.0 → 1</button>
+              <button type="button" data-recruit-squad="vanguard">
+                <span class="ea-title"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3L15.8 5.6V10.5C15.8 13.8 13.4 16 10 17.2C6.6 16 4.2 13.8 4.2 10.5V5.6L10 3Z" fill="#2c6eb8" stroke="#ffe082" stroke-width="1.4" stroke-linejoin="round"/></svg> 征召步弩营</span>
+                <span class="ea-cost">24 刀币</span>
+              </button>
+              <button type="button" data-recruit-squad="cavalry_chariot">
+                <span class="ea-title"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5.5 14.5C6 10.8 7.8 9 10 7.8L9 5.5L12.5 4.5L15 7L13.5 8.5L14.5 10.8C12.5 11.2 11.8 12.6 12 14.5H5.5Z" fill="#d9a452" stroke="#fff0c4" stroke-width="1.2" stroke-linejoin="round"/><path d="M4 16.5H16" stroke="#ff8240" stroke-width="1.5" stroke-linecap="round"/></svg> 征召铁骑战车</span>
+                <span class="ea-cost">42 刀币</span>
+              </button>
+              <button type="button" data-recruit-squad="siege_corps">
+                <span class="ea-title"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 11.5H14.5L17 9.5L14.5 7.5H3.5V11.5Z" fill="#b87634" stroke="#ffe28a" stroke-width="1.2" stroke-linejoin="round"/><path d="M5.5 7.5L8 4.8H12.5L14 7.5" stroke="#d8c39c" stroke-width="1.3"/><circle cx="6.5" cy="14.5" r="2.2" fill="#4c3e30" stroke="#ffe082" stroke-width="1.2"/><circle cx="13.5" cy="14.5" r="2.2" fill="#4c3e30" stroke="#ffe082" stroke-width="1.2"/></svg> 打造攻城重器</span>
+                <span class="ea-cost">55 刀币</span>
+              </button>
+              <button id="btn-city-prosperity" type="button">
+                <span class="ea-title"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 16V8.5H6.8V10.5H8.8V8.5H11.2V10.5H13.2V8.5H16V16H4Z" fill="#6b5c4c" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M10 3.2L13.5 6.5H6.5L10 3.2Z" fill="#c9362b"/></svg> 扩建王城</span>
+                <span class="ea-cost">50 刀币</span>
+              </button>
+              <button id="btn-feast-army" type="button">
+                <span class="ea-title"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10.2 2.8C11.6 5.6 14.8 7.5 14.5 11.5C14.3 14.4 12.4 16.6 10 16.6C7.4 16.6 5.5 14.5 5.7 11.6C5.9 8.8 7.8 7.2 8.2 5.4C8.8 6.8 9.6 7.1 9.9 6C10.1 4.9 9.8 3.8 10.2 2.8Z" fill="#ff5e22" stroke="#ffe07a" stroke-width="1.2"/></svg> 犒赏三军</span>
+                <span class="ea-cost">35 刀币</span>
+              </button>
+              <button id="btn-forge-weapons" type="button">
+                <span class="ea-title"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 16L14.5 5.5M11.5 5H15V8.5M16 16L5.5 5.5M8.5 5H5V8.5" stroke="#ffe284" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg> 兵器锻造</span>
+                <span class="ea-cost">40 刀币</span>
+              </button>
             </div>
           </section>
           <div id="manual-command-bar" class="hidden" role="group" aria-label="手动指挥">
@@ -357,61 +389,42 @@
           </div>
           <div id="armory-popover" class="hidden" role="group" aria-label="军备">
             <div class="armory-actions">
-              <button id="btn-expand" class="btn-mini-pill" type="button" aria-controls="expand-drawer" aria-expanded="false"><span class="dock-long">🏛️ 扩军发展</span><span class="dock-compact">扩军</span></button>
               <button id="btn-counter-attack" class="btn-counter" type="button">
-                <span id="counter-attack-label" class="dock-long">⚔️ 调兵总攻</span><span id="counter-attack-compact" class="dock-compact">调兵</span>
+                <span id="counter-attack-label" class="dock-long">调兵总攻</span><span id="counter-attack-compact" class="dock-compact">调兵</span>
               </button>
               <button id="btn-battle-allusions" class="btn-mini-pill" type="button">
-                📚 典故(<span id="hud-allusion-count">0</span>)
+                典故(<span id="hud-allusion-count">0</span>)
               </button>
               <button id="btn-battle-swap-strat" class="btn-mini-pill" type="button">
-                📜 换计
+                换计 / 翻页
               </button>
               <button id="btn-battle-weapon" type="button" class="guide-link battle-weapon-badge" aria-label="切换主公神兵">神兵</button>
-              <button id="btn-toggle-grid" class="hud-icon-btn" type="button" title="显示战场高程网格">
-                <svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 14L7 6l3.5 5 2.5-3.5L15.5 14H2.5Z"/></svg> 高程
-              </button>
-              <button id="btn-quality" class="hud-icon-btn" type="button" title="切换高清/省电画质">
-                <svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 2.5L10.8 7.2L15.5 9L10.8 10.8L9 15.5L7.2 10.8L2.5 9L7.2 7.2L9 2.5Z"/></svg> 高清
-              </button>
-              <button id="btn-camera-mode" class="hud-icon-btn" type="button" aria-pressed="false" title="切换透视与等距视角"><svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5" width="9" height="8" rx="1.5"/><path d="M11.5 7.5L15.5 5.5v7l-4-2"/></svg> 透视</button>
-              <button id="btn-mute" class="hud-icon-btn" type="button" title="开关声音" aria-label="开关声音"><svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l4-3v10l-4-3H3V7Z"/><path d="M13 6.5a3.5 3.5 0 0 1 0 5"/></svg></button>
-              <button id="btn-back-lobby" class="hud-icon-btn" type="button" title="返回主营" aria-label="返回主营"><svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5L9 3.5l6 5M4.5 7.5V15h9V7.5"/></svg></button>
             </div>
             <nav class="tactic-tabs" aria-label="计策类别">
-              <button class="tactic-tab" type="button" data-tactic-tab="siege">⚔️ 攻城计</button>
-              <button class="tactic-tab" type="button" data-tactic-tab="defense">🛡️ 守城计</button>
-              <button class="tactic-tab" type="button" data-tactic-tab="stratagem">📜 36计</button>
+              <button class="tactic-tab" type="button" data-tactic-tab="siege">攻城计</button>
+              <button class="tactic-tab" type="button" data-tactic-tab="defense">守城计</button>
+              <button class="tactic-tab" type="button" data-tactic-tab="stratagem">36计</button>
+              <button id="btn-tactic-page" class="tactic-page-btn hidden" type="button" title="切换计策页码">翻页 1/2</button>
             </nav>
             <div class="armory-telemetry">
-              <div class="hud-stat camps" title="剩余敌国前哨营寨（全毁即大胜）">
-                ⛺ 敌营 <strong id="hud-camps">3/3</strong>
-              </div>
-              <button id="btn-next-wave" class="hud-rush-btn" type="button">⚡ 立刻来敌</button>
               <div id="hud-fortress-state" class="fortress-state"></div>
-              <div id="hud-auto-intent" class="auto-intent-pill">🤖 智能规划：搜集刀币与抢筑高台</div>
+              <div id="hud-auto-intent" class="auto-intent-pill">智能规划：搜集刀币与抢筑高台</div>
               <div id="hud-endless-mutator" class="hud-mutator hidden"></div>
               <div id="hud-bonds" class="hud-bonds-inline"></div>
             </div>
-            <div hidden>
-              <button class="btn-mini-pill" id="btn-armory-allusions" type="button">📚 百典图鉴</button>
-              <button class="btn-mini-pill" id="btn-armory-stratagems" type="button">📜 更换计策</button>
-              <button class="btn-mini-pill" id="btn-armory-weapon" type="button">⚔️ 切换神兵</button>
-              <button class="btn-mini-pill" id="btn-armory-grid" type="button" aria-pressed="false">⛰️ 高程</button>
-              <button class="btn-mini-pill" id="btn-armory-quality" type="button">✨高清</button>
-            </div>
           </div>
           <div class="dock-top-row">
-            <button id="btn-quick-build" class="btn-quick-build" type="button" title="傻瓜式一键在最优位置建塔或升级">
-              <span id="quick-build-label" class="dock-long">⚡ 一键建/升</span><span class="dock-compact">一键建/升</span>
+            <button id="btn-quick-build" class="btn-quick-build" type="button" title="智能一键在最优位置建塔或升级">
+              <span id="quick-build-label" class="dock-long">一键建/升</span><span class="dock-compact">建/升</span>
             </button>
-            <button id="btn-grand-siege" class="btn-grand-siege" type="button">⚑ 攻城大军 · 36🪙</button>
+            <button id="btn-grand-siege" class="btn-grand-siege" type="button">攻城大军 · 36刀币</button>
+            <button id="btn-expand" class="btn-mini-pill" type="button" aria-controls="expand-drawer" aria-expanded="false"><span class="dock-long">扩军</span><span class="dock-compact">扩军</span></button>
             <button id="btn-armory-pop" class="btn-mini-pill" type="button" aria-controls="armory-popover" aria-expanded="false"><svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 2l6 3v5c0 4-2.6 6.8-6 8-3.4-1.2-6-4-6-8V5l6-3z"/></svg> 军备</button>
           </div>
           <div class="dock-bottom-row">
             <button id="btn-ult" class="hero-ult-btn" type="button" title="快捷键 Q 施放主公无双大招">
               <span class="sb-key">Q</span>
-              <span id="ult-icon" class="sb-icon">🩸</span>
+              <span id="ult-icon" class="sb-icon"></span>
               <span id="ult-name" class="sb-name">长平杀阵</span>
               <div class="ult-bar-track"><div id="ult-bar-fill" class="ult-bar-fill" style="width: 55%"></div></div>
               <span id="ult-pct" class="sb-cost">55%</span>
@@ -422,14 +435,14 @@
       </section>
 
       <!-- ==================== MODAL: 36 STRATAGEMS ==================== -->
-      <div id="modal-stratagems" class="modal-overlay hidden">
+      <div id="modal-stratagems" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="stratagems-modal-title">
         <div class="modal-card modal-wide">
           <div class="modal-header">
             <div>
-              <h2>📜 三十六计兵法库 · 全36计</h2>
+              <h2 id="stratagems-modal-title" class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4.5" y="3.5" width="11" height="13" rx="1.6" fill="#463322" stroke="#ffe082" stroke-width="1.3"/><path d="M7.2 7H12.8M7.2 10H12.8M7.2 13H11" stroke="#9ef2ff" stroke-width="1.4" stroke-linecap="round"/></svg> 三十六计兵法库 · 全36计</h2>
               <p class="modal-sub">任选 3 计配装上阵，战局中可随时切换！每计均具独立 3D 战场特效</p>
             </div>
-            <button class="modal-close" data-close-modal="modal-stratagems" type="button">✕</button>
+            <button class="modal-close" data-close-modal="modal-stratagems" type="button" aria-label="关闭">✕</button>
           </div>
 
           <div class="slot-selector-bar">
@@ -443,17 +456,19 @@
       </div>
 
       <!-- ==================== MODAL: 100 ALLUSIONS CODEX ==================== -->
-      <div id="modal-allusions" class="modal-overlay hidden">
+      <div id="modal-allusions" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="allusions-modal-title">
         <div class="modal-card modal-wide">
           <div class="modal-header">
             <div>
-              <h2>📚 春秋战国 · 百大典故图鉴</h2>
+              <h2 id="allusions-modal-title" class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 4.8C6 4 8.2 4.5 10 5.8C11.8 4.5 14 4 16.5 4.8V15.2C14 14.4 11.8 14.9 10 16.2C8.2 14.9 6 14.4 3.5 15.2V4.8Z" fill="#3a2c20" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M10 5.8V16.2" stroke="#f0c86e" stroke-width="1.2"/></svg> 春秋战国 · 百大典故图鉴</h2>
               <p class="modal-sub" id="codex-progress-text">
-                每波战后三选一抽卡习得典故，凑齐 3/6 件激活强力羁绊！
+                每波战后三选一抽卡习得典故，凑齐 2/3/6 件激活强力羁绊！
               </p>
             </div>
-            <button class="modal-close" data-close-modal="modal-allusions" type="button">✕</button>
+            <button class="modal-close" data-close-modal="modal-allusions" type="button" aria-label="关闭">✕</button>
           </div>
+
+          <div id="allusion-milestones-bar" class="milestones-bar"></div>
 
           <div class="codex-toolbar">
             <div id="allusion-bond-tabs" class="filter-tabs"></div>
@@ -464,6 +479,7 @@
               placeholder="搜索典故（如：商鞅、完璧归赵、田单火牛…）"
             />
           </div>
+          <div id="allusion-sub-filters" class="filter-tabs sub-filter-tabs"></div>
 
           <div id="allusion-bond-summary" class="bond-summary-bar"></div>
           <div id="allusion-grid" class="codex-grid allusion-grid"></div>
@@ -475,13 +491,19 @@
         <h2 id="edict-title">军令三选一 · 战局构筑</h2>
         <div id="edict-choices"></div>
       </dialog>
-      <div id="modal-draft" class="modal-overlay hidden">
+      <div id="modal-draft" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="draft-modal-title">
         <div class="modal-card modal-draft-card">
           <div class="modal-header center">
             <div>
               <span class="badge-pill gold">波次凯旋 · 典故三选一</span>
-              <h2>择一战国典故，敕令三军！</h2>
-              <p class="modal-sub" id="draft-countdown-sub">点亮新典故永久收录百典图鉴（6 秒后自动选【⭐ 推荐】）</p>
+              <h2 id="draft-modal-title">择一战国典故，敕令三军！</h2>
+              <div class="draft-timer-controls">
+                <p class="modal-sub" id="draft-countdown-sub">点亮新典故永久收录百典图鉴</p>
+                <button id="btn-draft-pause" class="btn-mini-pill draft-pause-btn hidden" type="button" aria-pressed="false">暂停选卡</button>
+              </div>
+              <div id="draft-timer-bar" class="draft-timer-bar hidden" aria-hidden="true">
+                <div id="draft-timer-fill" class="draft-timer-fill"></div>
+              </div>
             </div>
           </div>
           <div id="draft-cards" class="draft-cards"></div>
@@ -489,26 +511,26 @@
       </div>
 
       <!-- ==================== MODAL: PERMANENT TECH SHOP ==================== -->
-      <div id="modal-tech" class="modal-overlay hidden">
+      <div id="modal-tech" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tech-modal-title">
         <div class="modal-card">
           <div class="modal-header">
             <div>
-              <h2>⚖️ 商鞅变法 · 永久科技馆</h2>
+              <h2 id="tech-modal-title" class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.5V16M5 6.5H15M6.5 16H13.5" stroke="#ffe082" stroke-width="1.5" stroke-linecap="round"/><path d="M5 6.5L3.2 11.2H6.8L5 6.5ZM15 6.5L13.2 11.2H16.8L15 6.5Z" fill="#b88836" stroke="#fff0b8" stroke-width="1.1" stroke-linejoin="round"/></svg> 商鞅变法 · 永久科技馆</h2>
               <p class="modal-sub">
-                当前和氏璧：<strong id="tech-jade-val" class="gold-text">150</strong> 🪙
+                当前和氏璧：<svg class="ui-svg-icon jade-bi-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.4" fill="#2d9d78" stroke="#c8ffe8" stroke-width="1.4"/><circle cx="10" cy="10" r="2.7" fill="#18221c" stroke="#ffe48f" stroke-width="1.1"/></svg> <strong id="tech-jade-val" class="gold-text">150</strong>
               </p>
             </div>
-            <button class="modal-close" data-close-modal="modal-tech" type="button">✕</button>
+            <button class="modal-close" data-close-modal="modal-tech" type="button" aria-label="关闭">✕</button>
           </div>
           <div id="tech-list" class="tech-list"></div>
         </div>
       </div>
 
-      <!-- ==================== MODAL: BATTLE RESULT ==================== -->
+      <!-- ==================== MODAL: RANKS ==================== -->
       <div id="modal-ranks" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ranks-title">
         <div class="modal-card modal-wide">
           <div class="modal-header">
-            <h2 id="ranks-title">🎖️ 爵位牌匾</h2>
+            <h2 id="ranks-title" class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5L16 5.8V13.8L10 17.5L4 13.8V5.8L10 2.5Z" fill="#9c2a22" stroke="#ffe082" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="10" r="3.2" fill="#ffd966"/></svg> 二十等军功爵位</h2>
             <button class="modal-close" data-close-modal="modal-ranks" type="button" aria-label="关闭">✕</button>
           </div>
           <div class="rank-summary">
@@ -517,23 +539,36 @@
             <progress id="rank-progress" max="100" value="0"></progress>
             <p id="rank-buffs"></p>
           </div>
+          <div id="rank-milestones-bar" class="milestones-bar"></div>
           <ol id="rank-grid" class="rank-grid" aria-label="二十等军功爵"></ol>
         </div>
       </div>
 
+      <!-- ==================== MODAL: SETTINGS & BATTLE MENU ==================== -->
       <div id="modal-settings" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div class="modal-card settings-card">
           <div class="modal-header">
-            <h2 id="settings-title">⚙️ 游戏设置</h2>
+            <h2 id="settings-title" class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="3" stroke="#ffe082" stroke-width="1.5"/><path d="M10 2.8V4.8M10 15.2V17.2M2.8 10H4.8M15.2 10H17.2M4.9 4.9L6.3 6.3M13.7 13.7L15.1 15.1M15.1 4.9L13.7 6.3M6.3 13.7L4.9 15.1" stroke="#ffe082" stroke-width="1.5" stroke-linecap="round"/></svg> 游戏设置与战局菜单</h2>
             <button id="btn-close-settings" class="modal-close" type="button" aria-label="关闭">✕</button>
           </div>
           <div class="settings-actions hidden" id="settings-battle-actions">
-            <button type="button" id="btn-settings-resume">▶ 继续战斗</button>
-            <button type="button" id="btn-settings-restart">🔄 重开本关</button>
-            <button type="button" id="btn-settings-lobby">🏠 返回主营</button>
+            <button type="button" id="btn-settings-resume">继续战斗</button>
+            <button type="button" id="btn-settings-restart">重开本关</button>
+            <button type="button" id="btn-settings-lobby">返回主营</button>
+          </div>
+          <div class="settings-battle-tools hidden" id="settings-battle-tools">
+            <button id="btn-auto-upgrade" class="hud-icon-btn active" type="button" aria-pressed="true" title="开关自动筑城与征兵（关闭后保留刀币手动建造）">自动筑城：开</button>
+            <button id="btn-toggle-grid" class="hud-icon-btn" type="button" aria-pressed="false" title="显示战场高程网格">
+              <svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 14L7 6l3.5 5 2.5-3.5L15.5 14H2.5Z"/></svg> 高程网格
+            </button>
+            <button id="btn-quality" class="hud-icon-btn" type="button" title="切换高清/省电画质">
+              <svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 2.5L10.8 7.2L15.5 9L10.8 10.8L9 15.5L7.2 10.8L2.5 9L7.2 7.2L9 2.5Z"/></svg> 高清
+            </button>
+            <button id="btn-camera-mode" class="hud-icon-btn" type="button" aria-pressed="false" title="切换透视与等距视角"><svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5" width="9" height="8" rx="1.5"/><path d="M11.5 7.5L15.5 5.5v7l-4-2"/></svg> 透视</button>
+            <button id="btn-mute" class="hud-icon-btn" type="button" aria-pressed="false" title="开关声音" aria-label="开关声音"><svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l4-3v10l-4-3H3V7Z"/><path d="M13 6.5a3.5 3.5 0 0 1 0 5"/></svg> 声音</button>
           </div>
           <details id="settings-controls" open>
-            <summary>⚙️ 音量与画面设置</summary>
+            <summary>音量与画面设置</summary>
             <label>主音量 <input type="range" id="masterVolume" min="0" max="1" step="0.01"></label>
             <label>背景音乐 <input type="range" id="bgmVolume" min="0" max="1" step="0.01"></label>
             <label>音效 <input type="range" id="sfxVolume" min="0" max="1" step="0.01"></label>
@@ -541,39 +576,59 @@
             <label>伤害数字 <input type="checkbox" id="showDamageNumbers"></label>
             <label>记住作战模式 <input type="checkbox" id="rememberBattleMode"></label>
           </details>
+          <details id="settings-hotkeys">
+            <summary>桌面端键盘快捷键一览</summary>
+            <dl id="settings-hotkey-list" class="hotkey-legend"></dl>
+          </details>
           <footer class="settings-footer"><span>v6.0.0</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
         </div>
       </div>
+
+      <!-- ==================== MODAL: CLOUD & SAVE TRANSFER ==================== -->
       <div id="modal-save-transfer" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-transfer-title">
         <div class="modal-card save-transfer-card">
           <div class="modal-header">
-            <h2 id="save-transfer-title">💾 跨设备存档</h2>
+            <h2 id="save-transfer-title" class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 3.8H13.2L15.8 6.4V16.2H4.5V3.8Z" fill="#342b22" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.2 3.8V7.8H12.2V3.8M6.8 16.2V11.5H13.2V16.2" stroke="#ffd878" stroke-width="1.2"/></svg> 跨设备云存档</h2>
             <button class="modal-close" data-close-modal="modal-save-transfer" type="button" aria-label="关闭">✕</button>
           </div>
-          <label for="cloud-player-id">云存档编号（换设备时填写原编号）</label>
-          <input id="cloud-player-id" spellcheck="false" autocapitalize="off" maxlength="36" autocomplete="off">
-          <div class="result-actions">
-            <button id="btn-copy-cloud-id" class="btn-secondary" type="button">📋 复制编号</button>
-            <button id="btn-cloud-backup" class="btn-secondary" type="button">☁️ 云端备份</button>
-            <button id="btn-cloud-restore" class="btn-secondary" type="button">☁️ 云端恢复</button>
+          <div class="save-section-box">
+            <label for="cloud-player-id">本机云存档编号（只读 · 用于跨设备找回）</label>
+            <input id="cloud-player-id" readonly spellcheck="false" autocomplete="off">
+            <p id="cloud-last-sync" class="modal-sub"></p>
+            <div class="result-actions">
+              <button id="btn-copy-cloud-id" class="btn-secondary" type="button">复制本机编号</button>
+              <button id="btn-cloud-backup" class="btn-secondary" type="button">立即云端备份</button>
+            </div>
+          </div>
+          <div class="save-section-box">
+            <label for="cloud-restore-id">恢复其他设备云存档（粘贴原设备编号）</label>
+            <input id="cloud-restore-id" placeholder="粘贴原设备 32~36 位云存档编号…" spellcheck="false" autocapitalize="off" maxlength="36" autocomplete="off">
+            <div class="result-actions">
+              <button id="btn-cloud-restore" class="btn-secondary" type="button">读取并预览恢复</button>
+              <button id="btn-undo-restore" class="btn-secondary hidden" type="button">撤销上次恢复</button>
+            </div>
           </div>
           <p id="cloud-save-status" role="status"></p>
-          <label for="save-transfer-code">粘贴要恢复的存档码。导入会替换当前存档。</label>
-          <textarea id="save-transfer-code" rows="5" spellcheck="false" autocapitalize="off" maxlength="65536"></textarea>
-          <div class="result-actions">
-            <button id="btn-copy-save-code" class="btn-secondary" type="button">📋 复制存档码</button>
-            <button id="btn-import-save-code" class="btn-secondary" type="button">📥 导入恢复存档</button>
+          <div class="save-section-box">
+            <label for="save-transfer-code">离线存档码（自动忽略换行与空格 · 导入前会预览确认）</label>
+            <textarea id="save-transfer-code" rows="4" spellcheck="false" autocapitalize="off" maxlength="65536"></textarea>
+            <div class="result-actions">
+              <button id="btn-copy-save-code" class="btn-secondary" type="button">复制存档码</button>
+              <button id="btn-import-save-code" class="btn-secondary" type="button">预览并导入存档</button>
+            </div>
           </div>
         </div>
       </div>
 
+      <!-- ==================== DIALOG: LEADERBOARD ==================== -->
       <dialog id="leaderboard-modal" aria-labelledby="leaderboard-title">
         <div class="modal-header">
-          <h2 id="leaderboard-title">🏆 全服榜单</h2>
+          <h2 id="leaderboard-title" class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6 4.5H14V9.5C14 11.8 12.2 13.5 10 13.5C7.8 13.5 6 11.8 6 9.5V4.5Z" fill="#d99e2e" stroke="#fff2b8" stroke-width="1.3"/><path d="M6 6H3.8C3.8 8.2 4.6 9.5 6 9.5M14 6H16.2C16.2 8.2 15.4 9.5 14 9.5M10 13.5V16M7 16H13" stroke="#ffe082" stroke-width="1.4" stroke-linecap="round"/></svg> 全服榜单</h2>
           <form method="dialog"><button class="modal-close" type="submit" aria-label="关闭">✕</button></form>
         </div>
         <div class="leaderboard-tabs" role="group" aria-label="榜单">
-          <button class="btn-secondary" type="button" data-board="stages1to3" aria-pressed="true">前三关三星榜</button>
+          <button class="btn-secondary" type="button" data-board="stages1to3" aria-pressed="true">前三关总分榜</button>
+          <button class="btn-secondary" type="button" data-board="weekly" aria-pressed="false">周赛竞速榜</button>
           <button class="btn-secondary" type="button" data-board="endless" aria-pressed="false">无尽斩将榜</button>
         </div>
         <div class="leaderboard-profile">
@@ -584,95 +639,112 @@
         <p id="leaderboard-status" role="status"></p>
         <div class="leaderboard-results" tabindex="0" aria-label="排名">
           <table>
-            <thead><tr><th scope="col">名次</th><th scope="col">主公</th><th scope="col">得分</th><th scope="col">星数</th><th scope="col">用时</th></tr></thead>
+            <thead id="leaderboard-head"><tr><th scope="col">名次</th><th scope="col">主公</th><th scope="col">名将</th><th scope="col">得分</th><th scope="col">星数</th><th scope="col">用时</th></tr></thead>
             <tbody id="leaderboard-entries"></tbody>
           </table>
         </div>
+        <div id="leaderboard-self-bar" class="leaderboard-self-bar hidden"></div>
       </dialog>
 
-      <div id="modal-result" class="modal-overlay hidden">
+      <!-- ==================== MODAL: BATTLE RESULT ==================== -->
+      <div id="modal-result" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="result-banner">
         <div class="modal-card result-card">
           <div class="result-seal-wrap">
             <span id="result-victory-seal" class="victory-seal" aria-hidden="true">大捷</span>
             <div class="result-banner" id="result-banner">大捷 · 荡平六国敌营</div>
           </div>
           <p class="result-sub" id="result-sub">王城岿然不动，三军凯旋而归！</p>
+          <div id="result-challenge-card" class="result-challenge-card hidden"></div>
           <div id="result-rank-up" class="result-rank-up hidden"></div>
           <div id="result-star-hint" class="result-star-hint hidden"></div>
-          <blockquote id="result-narrative-quote" class="hidden"></blockquote>
           <div id="result-stats" class="result-stats"></div>
-          <p id="result-synergies" class="result-synergies hidden"></p>
+          <details id="result-details-fold" class="result-details-fold">
+            <summary>详细战报与将领评语</summary>
+            <blockquote id="result-narrative-quote" class="hidden"></blockquote>
+            <div id="result-stats-secondary" class="result-stats result-stats-secondary"></div>
+            <p id="result-synergies" class="result-synergies hidden"></p>
+          </details>
           <div id="result-next-teaser" class="result-next-teaser hidden"></div>
           <textarea id="result-share-summary" class="result-share-summary hidden" aria-label="战报摘要" readonly></textarea>
           <div class="result-actions">
-            <button id="btn-next-stage" class="btn-primary-hero result-cta-full hidden" type="button">🚩 挑战下一关</button>
+            <button id="btn-next-stage" class="btn-primary-hero result-cta-full hidden" type="button">挑战下一关</button>
             <div class="result-actions-main">
-              <button id="btn-retry-battle" class="btn-primary-hero" type="button">⚔️ 再战本关</button>
-              <button id="btn-result-powerup" class="btn-secondary result-powerup-cta hidden" type="button">🐅 立刻抽神兵</button>
+              <button id="btn-retry-battle" class="btn-primary-hero" type="button">再战本关</button>
+              <button id="btn-result-powerup" class="btn-secondary result-powerup-cta hidden" type="button">立刻抽神兵</button>
               <button id="btn-result-lobby" class="btn-secondary" type="button">返回主营</button>
             </div>
-            <div class="result-actions-utils">
-              <button id="btn-result-leaderboard" class="btn-secondary hidden" type="button" aria-haspopup="dialog">🏆 全服榜</button>
-              <button id="btn-share-poster" class="btn-secondary hidden" type="button">🖼️ 战报海报</button>
-              <button id="btn-copy-poster" class="btn-secondary hidden" type="button">📋 复制摘要</button>
-              <button id="btn-copy-challenge" class="btn-secondary hidden" type="button">🤝 同局挑战</button>
-              <button id="btn-export-replay" class="btn-secondary" type="button">📜 导出战报</button>
-            </div>
+            <details class="result-share-fold">
+              <summary>战报分享 · 榜单 · 回放导出</summary>
+              <div class="result-actions-utils">
+                <button id="btn-result-leaderboard" class="btn-secondary hidden" type="button" aria-haspopup="dialog">全服榜</button>
+                <button id="btn-share-poster" class="btn-secondary hidden" type="button">战报海报</button>
+                <button id="btn-copy-poster" class="btn-secondary hidden" type="button">复制摘要</button>
+                <button id="btn-copy-challenge" class="btn-secondary hidden" type="button">同局挑战</button>
+                <button id="btn-export-replay" class="btn-secondary" type="button">📜 导出战报</button>
+              </div>
+            </details>
           </div>
           <img id="poster-preview-img" class="hidden" alt="大捷战报预览" width="720" height="1080">
         </div>
       </div>
 
-      <!-- ==================== MODAL: 10 CAMPAIGN STAGES ==================== -->
-      <div id="modal-campaigns" class="modal-overlay hidden">
+      <!-- ==================== MODAL: 50 CAMPAIGN STAGES ==================== -->
+      <div id="modal-campaigns" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="campaigns-modal-title">
         <div class="modal-card modal-wide">
           <div class="modal-header">
             <div>
-              <h2>🗺️ 战国战役 · 五十关征战图</h2>
-              <p class="modal-sub">涵盖春原、金秋、海滨、石峡、太行冬雪、赤土黄昏与咸阳终极决战（共 30 星）</p>
+              <h2 id="campaigns-modal-title" class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 5.2L7.8 3.8L12.2 5.4L16.5 4V14.8L12.2 16.2L7.8 14.6L3.5 16V5.2Z" fill="#3a4a38" stroke="#ffe082" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.8 3.8V14.6M12.2 5.4V16.2" stroke="#d8c39c" stroke-width="1.1"/></svg> 战国战役 · 五十关征战图</h2>
+              <p class="modal-sub" id="campaigns-modal-sub">涵盖春原、金秋、海滨、石峡、太行冬雪与咸阳终极决战（共 150 星）</p>
             </div>
-            <button class="modal-close" data-close-modal="modal-campaigns" type="button">✕</button>
+            <button class="modal-close" data-close-modal="modal-campaigns" type="button" aria-label="关闭">✕</button>
           </div>
           <nav id="campaign-modal-chapters" class="chapter-tabs" aria-label="战役章节"></nav>
           <div id="campaign-modal-grid" class="codex-grid campaign-modal-grid"></div>
         </div>
       </div>
 
-      <!-- ==================== MODAL: 12 ACHIEVEMENTS ==================== -->
-      <div id="modal-achievements" class="modal-overlay hidden">
+      <!-- ==================== MODAL: ACHIEVEMENTS ==================== -->
+      <div id="modal-achievements" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="achievements-modal-title">
         <div class="modal-card modal-wide">
           <div class="modal-header">
             <div>
-              <h2>🎖️ 战国军功勋章（12 项商业成就）</h2>
-              <p class="modal-sub">达成军功即可领取丰厚和氏璧赏赐，强化商鞅变法科技！</p>
+              <h2 id="achievements-modal-title" class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5L16 5.8V13.8L10 17.5L4 13.8V5.8L10 2.5Z" fill="#9c2a22" stroke="#ffe082" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="10" r="3.2" fill="#ffd966"/></svg> <span id="achievements-title-text">战国军功勋章</span></h2>
+              <p class="modal-sub">达成军功伟业即可领取丰厚和氏璧与虎符赏赐，强化商鞅变法科技！</p>
             </div>
-            <button class="modal-close" data-close-modal="modal-achievements" type="button">✕</button>
+            <button class="modal-close" data-close-modal="modal-achievements" type="button" aria-label="关闭">✕</button>
           </div>
           <div id="achievements-grid" class="codex-grid"></div>
         </div>
       </div>
 
       <!-- ==================== MODAL: 16 WARRING RELICS GACHA ==================== -->
-      <div id="modal-relics" class="modal-overlay hidden">
+      <div id="modal-relics" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="relics-modal-title">
         <div class="modal-card modal-wide">
           <div class="modal-header">
             <div>
-              <h2>🎰 战国名宝阁 · 虎符寻宝（16 件传世神兵）</h2>
+              <h2 id="relics-modal-title" class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 8.5H15.5V15.5C15.5 16.3 14.8 17 14 17H6C5.2 17 4.5 16.3 4.5 15.5V8.5Z" fill="#8b3222" stroke="#ffe082" stroke-width="1.3"/><path d="M3.5 8.5L5.5 5H14.5L16.5 8.5H3.5Z" fill="#c88a28" stroke="#fff2b8" stroke-width="1.2" stroke-linejoin="round"/><circle cx="10" cy="12" r="1.8" fill="#fff099"/></svg> 战国名宝阁 · 虎符寻宝（16 件传世神兵）</h2>
               <p class="modal-sub">
-                持有虎符：<strong id="relic-tickets-val" class="gold-text">5</strong> 🐅 ｜
-                和氏璧：<strong id="relic-jade-val" class="gold-text">150</strong> 🪙 ｜
-                所有名宝永久叠加全军属性，重复自动升星（最高 5★）！
+                持有虎符：<strong id="relic-tickets-val" class="gold-text">5</strong> ｜
+                和氏璧：<strong id="relic-jade-val" class="gold-text">150</strong> ｜
+                名宝精粹：<strong id="relic-essence-val" class="gold-text">0</strong>
               </p>
             </div>
-            <button class="modal-close" data-close-modal="modal-relics" type="button">✕</button>
+            <button class="modal-close" data-close-modal="modal-relics" type="button" aria-label="关闭">✕</button>
           </div>
+
+          <div id="relic-pity-bar" class="relic-pity-bar"></div>
+          <details id="relic-rates-disclosure" class="relic-rates-disclosure">
+            <summary>概率公示、保底规则与溢出转化说明</summary>
+            <div id="relic-rates-body" class="relic-rates-body"></div>
+          </details>
+          <div id="relic-totals-bar" class="relic-totals-bar"></div>
 
           <div class="gacha-actions">
             <button id="btn-pull-1" class="btn-secondary" type="button">
-              🐅 单次寻宝（1 虎符 或 100🪙）
+              单次寻宝（1 虎符）
             </button>
             <button id="btn-pull-5" class="btn-primary-hero gacha-5-btn" type="button">
-              ✨ 虎符五连抽（5 虎符 或 450🪙 · 必出珍宝以上！）
+              虎符五连抽（5 虎符 · 必出珍宝以上！）
             </button>
           </div>
 
@@ -686,13 +758,17 @@
         <div class="modal-card">
           <div class="modal-header">
             <div>
-              <h2 id="quests-title">📋 军令赏</h2>
+              <h2 id="quests-title" class="catalog-icon-head"><svg class="ui-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4.5" y="4" width="11" height="12.5" rx="1.6" fill="#3a281e" stroke="#ffe082" stroke-width="1.3"/><path d="M7.5 3H12.5V5.2H7.5V3Z" fill="#d99a32"/><path d="M7.2 8.5L9 10.3L12.8 6.8M7.2 13H12.8" stroke="#9ef5c8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> 军令赏</h2>
               <p class="modal-sub">每日零点自动刷新，满 100 活跃必得 +200 和氏璧 + 3 虎符！</p>
             </div>
-            <button class="modal-close" data-close-modal="quests-modal" type="button">✕</button>
+            <button class="modal-close" data-close-modal="quests-modal" type="button" aria-label="关闭">✕</button>
           </div>
 
           <section class="check-in" aria-label="七日签到">
+            <div class="check-in-head">
+              <strong id="check-in-cycle-title">首周七日军饷（断签不清零）</strong>
+              <span id="check-in-cycle-hint" class="section-tip">第 7 日必得绝世名宝！</span>
+            </div>
             <ol id="check-in-days" class="check-in-days"></ol>
             <button id="btn-claim-check-in" class="cc-equip-btn" type="button">领取签到</button>
           </section>
@@ -702,11 +778,26 @@
               <div class="acb-track"><div id="daily-act-fill" class="acb-fill" style="width: 0%"></div></div>
             </div>
             <button id="btn-claim-grand-chest" class="cc-equip-btn" type="button" disabled>
-              🏆 领取 100 活跃金箱
+              领取 100 活跃金箱
             </button>
           </div>
 
           <div id="daily-quests-list" class="tech-list"></div>
+        </div>
+      </div>
+
+      <!-- ==================== MODAL: CONFIRMATION DIALOG (#072, #109, #127, #128) ==================== -->
+      <div id="modal-confirm" class="modal-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+        <div class="modal-card confirm-card">
+          <div class="modal-header">
+            <h2 id="confirm-title">确认操作</h2>
+            <button id="btn-confirm-close" class="modal-close" type="button" aria-label="关闭">✕</button>
+          </div>
+          <div id="confirm-body" class="confirm-body"></div>
+          <div class="result-actions confirm-actions">
+            <button id="btn-confirm-cancel" class="btn-secondary" type="button">取消</button>
+            <button id="btn-confirm-ok" class="btn-primary-hero" type="button">确认</button>
+          </div>
         </div>
       </div>
 

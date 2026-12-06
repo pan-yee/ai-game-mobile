@@ -125,6 +125,17 @@
       ],
       "summary": "营兵披金甲，友军每斩一敌修复王城 12 点耐久。",
       "rarity": "legendary"
+    },
+    {
+      "id": "wealth_and_guile",
+      "name": "富国强谋",
+      "icon": "💎",
+      "pair": [
+        "gold_harvest",
+        "stratagem_master"
+      ],
+      "summary": "施展三十六计与战法返还 30% 刀币，并触发 5 秒双倍掉币。",
+      "rarity": "legendary"
     }
   ]
 }

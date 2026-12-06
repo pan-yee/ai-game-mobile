@@ -28,10 +28,10 @@ describe('Wave 16 226-entry catalog enrichment registry', () => {
     expect(unique.size).toBe(16);
   });
 
-  it('provides unique valid SVGs for all 12 Achievements, 4 Tech Trees, 4 Keep Skins, and 4 Daily Quests', () => {
-    expect(ACHIEVEMENTS).toHaveLength(12);
+  it('provides unique valid SVGs for all 33 Achievements, 4 Tech Trees, 4 Keep Skins, and 7 Daily Quests', () => {
+    expect(ACHIEVEMENTS).toHaveLength(33);
     const achSet = new Set(ACHIEVEMENTS.map(a => getAchievementSvg(a.id)));
-    expect(achSet.size).toBe(12);
+    expect(achSet.size).toBe(33);
 
     expect(TECH_CONFIG).toHaveLength(4);
     const techSet = new Set(TECH_CONFIG.map(t => getTechSvg(t.key)));
@@ -41,7 +41,7 @@ describe('Wave 16 226-entry catalog enrichment registry', () => {
     const skinSet = new Set(KEEP_SKINS.map(s => getKeepSkinSvg(s.id)));
     expect(skinSet.size).toBe(4);
 
-    expect(DAILY_QUESTS).toHaveLength(4);
+    expect(DAILY_QUESTS).toHaveLength(7);
     for (const q of DAILY_QUESTS) expect(getQuestSvg(q.id)).toContain('<svg ');
   });
 

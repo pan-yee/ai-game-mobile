@@ -48,8 +48,10 @@ export {
 export {
   computeElevationAdvantage,
   MAX_GRID_TOWER_LEVEL,
+  TOWER_BASE_STATS,
   WardspireTowerManager,
   type ElevationAdvantage,
+  type GridTowerBaseStat,
   type GridTowerKind,
   type GridTowerSnapshot,
   type GridTowerSpec,

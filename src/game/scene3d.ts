@@ -24,7 +24,7 @@ import { getBridgeSurfaceHeight, isPointInWater, resolveWaterStep } from './wate
 import type { GraphicsQuality } from './storage.ts';
 import { hasGoldenRankInsignia } from './ranks20';
 import {
-  buildFireOx, buildHeroWeapon, buildMountedWarringGeneral, buildTaxCaravan3D, buildHillBastion, buildWarringUnit, factionGlyph,
+  buildFireOx, buildGlbTowerTurret, buildHeroWeapon, buildMountedWarringGeneral, buildTaxCaravan3D, buildHillBastion, buildWarringUnit, factionGlyph,
   buildCourtyardTerrace, buildEnemyCampPlinth, buildTreasureChest, buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep, buildStageTrapBeacon,
   buildWarringSceneTerrain, buildOilBarrel3D, clearScenePropGroup, texturedStone, updateAnimatedSceneProps,
   disposeOwnedPropGeometry, type AnimatedSceneProp, type SculptedTreePlacement, type UnitRig, type VisualArchetype
@@ -32,7 +32,7 @@ import {
 
 import {
   animateWaterTexture, contactShadow, createContactAOTexture, createFireBloomTexture, createReliefTextures,
-  fireGlowHalo, glowHalo, preloadProceduralTextures, weatherTexture, type WeatherMode
+  fireGlowHalo, glowHalo, preloadProceduralTextures, setContactShadowTint, weatherTexture, type WeatherMode
 } from './textures3d';
 import { applyVertexWind, uWindTime } from './wind3d';
 import { SiegeVfxSystem } from './siegeVfx3d.ts';
@@ -273,6 +273,8 @@ interface CampVisual {
   intactGroup: THREE.Group;
   gate: THREE.Object3D;
   gateDamaged: THREE.Object3D;
+  hasGlb: boolean;
+  breachMarker?: THREE.Group;
   gateSmokeCooldown: number;
   flags: THREE.Object3D[];
   occupation: THREE.Group;
@@ -287,8 +289,42 @@ interface CampVisual {
 type RingVfx = THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
 type CombatVfx = RingVfx | THREE.Sprite;
 
-const bossCrimson = new THREE.Color(0xd4273e);
-const bossGold = new THREE.Color(0xffc458);
+const bossDarkCrimson = new THREE.Color(0x9b1138);
+const bossViolet = new THREE.Color(0x9f3dff);
+const _tmpEnemyHsl = { h: 0, s: 0, l: 0 };
+const _tmpEnemyColor = new THREE.Color();
+
+function clampEnemyHostileColor(hex: number): number {
+  _tmpEnemyColor.setHex(hex).getHSL(_tmpEnemyHsl);
+  // Keep enemy hues strictly in hostile cool/cobalt/teal/indigo/violet spectrum (never Qin red/gold/orange!)
+  if (_tmpEnemyHsl.h < 0.42 || _tmpEnemyHsl.h > 0.86) {
+    const mappedH = _tmpEnemyHsl.h < 0.12 || _tmpEnemyHsl.h > 0.88 ? 0.60 : 0.74;
+    _tmpEnemyColor.setHSL(mappedH, THREE.MathUtils.clamp(_tmpEnemyHsl.s, 0.46, 0.72), THREE.MathUtils.clamp(_tmpEnemyHsl.l, 0.34, 0.50));
+    return _tmpEnemyColor.getHex();
+  }
+  return hex;
+}
+
+function isObjectVisible(obj: THREE.Object3D): boolean {
+  let cur: THREE.Object3D | null = obj;
+  while (cur) {
+    if (!cur.visible) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
+function isElementVisible(el: Element): boolean {
+  const htmlEl = el as HTMLElement & { checkVisibility?: (opts?: { visibilityProperty?: boolean }) => boolean };
+  if (typeof htmlEl.checkVisibility === 'function') {
+    return htmlEl.checkVisibility({ visibilityProperty: true });
+  }
+  if (typeof window === 'undefined') return true;
+  const style = window.getComputedStyle(htmlEl);
+  if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+  if (htmlEl.offsetParent === null && style.position !== 'fixed') return false;
+  return true;
+}
 
 interface EnemyVisual {
   model?: ReturnType<typeof bindMount>;
@@ -296,11 +332,35 @@ interface EnemyVisual {
   meter: THREE.Group;
   hpBar: THREE.Mesh;
   aura?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  bossBodyMaterials?: Array<{ mat: THREE.MeshStandardMaterial; baseEmissive: number; baseIntensity: number }>;
   lastX: number;
   lastZ: number;
   stride: number;
   damageCount: number;
   flashUntil: number;
+}
+
+interface HitSpark {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  maxLife: number;
+  baseScale: number;
+  endScale: number;
+  baseOpacity: number;
+  colorHex: number;
+}
+
+interface DyingLargeEnemy {
+  vis: EnemyVisual;
+  age: number;
+  maxAge: number;
+  groundY: number;
+  startYaw: number;
 }
 
 interface MovingUnitVisual {
@@ -359,16 +419,33 @@ const roadRimMaterial = new THREE.MeshStandardMaterial({ roughness: 1 });
 
 interface ScreenRect { left: number; right: number; top: number; bottom: number }
 
+const CHAPTER_SHADOW_TINTS = [
+  0x365564, // Ch.1 Spring: cool jade-slate translucent shadow
+  0x463d5c, // Ch.2 Autumn: soft plum-indigo shadow
+  0x647da3, // Ch.3 Winter: soft lavender-blue snow shadow
+  0x1c2b44, // Ch.4 Storm Night: deep twilight indigo shadow
+  0x3e445e  // Ch.5 Golden Dusk: deep twilight slate shadow
+] as const;
+
+const WEATHER_ORTHO_PX: Readonly<Record<WeatherMode, number>> = {
+  motes: 7,
+  leaves: 14,
+  snow: 10,
+  rain: 18,
+  embers: 9
+};
+
 function groundMaterial(layer: string, relief: number, soil = true, snow = false): THREE.MeshStandardMaterial {
   const key = snow ? layer + '-snow' : layer;
   const cached = terrainMaterials.get(key);
   if (cached) return cached;
-  const pair = createReliefTextures(snow ? 'snow' : soil ? 'meadow' : 'flagstone');
+  const hasSoil = soil && !snow;
+  const pair = createReliefTextures(snow ? 'snow' : hasSoil ? 'meadow' : 'flagstone');
   const material = new THREE.MeshStandardMaterial({
     map: pair.albedo, normalMap: pair.normalMap, metalness: 0,
     roughness: snow ? 0.55 : 0.96
   });
-  material.customProgramCacheKey = () => snow ? 'terrain-snow' : soil ? 'terrain-gravel' : 'terrain-paving';
+  material.customProgramCacheKey = () => snow ? 'terrain-snow-v2' : hasSoil ? 'terrain-gravel-v2' : 'terrain-paving-v2';
   material.onBeforeCompile = shader => {
     shader.uniforms.terrainRelief = { value: relief };
     shader.vertexShader = 'varying vec2 terrainPoint;\n' + shader.vertexShader.replace(
@@ -383,7 +460,7 @@ function groundMaterial(layer: string, relief: number, soil = true, snow = false
         vec4 rnd = fract(sin(vec4(dot(i, vec2(127.1, 311.7))) + vec4(0.0, 127.1, 311.7, 438.8)) * 43758.5453);
         return mix(mix(rnd.x, rnd.y, f.x), mix(rnd.z, rnd.w, f.x), f.y);
       }
-      ${soil ? `float cracks(vec2 p) {
+      ${hasSoil ? `float cracks(vec2 p) {
         vec2 cell = floor(p);
         vec2 local = fract(p);
         vec2 nearest = vec2(9.0);
@@ -402,11 +479,11 @@ function groundMaterial(layer: string, relief: number, soil = true, snow = false
       '#include <color_fragment>',
       `#include <color_fragment>
       vec2 rotated = mat2(0.8, -0.6, 0.6, 0.8) * terrainPoint;
-      float terrain = 0.52 * grain(terrainPoint * 0.37) + 0.30 * grain(rotated * 2.7) + 0.18 * grain(terrainPoint * 17.0);
-      ${soil ? `vec3 gravel = diffuseColor.rgb * vec3(1.16, 1.06, 0.91);
-      gravel *= 1.0 - 0.095 * cracks(rotated * 1.7);
-      vec3 grass = diffuseColor.rgb * vec3(0.91, 1.04, 0.89);
-      diffuseColor.rgb = mix(gravel, grass, smoothstep(0.30, 0.72, terrain));` : ''}
+      float terrain = 0.58 * grain(terrainPoint * 0.34) + 0.30 * grain(rotated * 2.1) + 0.12 * grain(terrainPoint * 9.0);
+      ${hasSoil ? `vec3 gravel = diffuseColor.rgb * vec3(1.08, 1.03, 0.94);
+      gravel *= 1.0 - 0.048 * cracks(rotated * 1.6);
+      vec3 grass = diffuseColor.rgb * vec3(0.95, 1.03, 0.93);
+      diffuseColor.rgb = mix(gravel, grass, smoothstep(0.32, 0.72, terrain));` : ''}
       diffuseColor.rgb *= 1.0 + terrainRelief * (terrain * 2.0 - 1.0);
       `
     );
@@ -457,14 +534,23 @@ export class War3DScene {
     this.cameraMode = this.cameraMode === 'ortho' ? 'perspective' : 'ortho';
     this.applyChapterFog();
     this.updateCameraFrustum();
+    this.updateWeatherPointSize();
     return this.cameraMode;
   }
 
   private applyChapterFog(): void {
     const look = CHAPTER_LOOKS[this.chapter - 1];
-    // Keep orthographic battle crystal clear (zero muddying haze); use far-horizon linear fog only in Perspective 3D.
-    this.scene.fog = this.engine.stageMechanic === 'night_fog' ? new THREE.Fog('#202746', 39, 106) :
-      this.cameraMode === 'perspective' ? new THREE.Fog(look.fog, 78, 175) : null;
+    const isNight = this.engine.stageMechanic === 'night_fog' || this.chapter === 4;
+    if (isNight) {
+      // Unified atmospheric moonlit indigo fog across Ch4 storm-night & night_fog stages (readable silhouettes!)
+      const fogHex = this.engine.stageMechanic === 'night_fog' ? '#253352' : '#314460';
+      this.scene.fog = this.cameraMode === 'perspective'
+        ? new THREE.Fog(fogHex, 46, 132)
+        : new THREE.Fog(fogHex, 52, 128);
+    } else {
+      // Keep daytime orthographic battle crystal clear; use far-horizon linear fog only in Perspective 3D.
+      this.scene.fog = this.cameraMode === 'perspective' ? new THREE.Fog(look.fog, 78, 175) : null;
+    }
   }
   private siegeVfx: SiegeVfxSystem;
   private unitBlobShadows: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -478,7 +564,7 @@ export class War3DScene {
   private sun!: THREE.DirectionalLight;
   private terrainGroup = new THREE.Group();
   private readonly terrainCache = new Map<number, { group: THREE.Group; props: AnimatedSceneProp[] }>();
-  private readonly keepCache = new Map<string, { group: THREE.Group; props: AnimatedSceneProp[] }>();
+  private readonly keepCache = new Map<string, { group: THREE.Group; props: AnimatedSceneProp[]; glbMaterials: THREE.MeshStandardMaterial[] }>();
   private manualRallyMarker = new THREE.Group();
   private manualCampRing = new THREE.Group();
   private manualPulse: War3DEngine['manualOrderPulse'] = null;
@@ -507,6 +593,7 @@ export class War3DScene {
   private targetUserZoom = 1;
   private siegeZoomMult = 1.0;
   private camYaw = HOME_CAM_YAW;
+  private readonly panOffset = new THREE.Vector2();
   private readonly reducedMotion = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
   private cinematicZoomTimer = 0;
   private cinematicBlend = 0;
@@ -516,6 +603,7 @@ export class War3DScene {
   private hitstopTimer = 0;
   private activeKeepSkin: KeepSkinId = 'qin_imperial';
   private keepGlbMaterials: THREE.MeshStandardMaterial[] = [];
+  private readonly dyingLargeEnemies = new Map<number, DyingLargeEnemy>();
   private readonly corpseTimes = new Float64Array(ENEMY_CORPSE_CAPACITY).fill(-Infinity);
   private readonly corpseAges = new Float32Array(ENEMY_CORPSE_CAPACITY);
   private readonly troopShadow = new THREE.Object3D();
@@ -576,12 +664,24 @@ export class War3DScene {
   private readonly bloomVfxPool: THREE.Sprite[] = [];
   private readonly ringVfxGeometry = new THREE.RingGeometry(0.90, 1.0, 48);
   private readonly projectileMaterials = new Map<number, THREE.MeshBasicMaterial>();
+  private readonly projectileTrailMaterials = new Map<string, THREE.MeshBasicMaterial>();
+  private readonly arrowBodyGeo: THREE.BufferGeometry;
+  private readonly arrowTrailGeo: THREE.BufferGeometry;
+  private readonly siegeBoltBodyGeo: THREE.BufferGeometry;
+  private readonly siegeBoltTrailGeo: THREE.BufferGeometry;
+  private readonly boulderGeo = new THREE.IcosahedronGeometry(0.32, 1);
+  private readonly slashArcGeo = new THREE.TorusGeometry(0.44, 0.095, 4, 15, Math.PI * 1.1);
   private chestMeshes = new Map<number, THREE.Group>();
 
-  // Pooled dust & floating text popups (zero GC churn!)
+  // Pooled dust, instanced hit sparks & floating text popups (zero GC churn!)
   private dustGeo = new THREE.IcosahedronGeometry(0.18, 0);
   private dustPuffs: DustPuff[] = [];
   private readonly dustPool: THREE.Mesh[] = [];
+  private readonly hitSparks: HitSpark[] = [];
+  private readonly sparkMesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly sparkColor = new THREE.Color();
+  private readonly sparkUp = new THREE.Vector3(0, 1, 0);
+  private readonly sparkDir = new THREE.Vector3();
   private popups: FloatPopup[] = [];
 
   // Single InstancedMesh for gleaming CoinKeep gold coins
@@ -611,11 +711,14 @@ export class War3DScene {
   private campBatch?: RigidMeshBatches;
   private flameBatches: DecorativeInstances[] = [];
   private readonly brazierLights = [
-    new THREE.PointLight('#ffaa51', 0, 7, 2),
-    new THREE.PointLight('#ff973f', 0, 7, 2)
+    new THREE.PointLight('#ffaa51', 0, 9, 2),
+    new THREE.PointLight('#ff973f', 0, 9, 2)
   ];
   private gateFires: THREE.Object3D[] = [];
-  private keepFire?: THREE.Object3D;
+  private keepFires: THREE.Object3D[] = [];
+  private activeGateFire?: THREE.Object3D;
+  private pendingGateFire?: THREE.Object3D;
+  private gateLightFade = 0;
 
   private get chapter() {
     return this.engine.stage.chapter;
@@ -628,6 +731,7 @@ export class War3DScene {
 
   private weaponModel?: THREE.Group;
   private renderedWeapon?: HeroWeaponId;
+  private weaponLoadSeq = 0;
 
   constructor(container: HTMLElement, engine: War3DEngine, handlers: Scene3DHandlers) {
     preloadProceduralTextures();
@@ -643,9 +747,58 @@ export class War3DScene {
     this.scene.background = new THREE.Color('#346a2e');
 
     this.siegeVfx = new SiegeVfxSystem(this.scene);
+    // Build shared projectile geometries once (zero per-shot allocation or leak!)
+    const makeBoltBody = (siege: boolean) => {
+      const shaft = new THREE.CylinderGeometry(siege ? 0.087 : 0.038, siege ? 0.068 : 0.028, siege ? 1.32 : 0.78, 5);
+      shaft.rotateX(Math.PI / 2);
+      const head = new THREE.ConeGeometry(siege ? 0.16 : 0.085, 0.30, 5);
+      head.rotateX(Math.PI / 2);
+      head.translate(0, 0, siege ? 0.68 : 0.44);
+      const merged = mergeGeometries([shaft, head])!;
+      shaft.dispose();
+      head.dispose();
+      return merged;
+    };
+    const makeBoltTrail = (siege: boolean) => {
+      const w = siege ? 0.28 : 0.12;
+      const len = siege ? 1.95 : 1.18;
+      const tz = siege ? -0.92 : -0.58;
+      const h = new THREE.PlaneGeometry(w, len);
+      h.rotateX(Math.PI / 2);
+      h.translate(0, 0, tz);
+      const v = new THREE.PlaneGeometry(w, len);
+      v.rotateX(Math.PI / 2);
+      v.rotateZ(Math.PI / 2);
+      v.translate(0, 0, tz);
+      const merged = mergeGeometries([h, v])!;
+      h.dispose();
+      v.dispose();
+      return merged;
+    };
+    this.arrowBodyGeo = makeBoltBody(false);
+    this.arrowTrailGeo = makeBoltTrail(false);
+    this.siegeBoltBodyGeo = makeBoltBody(true);
+    this.siegeBoltTrailGeo = makeBoltTrail(true);
+
+    // Single Additive InstancedMesh for crisp elongated combat hit sparks (1 DrawCall, shrink-and-fall physics!)
+    const sparkGeo = new THREE.OctahedronGeometry(0.09, 0);
+    sparkGeo.scale(0.52, 2.35, 0.52);
+    const sparkMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.94,
+      blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+    });
+    this.sparkMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, 96);
+    this.sparkMesh.count = 0;
+    this.sparkMesh.frustumCulled = false;
+    this.sparkMesh.renderOrder = 4;
+    this.sparkMesh.setColorAt(0, this.sparkColor.setHex(0xffe066));
+    this.sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparkMesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+    this.scene.add(this.sparkMesh);
+
     const shadowGeometry = new THREE.PlaneGeometry().rotateX(-Math.PI / 2);
     const shadowMaterial = new THREE.MeshBasicMaterial({
-      map: createContactAOTexture(), transparent: true, depthWrite: false, opacity: 0.44
+      color: CHAPTER_SHADOW_TINTS[0], map: createContactAOTexture(), transparent: true, depthWrite: false, opacity: 0.40
     });
     this.unitBlobShadows = new THREE.InstancedMesh(shadowGeometry, shadowMaterial, 320);
     this.unitBlobShadows.count = 0;
@@ -738,24 +891,31 @@ export class War3DScene {
     this.sun.color.set(look.sun);
     this.sun.intensity = look.key;
 
-    if (this.engine.stageMechanic === 'night_fog') {
-      (this.scene.background as THREE.Color).set('#202746');
-      this.hemi.color.set('#849cdd');
-      this.hemi.groundColor.set('#20243d');
-      this.hemi.intensity = 0.72;
-      this.sun.color.set('#afbaff');
-      this.sun.intensity = 0.66;
-    }
     const snow = this.chapter === 3 || sceneArchetype === 'snow_pass' || this.engine.stageMechanic === 'frost_chill';
-    const meadow = groundMaterial('meadow', 0.055, true, snow);
-    const forest = groundMaterial('forest', 0.045, true, this.chapter === 3);
-    const courtRim = groundMaterial('court-rim', 0.05, true, this.chapter === 3);
-    const plaza = groundMaterial('plaza', 0.05, false);
-    const roadMat = groundMaterial('road', 0.05, false);
+    const isNightFog = this.engine.stageMechanic === 'night_fog';
+    const shadowTint = isNightFog ? 0x1e2c48 : snow ? CHAPTER_SHADOW_TINTS[2] : CHAPTER_SHADOW_TINTS[this.chapter - 1];
+    setContactShadowTint(shadowTint, snow ? 0.36 : 0.40);
+    this.unitBlobShadows.material.color.setHex(shadowTint);
+    this.unitBlobShadows.material.opacity = snow ? 0.38 : 0.42;
+
+    if (isNightFog) {
+      // Unified moonlit twilight lighting (readable silhouettes + glowing beacons, matching Ch4 night craft)
+      (this.scene.background as THREE.Color).set('#253352');
+      this.hemi.color.set('#89a8e4');
+      this.hemi.groundColor.set('#283450');
+      this.hemi.intensity = 1.05;
+      this.sun.color.set('#c4d6ff');
+      this.sun.intensity = 1.25;
+    }
+    const meadow = groundMaterial('meadow', 0.042, true, snow);
+    const forest = groundMaterial('forest', 0.038, true, snow);
+    const courtRim = groundMaterial('court-rim', 0.042, true, snow);
+    const plaza = groundMaterial('plaza', 0.045, false);
+    const roadMat = groundMaterial('road', 0.045, false);
     const roadRimMat = roadRimMaterial;
-    meadow.color.set(look.meadow);
-    forest.color.set(look.forest);
-    courtRim.color.set(this.chapter === 4 ? '#42545a' : theme.courtRimColor);
+    meadow.color.set(snow ? CHAPTER_LOOKS[2].meadow : look.meadow);
+    forest.color.set(snow ? CHAPTER_LOOKS[2].forest : look.forest);
+    courtRim.color.set(this.chapter === 4 ? '#42545a' : snow ? '#d6e4ef' : theme.courtRimColor);
     plaza.color.set(look.plaza);
     plaza.roughness = this.chapter === 4 ? 0.58 : 0.91;
     roadMat.color.set(look.road);
@@ -830,10 +990,15 @@ export class War3DScene {
 
     // Warm sunlit royal courtyard + soft feathered earth/gravel transition apron + stone curb rim
     const cSeed = 1.7 + this.engine.levelId * 0.5;
-    const apronMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(look.meadow).lerp(new THREE.Color(look.road), 0.45),
-      roughness: 0.98
-    });
+    const apronKey = `apron-${this.chapter}-${snow ? 'snow' : 'dry'}`;
+    let apronMat = terrainMaterials.get(apronKey);
+    if (!apronMat) {
+      apronMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(snow ? CHAPTER_LOOKS[2].meadow : look.meadow).lerp(new THREE.Color(look.road), 0.45),
+        roughness: snow ? 0.62 : 0.98
+      });
+      terrainMaterials.set(apronKey, apronMat);
+    }
     flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(12.25, 0.52, cSeed, 40))), apronMat, 0.006);
     flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.65, 0.42, cSeed, 40))), courtRim, 0.011);
     flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.1, 0.42, cSeed, 40))), plaza, 0.016);
@@ -960,14 +1125,18 @@ export class War3DScene {
       treePlacements,
       storm: this.chapter === 4, snow
     });
-    const fallbackGrove = this.terrainGroup.getObjectByName('procedural-pine-grove');
+    const fallbackGrove = this.terrainGroup.getObjectByName('sculpted-pine-fallback');
+    const seasonalGrove = this.terrainGroup.getObjectByName('seasonal-grove');
     const keepUnmerged = new Set(props.map(prop => prop.object));
     if (fallbackGrove) {
       fallbackGrove.traverse(node => keepUnmerged.add(node));
     }
+    if (seasonalGrove) {
+      seasonalGrove.traverse(node => keepUnmerged.add(node));
+    }
     mergeStaticSceneByMaterial(this.terrainGroup, keepUnmerged, disposeOwnedPropGeometry);
     if (treePlacements.length > 0 && typeof window !== 'undefined') {
-      void this.upgradeTerrainTrees(this.terrainGroup, fallbackGrove ?? null, treePlacements).catch(() => {});
+      void this.upgradeTerrainTrees(this.terrainGroup, fallbackGrove ?? null, treePlacements, this.chapter, snow, this.chapter === 4).catch(() => {});
     }
     this.animatedSceneProps.push(...props);
   }
@@ -975,7 +1144,10 @@ export class War3DScene {
   private async upgradeTerrainTrees(
     terrainGroup: THREE.Group,
     fallbackGrove: THREE.Object3D | null,
-    placements: readonly SculptedTreePlacement[]
+    placements: readonly SculptedTreePlacement[],
+    chapter: number,
+    snow: boolean,
+    storm: boolean
   ): Promise<void> {
     const byVariant: Record<'pine' | 'cypress', SculptedTreePlacement[]> = { pine: [], cypress: [] };
     for (const p of placements) byVariant[p.variant].push(p);
@@ -988,6 +1160,8 @@ export class War3DScene {
       { loaded: loads[0], list: byVariant.pine, targetH: 3.85 },
       { loaded: loads[1], list: byVariant.cypress, targetH: 4.35 }
     ];
+    // Subtle authentic chapter tint for GLB pines so cliffs & forests blend cohesively into each season
+    const chapterTint = storm ? 0x8eaab4 : snow ? 0xd8e8f6 : chapter === 2 ? 0xe8c494 : chapter === 5 ? 0xf2dfc2 : 0xffffff;
     let addedAny = false;
     const pose = new THREE.Object3D();
     for (const { loaded, list, targetH } of specs) {
@@ -1008,6 +1182,7 @@ export class War3DScene {
       geo.scale(baseScale, baseScale, baseScale);
 
       const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+      mat.color.multiply(new THREE.Color(chapterTint));
       mat.envMapIntensity = 1.18;
       mat.roughness = Math.max(0.72, mat.roughness ?? 0.85);
       mat.metalness = 0.04;
@@ -1072,6 +1247,7 @@ export class War3DScene {
     this.heroModel?.animation?.dispose();
     this.heroModel?.batches?.dispose();
     this.heroModel = undefined;
+    this.heroContact.scale.set(1.65, 2.85, 1);
     const hero = buildMountedWarringGeneral(this.engine.generalId);
     const fallback = hero.root.children.filter(child => child !== hero.flag.parent && child !== hero.auraRing);
     if (typeof window !== 'undefined') {
@@ -1169,6 +1345,11 @@ export class War3DScene {
           node.material.needsUpdate = true;
         }
       });
+      // Match bipedal footprint & tuck hero back banner snugly behind bipedal shoulders
+      this.heroContact.scale.set(1.5, 1.5, 1);
+      if (hero.flag.parent) {
+        hero.flag.parent.position.set(0.32, -0.48, 0.42);
+      }
     } else if (rig.horse) {
       const fallbackBounds = new THREE.Box3().setFromObject(fallback[0], true);
       const horseBounds = new THREE.Box3().setFromObject(rig.horse, true);
@@ -1196,16 +1377,21 @@ export class War3DScene {
       model.rotation.y = -Math.PI / 2;
       model.scale.setScalar(3.35);
       model.position.y = 0;
+      const bodyMats: NonNullable<EnemyVisual['bossBodyMaterials']> = [];
       model.traverse(node => {
         if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
-          node.material = node.material.clone();
-          node.material.envMapIntensity = 1.55;
-          node.material.metalness = Math.min(node.material.metalness ?? 0.35, 0.38);
-          node.material.emissive.setHex(0x321410);
-          node.material.emissiveIntensity = 0.28;
-          node.material.needsUpdate = true;
+          const cloned = node.material.clone();
+          cloned.envMapIntensity = 1.55;
+          cloned.metalness = Math.min(cloned.metalness ?? 0.35, 0.38);
+          cloned.emissive.setHex(0x2e1222);
+          cloned.emissiveIntensity = 0.28;
+          cloned.needsUpdate = true;
+          node.material = cloned;
+          bodyMats.push({ mat: cloned, baseEmissive: 0x2e1222, baseIntensity: 0.28 });
         }
       });
+      visual.bossBodyMaterials = bodyMats;
+      visual.meter.position.y = 4.25;
       if (rig.weaponAnchor) {
         const glaive = buildHeroWeapon('bronze_ge');
         glaive.scale.setScalar(0.36);
@@ -1218,7 +1404,7 @@ export class War3DScene {
       model.position.y = -bounds.min.y * model.scale.y;
     }
     for (const child of visual.rig.root.children) {
-      if (child !== visual.aura && child !== visual.meter) child.visible = false;
+      if (child !== visual.aura && child !== visual.meter && !child.userData.bossStandard) child.visible = false;
     }
     visual.rig.root.add(model);
     visual.model = rig;
@@ -1237,7 +1423,10 @@ export class War3DScene {
     }
   }
 
-  private async loadKeepModel(keep: THREE.Group): Promise<void> {
+  private async loadKeepModel(
+    keepEntry: { group: THREE.Group; props: AnimatedSceneProp[]; glbMaterials: THREE.MeshStandardMaterial[] }
+  ): Promise<void> {
+    const keep = keepEntry.group;
     const { scene: model } = await cloneModel('keep-qin');
     const bounds = new THREE.Box3().setFromObject(model, true);
     const size = bounds.getSize(new THREE.Vector3());
@@ -1248,16 +1437,19 @@ export class War3DScene {
     const fallback = keep.getObjectByName('procedural-keep');
     if (!fallback) return;
     fallback.visible = false;
-    this.keepGlbMaterials = [];
+    keepEntry.glbMaterials.length = 0;
     model.traverse(node => {
       if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
         const cloned = node.material.clone();
         node.material = cloned;
-        this.keepGlbMaterials.push(cloned);
+        keepEntry.glbMaterials.push(cloned);
       }
     });
     keep.add(model);
-    this.applyKeepSkin(this.engine.meta.keepSkin ?? 'qin_imperial');
+    if (this.keepGroup === keep) {
+      this.keepGlbMaterials = keepEntry.glbMaterials;
+      this.applyKeepSkin(this.activeKeepSkin || this.engine.meta.keepSkin || 'qin_imperial');
+    }
   }
 
   applyKeepSkin(skinId: KeepSkinId): void {
@@ -1298,9 +1490,10 @@ export class War3DScene {
     };
   }
 
-  private async attachHalberdToAnchor(anchor: THREE.Group, scale = 1.15): Promise<void> {
+  private async attachHalberdToAnchor(anchor: THREE.Group, scale = 1.15, expectedHeroSeq?: number): Promise<void> {
     const { scene: halberd } = await cloneModel('weapon-halberd');
     if (!anchor.parent) return;
+    if (expectedHeroSeq !== undefined && expectedHeroSeq !== this.weaponLoadSeq) return;
     halberd.scale.setScalar(scale);
     halberd.position.set(0, -0.35 * scale, 0);
     anchor.clear();
@@ -1347,8 +1540,7 @@ export class War3DScene {
     });
     const ember = new THREE.OctahedronGeometry(0.085);
     for (let i = 0; i < 18; i++) this.bloodlust.add(new THREE.Mesh(ember, emberMaterial));
-    const glow = glowHalo(1.8);
-    glow.material.color.setHex(0xff263b);
+    const glow = glowHalo(1.8, 0xff263b);
     glow.position.y = 1.25;
     this.bloodlust.add(glow);
 
@@ -1402,16 +1594,18 @@ export class War3DScene {
   private syncHeroWeapon() {
     const id = this.engine.heroWeaponId;
     if (id === this.renderedWeapon) return;
+    const seq = ++this.weaponLoadSeq;
     if (this.weaponModel) {
       this.weaponModel.removeFromParent();
       clearScenePropGroup(this.weaponModel);
     }
+    this.heroModel?.weaponAnchor?.clear();
     this.weaponModel = buildHeroWeapon(id);
     if (this.heroModel?.skinned && this.heroModel.weaponAnchor) {
       this.weaponModel.scale.setScalar(0.32);
       this.heroModel.weaponAnchor.add(this.weaponModel);
-      if (id === 'bronze_ge' || id === 'goujian_sword') {
-        void this.attachHalberdToAnchor(this.heroModel.weaponAnchor, 0.85).catch(() => {});
+      if (id === 'bronze_ge') {
+        void this.attachHalberdToAnchor(this.heroModel.weaponAnchor, 0.85, seq).catch(() => {});
       }
     } else {
       this.weaponModel.scale.setScalar(0.8);
@@ -1455,12 +1649,14 @@ export class War3DScene {
       new THREE.MeshBasicMaterial({
         color: '#ffe57f',
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.52,
         side: THREE.DoubleSide,
-        depthWrite: false
+        depthWrite: false,
+        depthTest: false
       })
     );
     this.rangeRing.rotation.x = -Math.PI / 2;
+    this.rangeRing.renderOrder = 3;
     this.rangeRing.visible = false;
     this.scene.add(this.rangeRing);
   }
@@ -1505,14 +1701,11 @@ export class War3DScene {
 
   private buildStructureContact(): void {
     const ao = this.heroContact;
-    const footprints = [
-      { x: 0, z: 0, sizeX: 10.8, sizeZ: 8.6 },
-      ...this.engine.pads.map(pad => {
-        const size = pad.elevation >= 3 ? 7.3 : pad.elevation === 2 ? 6.1 : 4.3;
-        return { x: pad.x, z: pad.z, sizeX: size, sizeZ: size };
-      }),
-      ...this.engine.camps.map(camp => ({ x: camp.x, z: camp.z, sizeX: 11.6, sizeZ: 11.6 }))
-    ];
+    // Keep, elevation>=2 terraces/bastions, and enemy camp plinths already ship their own single contactShadow;
+    // only flat elevation=1 pads need a manual contact shadow here (eliminating double-stacked muddy shadow blobs!).
+    const footprints = this.engine.pads
+      .filter(pad => pad.elevation < 2)
+      .map(pad => ({ x: pad.x, z: pad.z, sizeX: 4.3, sizeZ: 4.3 }));
     this.contactBatch?.dispose();
     this.haloBatches.forEach(batch => batch.dispose());
     this.flameBatches.forEach(batch => batch.dispose());
@@ -1541,14 +1734,36 @@ export class War3DScene {
         }
       });
     }
-    this.contactBatch = new DecorativeInstances(this.scene, shadows, ao.geometry, ao.material);
+    if (shadows.length) {
+      this.contactBatch = new DecorativeInstances(this.scene, shadows, ao.geometry, ao.material);
+    }
     this.haloBatches = [...halos].map(([material, sprites]) =>
       new DecorativeInstances(this.scene, sprites, new THREE.PlaneGeometry(), createHaloBatchMaterial(material), true));
     this.flameBatches = [...flames.values()].map(sources =>
       new DecorativeInstances(this.scene, sources, sources[0].geometry, sources[0].material, false, 'scenery-flame-batch'));
   }
 
-  private updateBrazierLights(x: number, z: number, t: number): void {
+  private updateBrazierLights(x: number, z: number, t: number, dt: number): void {
+    const baseIntensity = this.chapter === 4 || this.engine.stageMechanic === 'night_fog' ? 15.5 : 7.8;
+    // 0: Keep brazier light symmetrically centered between the Keep's twin entrance braziers
+    const keepLight = this.brazierLights[0];
+    if (this.keepFires.length > 0) {
+      let sx = 0, sy = 0, sz = 0;
+      for (const fire of this.keepFires) {
+        fire.getWorldPosition(this.tmpPos);
+        sx += this.tmpPos.x;
+        sy += this.tmpPos.y;
+        sz += this.tmpPos.z;
+      }
+      const n = this.keepFires.length;
+      keepLight.position.set(sx / n, sy / n + 0.55, sz / n);
+      const flicker0 = 1 + 0.11 * Math.sin(t * 12) + 0.06 * Math.sin(t * 19);
+      keepLight.intensity = flicker0 * baseIntensity;
+    } else {
+      keepLight.intensity = 0;
+    }
+
+    // 1: Nearest active camp gate brazier light with smooth 0.4s fade-out/in transition on target switch
     let nearestFire: THREE.Object3D | undefined;
     let nearestDistance = Infinity;
     for (const fire of this.gateFires) {
@@ -1559,15 +1774,34 @@ export class War3DScene {
       nearestDistance = distance;
       nearestFire = fire;
     }
-    for (let i = 0; i < this.brazierLights.length; i++) {
-      const light = this.brazierLights[i];
-      const fire = i === 0 ? this.keepFire : nearestFire;
-      light.intensity = 0;
-      if (!fire) continue;
-      fire.getWorldPosition(light.position);
-      light.position.y += 0.45;
-      const flicker = 1 + 0.12 * Math.sin(t * 12 + i) + 0.07 * Math.sin(t * 19);
-      light.intensity = flicker * (this.chapter === 4 ? 42 : 13);
+    const campLight = this.brazierLights[1];
+    if (nearestFire !== this.activeGateFire) {
+      this.pendingGateFire = nearestFire;
+      if (!this.activeGateFire) {
+        this.activeGateFire = nearestFire;
+        this.pendingGateFire = undefined;
+      }
+    }
+    const fadeRate = 5.0; // 0.2s fade-out + 0.2s fade-in = 0.4s total
+    if (this.pendingGateFire !== undefined && this.pendingGateFire !== this.activeGateFire) {
+      this.gateLightFade = Math.max(0, this.gateLightFade - dt * fadeRate);
+      if (this.gateLightFade <= 0.001) {
+        this.activeGateFire = this.pendingGateFire;
+        this.pendingGateFire = undefined;
+      }
+    } else if (this.activeGateFire && this.activeGateFire.parent?.visible) {
+      this.gateLightFade = Math.min(1, this.gateLightFade + dt * fadeRate);
+    } else {
+      this.gateLightFade = Math.max(0, this.gateLightFade - dt * fadeRate);
+      if (this.gateLightFade <= 0.001) this.activeGateFire = undefined;
+    }
+    if (this.activeGateFire && this.gateLightFade > 0.001) {
+      this.activeGateFire.getWorldPosition(campLight.position);
+      campLight.position.y += 0.48;
+      const flicker1 = 1 + 0.12 * Math.sin(t * 12 + 1) + 0.07 * Math.sin(t * 19 + 0.7);
+      campLight.intensity = flicker1 * baseIntensity * this.gateLightFade;
+    } else {
+      campLight.intensity = 0;
     }
   }
 
@@ -1705,16 +1939,23 @@ export class War3DScene {
     positions.needsUpdate = colors.needsUpdate = true;
     this.setWeatherDrawRange();
     material.map = weatherTexture(look.weather);
-    material.size = look.size;
     material.opacity = look.weather === 'rain' ? 0.86 : look.weather === 'snow' ? 0.90 : 0.76;
+    this.updateWeatherPointSize();
+  }
+
+  private updateWeatherPointSize(): void {
+    if (!this.weatherPoints) return;
+    const chapterLook = CHAPTER_LOOKS[this.chapter - 1];
+    const look = this.engine.stageMechanic === 'frost_chill' ? CHAPTER_LOOKS[2] : chapterLook;
+    // Orthographic PointsMaterial interprets `size` directly in CSS pixels; scale all 5 weather modes into [5..22px]
+    this.weatherPoints.material.size = this.cameraMode === 'ortho'
+      ? THREE.MathUtils.clamp(WEATHER_ORTHO_PX[this.weatherMode] * Math.min(1.25, Math.max(0.85, this.userZoom)), 5, 22)
+      : look.size;
   }
 
   private updateWeather(dt: number, t: number): void {
     if (!this.weatherPoints) return;
-    if (this.weatherMode === 'rain') {
-      // Points use CSS pixels directly under orthographic projection.
-      this.weatherPoints.material.size = CHAPTER_LOOKS[3].size * (this.cameraMode === 'ortho' ? 12 : 1);
-    }
+    this.updateWeatherPointSize();
     const attr = this.weatherPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
     const arr = attr.array as Float32Array;
     const count = Math.min(attr.count, this.weatherPoints.geometry.drawRange.count);
@@ -1747,6 +1988,7 @@ export class War3DScene {
       if (arr[ix] > 26) arr[ix] -= 52;
       if (arr[ix] < -26) arr[ix] += 52;
       if (arr[ix + 2] > 26) arr[ix + 2] -= 52;
+      if (arr[ix + 2] < -26) arr[ix + 2] += 52;
     }
     attr.needsUpdate = true;
   }
@@ -1818,26 +2060,20 @@ export class War3DScene {
 
   private spawnHitSparks(x: number, y: number, z: number, hexColor: number, count: number): void {
     for (let i = 0; i < count; i++) {
-      if (this.dustPuffs.length > 38) return;
-      const m = this.dustPool.pop() ?? new THREE.Mesh(
-        this.dustGeo,
-        new THREE.MeshBasicMaterial({ color: hexColor, transparent: true, opacity: 0.92 })
-      );
-      const mat = m.material as THREE.MeshBasicMaterial;
-      mat.color.setHex(hexColor);
-      mat.opacity = 0.92;
-      m.scale.setScalar(0.55);
-      m.position.set(x, y, z);
-      this.scene.add(m);
-      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.8;
-      const spd = 2.6 + Math.random() * 2.4;
-      this.dustPuffs.push({
-        mesh: m,
+      if (this.hitSparks.length >= 96) this.hitSparks.shift();
+      const ang = (Math.PI * 2 * i) / Math.max(1, count) + (Math.random() - 0.5) * 0.9;
+      const spd = 2.8 + Math.random() * 2.8;
+      this.hitSparks.push({
+        x, y, z,
         vx: Math.cos(ang) * spd,
-        vy: 1.8 + Math.random() * 1.9,
+        vy: 2.2 + Math.random() * 2.4,
         vz: Math.sin(ang) * spd,
         life: 0,
-        maxLife: 0.24
+        maxLife: 0.22 + Math.random() * 0.14,
+        baseScale: 0.85 + Math.random() * 0.45,
+        endScale: 0.12,
+        baseOpacity: 0.95,
+        colorHex: hexColor
       });
     }
   }
@@ -1889,16 +2125,18 @@ export class War3DScene {
       this.stageTrapBeacon = buildStageTrapBeacon(trap.id === 'gudu_sluice');
       this.stageTrapBeacon.position.set(position.x, 0, position.z);
       this.scene.add(this.stageTrapBeacon);
-      // Pulsing golden-crimson ambush kill-zone reticle on road when trap is ready & enemies enter range!
+      // Pulsing golden-crimson ambush kill-zone reticle aligned to the actual 8.5u trigger zone on road!
+      const isCaltrops = trap.id === 'road_caltrops';
+      const trapRadius = isCaltrops ? 4.8 : 8.5;
       const killRing = new THREE.Mesh(
-        new THREE.RingGeometry(2.4, 3.05, 36),
+        new THREE.RingGeometry(trapRadius - 0.55, trapRadius, 48),
         new THREE.MeshBasicMaterial({
-          color: 0xff9d3b, transparent: true, opacity: 0.55,
+          color: 0xff9d3b, transparent: true, opacity: 0.48,
           depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
         })
       );
       killRing.rotation.x = -Math.PI / 2;
-      killRing.position.set(position.x * 0.72, 0.08, position.z * 0.72);
+      killRing.position.set(position.x * 0.72, 0.14, position.z * 0.72);
       killRing.visible = false;
       this.scene.add(killRing);
       this.stageTrapKillRing = killRing;
@@ -1982,6 +2220,13 @@ export class War3DScene {
       visual.model?.animation?.dispose();
       visual.model?.batches?.dispose();
     }
+    for (const dying of this.dyingLargeEnemies.values()) {
+      dying.vis.model?.animation?.dispose();
+      dying.vis.model?.batches?.dispose();
+      dying.vis.rig.root.removeFromParent();
+      clearScenePropGroup(dying.vis.rig.root);
+    }
+    this.dyingLargeEnemies.clear();
     for (const visuals of [this.enemyVisuals, this.allyVisuals, this.oxMeshes]) {
       for (const { rig } of visuals.values()) {
         rig.root.removeFromParent();
@@ -2014,9 +2259,11 @@ export class War3DScene {
     this.projMeshes.clear();
     this.chestMeshes.clear();
     this.vfxMeshes.clear();
-    this.popups.length = this.dustPuffs.length = 0;
+    this.popups.length = this.dustPuffs.length = this.hitSparks.length = 0;
+    this.sparkMesh.count = 0;
     this.coinsMesh.count = this.heroStackMesh.count = 0;
     this.dustCooldown = 0;
+    this.panOffset.set(0, 0);
     this.heroLastX = this.engine.hero.x;
     this.heroLastZ = this.engine.hero.z;
     for (const bubble of this.shoutBubbles) bubble.label.removeFromParent();
@@ -2036,21 +2283,29 @@ export class War3DScene {
     let keep = this.keepCache.get(keepKey);
     if (!keep) {
       const props: AnimatedSceneProp[] = [];
-      keep = { group: buildWarringRoyalKeep(sceneArchetype, [], props, winter, rankTier), props };
+      keep = { group: buildWarringRoyalKeep(sceneArchetype, [], props, winter, rankTier), props, glbMaterials: [] };
       this.keepCache.set(keepKey, keep);
       const keepParts = new Set<THREE.Object3D>(props.map(prop => prop.object));
       const fallback = keep.group.getObjectByName('procedural-keep');
       if (fallback) keepParts.add(fallback);
       mergeStaticSceneByMaterial(keep.group, keepParts, disposeOwnedPropGeometry);
-      if (typeof window !== 'undefined') void this.loadKeepModel(keep.group).catch(() => {});
+      if (typeof window !== 'undefined') void this.loadKeepModel(keep).catch(() => {});
     }
     this.keepGroup = keep.group;
+    this.keepGlbMaterials = keep.glbMaterials;
+    this.applyKeepSkin(this.activeKeepSkin || this.engine.meta.keepSkin || 'qin_imperial');
     for (const { hearth } of keep.props) if (hearth) hearth.nextPuff = 0;
     this.animatedSceneProps.push(...keep.props);
     this.keepGroup.scale.setScalar(1.54);
     this.scene.add(this.keepGroup);
-    this.keepFire = this.keepGroup.getObjectByName('brazier-fire');
+    this.keepFires.length = 0;
+    this.keepGroup.traverse(obj => {
+      if (obj.name === 'brazier-fire') this.keepFires.push(obj);
+    });
     this.gateFires.length = 0;
+    this.activeGateFire = undefined;
+    this.pendingGateFire = undefined;
+    this.gateLightFade = 0;
     this.buildMeadowAndNature();
     clearScenePropGroup(this.gridOverlayGroup);
     if (this.showElevationGrid) this.buildElevationGridOverlay();
@@ -2166,6 +2421,7 @@ export class War3DScene {
       });
       const labelObj = new CSS2DObject(labelEl);
       labelObj.position.set(0, hillH + 0.45, 0);
+      labelObj.visible = false;
       group.add(labelObj);
 
       group.position.set(pad.x, 0, pad.z);
@@ -2237,6 +2493,7 @@ export class War3DScene {
       const campVisual: CampVisual = {
         group, intactGroup, gate: intactGroup.getObjectByName('fortress-gate')!, flags,
         gateDamaged: intactGroup.getObjectByName('gate-damaged')!,
+        hasGlb: false,
         gateSmokeCooldown: 0,
         occupation, occupationFlags, hoistTimer: -1,
         defendersGroup: intactGroup.getObjectByName('enemy-defenders') ?? null,
@@ -2446,8 +2703,8 @@ export class War3DScene {
     }
     if (pad.kind === 'beacon' && (this.engine.stageMechanic === 'night_fog' || this.engine.stageMechanic === 'frost_chill')) {
       const radius = War3DEngine.beaconRadius;
-      const lamp = new THREE.PointLight('#ffae52', 110, radius * 1.32, 2);
-      lamp.position.set(0, 2.6, 0);
+      const lamp = new THREE.PointLight('#ffae52', 28, radius * 1.35, 2);
+      lamp.position.set(0, 2.8, 0);
       vis.structure.add(lamp);
       vis.beaconLight = lamp;
       const bloom = fireGlowHalo(2.2);
@@ -2473,8 +2730,24 @@ export class War3DScene {
     const scale = Math.min(targetSpan / Math.max(0.1, size.x), targetSpan / Math.max(0.1, size.z)) * levelMult;
     model.scale.setScalar(scale);
     model.position.set(-center.x * scale, -bounds.min.y * scale - 0.04, -center.z * scale);
+    const topY = size.y * scale - 0.04;
     const fallback = vis.structure.getObjectByName('procedural-tower');
+    if (kind === 'beacon' && fallback) {
+      // Hoist brazier-fire to top level of vis.structure atop tower-beacon.glb so beacons stay lit & emit hearth smoke!
+      const brazierFire = fallback.getObjectByName('brazier-fire');
+      if (brazierFire) {
+        brazierFire.position.set(0, topY + 0.04, 0);
+        vis.structure.add(brazierFire);
+      }
+    }
     if (fallback) fallback.visible = false;
+    // Mount distinct rotating rooftop weapon turrets for ballista, flamethrower & crossbow so GLB towers visibly track targets!
+    if (kind === 'ballista' || kind === 'flamethrower' || kind === 'crossbow') {
+      const roofTurret = buildGlbTowerTurret(kind, level);
+      roofTurret.position.set(0, topY - 0.10, 0);
+      vis.structure.add(roofTurret);
+      vis.turretHead = roofTurret;
+    }
     if (level >= 2) {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(1.18, 1.34, 32),
@@ -2502,13 +2775,48 @@ export class War3DScene {
     const scale = Math.min(6.4 / Math.max(0.1, size.x), 6.4 / Math.max(0.1, size.z));
     model.scale.setScalar(scale);
     model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
-    // Hide bulky procedural camp walls while keeping banners, fire, HP bar, and occupation flag
+    campVisual.hasGlb = true;
+    // Hide bulky procedural camp walls & procedural wooden gates (no Z-fighting!), keeping banners, fire, defenders, HP bar & occupation flag
     for (const child of campVisual.intactGroup.children) {
-      if (child === campVisual.labelObj || child === campVisual.occupation) continue;
+      if (child === campVisual.labelObj || child === campVisual.occupation || child === campVisual.defendersGroup) continue;
       if (campVisual.flags.includes(child) || campVisual.occupationFlags.includes(child)) continue;
       if (child.name === 'brazier-fire') continue;
       child.visible = false;
     }
+    campVisual.gate.visible = false;
+    campVisual.gateDamaged.visible = false;
+    // Position defenders cleanly on the GLB fortress battlements
+    if (campVisual.defendersGroup) {
+      campVisual.defendersGroup.visible = true;
+      campVisual.defendersGroup.children.forEach((guard, idx) => {
+        const side = idx % 2 === 0 ? -1 : 1;
+        guard.position.set(side * 1.68, 2.75, 1.95);
+      });
+    }
+    // Add a charred gate-breach visual marker at the GLB gate doorway (shown once gate is breached/smoldering)
+    const breachMarker = new THREE.Group();
+    breachMarker.name = 'glb-gate-breach';
+    breachMarker.position.set(0, 0.06, 2.48);
+    const scorchDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.18, 20).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x1a0e0a, transparent: true, opacity: 0.78, depthWrite: false })
+    );
+    const emberRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.96, 20).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xff5e1f, transparent: true, opacity: 0.62, depthWrite: false, blending: THREE.AdditiveBlending })
+    );
+    emberRing.position.y = 0.02;
+    const rubbleMat = new THREE.MeshStandardMaterial({ color: 0x3b2c24, roughness: 0.95 });
+    for (let i = 0; i < 5; i++) {
+      const chunk = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.24), rubbleMat);
+      chunk.position.set((i - 2) * 0.34, 0.08, (i % 2 ? 0.18 : -0.14));
+      chunk.rotation.set(0.2 * i, i * 0.9, 0.15);
+      breachMarker.add(chunk);
+    }
+    breachMarker.add(scorchDisc, emberRing);
+    breachMarker.visible = false;
+    campVisual.breachMarker = breachMarker;
+    campVisual.intactGroup.add(breachMarker);
     campVisual.intactGroup.add(model);
   }
 
@@ -2518,18 +2826,31 @@ export class War3DScene {
     const contacts = new Map<number, THREE.Vector2>();
     let pinchDistance = 0;
     let pinching = false;
+    let draggingPan = false;
     let tapStart: THREE.Vector2 | undefined;
+    let lastDrag: THREE.Vector2 | undefined;
     const spread = () => {
       const [a, b] = contacts.values();
       return a && b ? a.distanceTo(b) : 0;
     };
+    const firstVisibleHit = (obj: THREE.Object3D): THREE.Intersection | undefined => {
+      if (!isObjectVisible(obj)) return undefined;
+      const hits = this.raycaster.intersectObject(obj, true);
+      return hits.find(h => isObjectVisible(h.object));
+    };
     dom.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
+      this.cancelIntroSweep();
       const point = new THREE.Vector2(e.clientX, e.clientY);
       contacts.set(e.pointerId, point);
-      if (contacts.size === 1) tapStart = point.clone();
+      if (contacts.size === 1) {
+        tapStart = point.clone();
+        lastDrag = point.clone();
+        draggingPan = false;
+      }
       if (contacts.size >= 2) {
         pinching = true;
+        draggingPan = false;
         pinchDistance = spread();
       }
       dom.setPointerCapture(e.pointerId);
@@ -2538,15 +2859,45 @@ export class War3DScene {
       const contact = contacts.get(e.pointerId);
       if (!contact) return;
       contact.set(e.clientX, e.clientY);
-      const distance = spread();
-      if (distance > 0 && pinchDistance > 0) this.setUserZoom(this.targetUserZoom * distance / pinchDistance);
-      pinchDistance = distance;
+      if (contacts.size >= 2) {
+        const distance = spread();
+        if (distance > 0 && pinchDistance > 0) this.setUserZoom(this.targetUserZoom * distance / pinchDistance);
+        pinchDistance = distance;
+        return;
+      }
+      // Single-finger / mouse drag camera pan when zoomed in (userZoom > 1.05)
+      if (!pinching && this.userZoom > 1.05 && tapStart && lastDrag) {
+        if (!draggingPan && contact.distanceTo(tapStart) >= 10) {
+          draggingPan = true;
+        }
+        if (draggingPan) {
+          const dx = contact.x - lastDrag.x;
+          const dy = contact.y - lastDrag.y;
+          const worldPerPx = 28 / (Math.max(320, this.container.clientHeight) * this.userZoom);
+          const rightX = Math.cos(this.camYaw);
+          const rightZ = -Math.sin(this.camYaw);
+          const fwdX = -Math.sin(this.camYaw);
+          const fwdZ = -Math.cos(this.camYaw);
+          this.panOffset.x = THREE.MathUtils.clamp(
+            this.panOffset.x + (-dx * rightX + dy * fwdX) * worldPerPx,
+            -14, 14
+          );
+          this.panOffset.y = THREE.MathUtils.clamp(
+            this.panOffset.y + (-dx * rightZ + dy * fwdZ) * worldPerPx,
+            -14, 14
+          );
+        }
+        lastDrag.copy(contact);
+      }
     });
     const release = (e: PointerEvent) => {
       if (!contacts.delete(e.pointerId)) return false;
-      const isTap = !pinching && !!tapStart && tapStart.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) < 12;
+      const isTap = !pinching && !draggingPan && !!tapStart && tapStart.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) < 14;
       pinchDistance = spread();
-      if (contacts.size === 0) pinching = false;
+      if (contacts.size === 0) {
+        pinching = false;
+        draggingPan = false;
+      }
       return isTap;
     };
     dom.addEventListener('pointercancel', release);
@@ -2561,27 +2912,37 @@ export class War3DScene {
       const hitPt = new THREE.Vector3();
       if (!this.raycaster.ray.intersectPlane(this.groundPlane, hitPt)) return;
 
+      // 1. ALWAYS prioritize visible 3D Build Pads (both built structures & empty pad frames) BEFORE ground rally movement!
       let tappedPad: BuildPad | null = null;
       let closestHit = Infinity;
       for (const pad of this.engine.pads) {
         const visual = this.padVisuals.get(pad.id);
-        if (!pad.kind || !visual) continue;
-        const hit = this.raycaster.intersectObject(visual.structure, true)[0];
-        if (hit && hit.distance < closestHit) {
-          closestHit = hit.distance;
-          tappedPad = pad;
+        if (!visual) continue;
+        if (pad.kind) {
+          const hit = firstVisibleHit(visual.structure);
+          if (hit && hit.distance < closestHit) {
+            closestHit = hit.distance;
+            tappedPad = pad;
+          }
+        }
+        if (visual.frame.visible) {
+          const frameHit = firstVisibleHit(visual.frame);
+          if (frameHit && frameHit.distance < closestHit) {
+            closestHit = frameHit.distance;
+            tappedPad = pad;
+          }
         }
       }
 
       let tappedBarrel: string | undefined;
       for (const [id, visual] of this.barrelVisuals) {
-        const hit = this.raycaster.intersectObject(visual.body, true)[0];
+        const hit = firstVisibleHit(visual.body);
         if (hit && hit.distance < closestHit) {
           closestHit = hit.distance;
           tappedBarrel = id;
         }
       }
-      const trapHit = this.stageTrapBeacon && this.raycaster.intersectObject(this.stageTrapBeacon, true)[0];
+      const trapHit = this.stageTrapBeacon ? firstVisibleHit(this.stageTrapBeacon) : undefined;
       if (trapHit && trapHit.distance < closestHit) {
         this.engine.triggerStageTrap();
         return;
@@ -2591,12 +2952,13 @@ export class War3DScene {
         return;
       }
 
+      // Elevated/empty pad plane fallback (checked strictly before camp or ground rally)
       if (!tappedPad) {
         const ray = this.raycaster.ray;
-        let bestDistance = 2.75;
+        let bestDistance = 2.85;
         for (const pad of this.engine.pads) {
           const height = this.padVisuals.get(pad.id)?.hillH ?? 0;
-          const offset = height / ray.direction.y;
+          const offset = Math.abs(ray.direction.y) > 1e-4 ? height / ray.direction.y : 0;
           const distance = Math.hypot(
             pad.x - (hitPt.x + ray.direction.x * offset),
             pad.z - (hitPt.z + ray.direction.z * offset)
@@ -2610,7 +2972,39 @@ export class War3DScene {
 
       if (tappedPad) {
         this.handlers.onSelectPad(tappedPad.id);
-      } else if (this.engine.selectedPadId) {
+        return;
+      }
+
+      // 2. Raycast visible 3D Enemy Camps so tapping a 3D fortress targets/focus-fires it cleanly!
+      let tappedCampId: string | null = null;
+      let campClosest = Infinity;
+      for (const camp of this.engine.camps) {
+        if (camp.destroyed || camp.captured) continue;
+        const vis = this.campVisuals.get(camp.id);
+        if (!vis) continue;
+        const hit = firstVisibleHit(vis.intactGroup);
+        if (hit && hit.distance < campClosest) {
+          campClosest = hit.distance;
+          tappedCampId = camp.id;
+        }
+      }
+      if (!tappedCampId) {
+        let bestCampDist = 3.6;
+        for (const camp of this.engine.camps) {
+          if (camp.destroyed || camp.captured) continue;
+          const d = Math.hypot(camp.x - hitPt.x, camp.z - hitPt.z);
+          if (d < bestCampDist) {
+            bestCampDist = d;
+            tappedCampId = camp.id;
+          }
+        }
+      }
+      if (tappedCampId) {
+        this.handlers.onSelectCamp(tappedCampId);
+        return;
+      }
+
+      if (this.engine.selectedPadId) {
         // First click on empty ground closes open radial wheel / upgrade card cleanly without issuing a rally order
         this.handlers.onSelectPad(null);
       } else {
@@ -2658,8 +3052,11 @@ export class War3DScene {
     this.camera.right = halfW;
     this.camera.top = halfH;
     this.camera.bottom = -halfH;
+    // Widen perspective FOV in portrait mode so multi-lane battlefields stay readable instead of tunnel-cropped
+    this.perspectiveCamera.fov = aspect < 0.85 ? 58 : 42;
     this.perspectiveCamera.aspect = aspect;
-    this.activeCamera.updateProjectionMatrix();
+    this.camera.updateProjectionMatrix();
+    this.perspectiveCamera.updateProjectionMatrix();
   }
 
   resize(): void {
@@ -2768,22 +3165,25 @@ export class War3DScene {
     this.commandRing.rotation.y = t * 0.62;
     this.heroContact.position.set(hx, footing + 0.009, hz);
     this.heroContact.rotation.z = this.heroVisYaw;
-    this.updateBrazierLights(hx, hz, t);
-    hero.legPivots.forEach(({ hip, knee }, i) => {
-      const phase = t * 19 + (i % 2 === 0 ? 0 : 2.3) + (i < 2 ? 0 : 0.68);
-      const stride = moving ? 0.58 * Math.sin(phase) : 0;
-      const tuck = moving ? -0.78 * Math.max(0, Math.cos(phase)) : 0;
-      hip.rotation.x = THREE.MathUtils.lerp(hip.rotation.x, stride, ease);
-      knee.rotation.x = THREE.MathUtils.lerp(knee.rotation.x, tuck, ease);
-    });
-    const cape = hero.cape as THREE.Mesh<THREE.PlaneGeometry>;
-    const cloth = cape.geometry.attributes.position;
-    for (let i = 0; i < cloth.count; i++) {
-      const length = -cloth.getZ(i) / 1.18;
-      cloth.setY(i, -length * (moving ? 0.61 : 0.89) + Math.sin(t * 11 - length * 7 + cloth.getX(i) * 5) * length * 0.12);
+    this.updateBrazierLights(hx, hz, t, realDt);
+    // Skip hidden horse-leg & procedural-cape CPU vertex/normal updates whenever GLB heroModel is active!
+    if (!this.heroModel) {
+      hero.legPivots.forEach(({ hip, knee }, i) => {
+        const phase = t * 19 + (i % 2 === 0 ? 0 : 2.3) + (i < 2 ? 0 : 0.68);
+        const stride = moving ? 0.58 * Math.sin(phase) : 0;
+        const tuck = moving ? -0.78 * Math.max(0, Math.cos(phase)) : 0;
+        hip.rotation.x = THREE.MathUtils.lerp(hip.rotation.x, stride, ease);
+        knee.rotation.x = THREE.MathUtils.lerp(knee.rotation.x, tuck, ease);
+      });
+      const cape = hero.cape as THREE.Mesh<THREE.PlaneGeometry>;
+      const cloth = cape.geometry.attributes.position;
+      for (let i = 0; i < cloth.count; i++) {
+        const length = -cloth.getZ(i) / 1.18;
+        cloth.setY(i, -length * (moving ? 0.61 : 0.89) + Math.sin(t * 11 - length * 7 + cloth.getX(i) * 5) * length * 0.12);
+      }
+      cloth.needsUpdate = true;
+      cape.geometry.computeVertexNormals();
     }
-    cloth.needsUpdate = true;
-    cape.geometry.computeVertexNormals();
     if (moving && (this.dustCooldown -= animDt) <= 0) {
       this.dustCooldown = 0.14;
       this.spawnDust(hx, hz);
@@ -2824,14 +3224,15 @@ export class War3DScene {
     if (this.stageTrapKillRing && this.engine.stageTrap && this.engine.stageTrapPosition) {
       const tp = this.engine.stageTrapPosition;
       const trapReady = this.engine.stageTrapCooldown <= 0 && this.engine.wave >= 1;
+      const trapCheckRadius = this.engine.stageTrap.id === 'road_caltrops' ? 4.8 : 8.5;
       const inKillZone = trapReady && this.engine.enemies.some(e =>
-        e.hp > 0 && e.charmTimer <= 0 && Math.hypot(e.x - tp.x * 0.72, e.z - tp.z * 0.72) <= 8.5
+        e.hp > 0 && e.charmTimer <= 0 && Math.hypot(e.x - tp.x * 0.72, e.z - tp.z * 0.72) <= trapCheckRadius
       );
       this.stageTrapKillRing.visible = inKillZone;
       if (inKillZone) {
         const pulse = 0.5 + 0.5 * Math.sin(t * 7.5);
-        this.stageTrapKillRing.scale.setScalar(0.92 + pulse * 0.18);
-        this.stageTrapKillRing.material.opacity = 0.34 + pulse * 0.36;
+        this.stageTrapKillRing.scale.setScalar(0.96 + pulse * 0.06);
+        this.stageTrapKillRing.material.opacity = 0.28 + pulse * 0.30;
       }
     }
     const musouReady = this.engine.heroRage >= 100 && !this.engine.ended;
@@ -2877,14 +3278,14 @@ export class War3DScene {
 
     const stackCount = Math.min(40, Math.floor(this.engine.gold / 2));
     this.heroStackMesh.count = stackCount;
+    const skinnedHero = !!this.heroModel?.skinned;
     for (let i = 0; i < stackCount; i++) {
       const tier = Math.floor(i / 2);
       const side = i % 2 === 0 ? -1 : 1;
-      const skinnedHero = !!this.heroModel?.skinned;
       this.tmpPos.set(
-        side * (skinnedHero ? 0.30 : 0.38) + Math.sin(t * 7 + tier * 0.18) * tier * 0.001,
-        (skinnedHero ? 1.08 : 1.32) + tier * 0.021,
-        skinnedHero ? -0.48 : -0.68
+        side * (skinnedHero ? 0.22 : 0.38) + Math.sin(t * 7 + tier * 0.18) * tier * 0.001,
+        (skinnedHero ? 0.92 : 1.32) + tier * 0.021,
+        skinnedHero ? -0.32 : -0.68
       );
       this.tmpQuat.identity();
       this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale.setScalar(1));
@@ -2892,12 +3293,18 @@ export class War3DScene {
     }
     if (stackCount > 0) this.heroStackMesh.instanceMatrix.needsUpdate = true;
 
-    // 3. Smooth Orthographic Isometric Camera + Sun follow
+    // 3. Smooth dt-independent Orthographic/Perspective Camera + Sun follow
     const focusId = this.engine.siegeFocusCampId;
     const focusCamp = focusId ? this.engine.camps.find(camp => camp.id === focusId) : undefined;
     const heroFollow = this.cameraMode === 'perspective' ? 0.97 : THREE.MathUtils.lerp(0.48, 0.90, THREE.MathUtils.clamp((this.userZoom - 1) / 0.65, 0, 1));
-    let targetX = hx * heroFollow;
-    let targetZ = hz * heroFollow;
+    // Smoothly recenter manual zoom pan when zoomed back out, or when hero moves via joystick/keys, or during focus
+    if (this.userZoom <= 1.05 || focusCamp || this.cinematicZoomTimer > 0 || Math.hypot(this.engine.inputMoveX, this.engine.inputMoveZ) > 0.15) {
+      const panDecay = 1 - Math.exp(-realDt * 7.5);
+      this.panOffset.multiplyScalar(1 - panDecay);
+      if (this.panOffset.lengthSq() < 0.0004) this.panOffset.set(0, 0);
+    }
+    let targetX = hx * heroFollow + this.panOffset.x;
+    let targetZ = hz * heroFollow + this.panOffset.y;
     let targetYaw = HOME_CAM_YAW;
     if (focusCamp) {
       const len = Math.hypot(focusCamp.x, focusCamp.z) || 1;
@@ -2908,7 +3315,8 @@ export class War3DScene {
       const side = Math.sign(Math.sin(HOME_CAM_YAW - gateYaw)) || 1;
       targetYaw = gateYaw + side * Math.PI / 7;
     }
-    if (!this.engine.meta.settings.screenShake || this.reducedMotion?.matches) {
+    // Decouple functional quest/camp camera pan (focusCinematic) from screenShake setting!
+    if (this.reducedMotion?.matches) {
       this.cinematicZoomTimer = this.cinematicBlend = 0;
     }
     this.cinematicBlend = THREE.MathUtils.lerp(this.cinematicBlend, this.cinematicZoomTimer > 0 ? 1 : 0,
@@ -2921,9 +3329,9 @@ export class War3DScene {
       targetZ = THREE.MathUtils.lerp(targetZ, this.introSweepStart.y, u);
     }
     if (this.cinematicBlend < 0.001) this.cinematicBlend = 0;
-    targetX = THREE.MathUtils.lerp(targetX, this.cinematicFocus.x, this.cinematicBlend * 0.6);
-    targetZ = THREE.MathUtils.lerp(targetZ, this.cinematicFocus.y, this.cinematicBlend * 0.6);
-    const cameraLerp = focusCamp ? 0.14 : 0.1;
+    targetX = THREE.MathUtils.lerp(targetX, this.cinematicFocus.x, this.cinematicBlend * 0.95);
+    targetZ = THREE.MathUtils.lerp(targetZ, this.cinematicFocus.y, this.cinematicBlend * 0.95);
+    const cameraLerp = 1 - Math.exp(-realDt * (focusCamp ? 9.0 : 6.2));
     this.camLookTarget.x += (targetX - this.camLookTarget.x) * cameraLerp;
     this.camLookTarget.z += (targetZ - this.camLookTarget.z) * cameraLerp;
     const yawDelta = targetYaw - this.camYaw;
@@ -2933,7 +3341,9 @@ export class War3DScene {
     this.siegeZoomMult = Math.abs(zoomDelta) < 0.001 ? targetZoom : this.siegeZoomMult + zoomDelta * cameraLerp;
     this.userZoom = THREE.MathUtils.lerp(this.userZoom, this.targetUserZoom, 1 - Math.exp(-realDt * 12));
     const activeCamera = this.activeCamera;
-    const zoom = this.siegeZoomMult * this.userZoom * (1 + this.cinematicBlend * 0.16);
+    const cinematicZoomPunch = this.engine.meta.settings.screenShake ? 0.16 : 0;
+    const rawZoom = this.siegeZoomMult * this.userZoom * (1 + this.cinematicBlend * cinematicZoomPunch);
+    const zoom = this.cameraMode === 'perspective' ? Math.min(1.25, rawZoom) : rawZoom;
     if (activeCamera.zoom !== zoom) {
       activeCamera.zoom = zoom;
       activeCamera.updateProjectionMatrix();
@@ -2945,12 +3355,14 @@ export class War3DScene {
     const shakeX = shake > 0.02 ? (Math.random() - 0.5) * shake * 0.8 : 0;
     const shakeZ = shake > 0.02 ? (Math.random() - 0.5) * shake * 0.8 : 0;
 
+    const portraitPersp = this.cameraMode === 'perspective' && this.perspectiveCamera.aspect < 0.85;
     const offset = this.cameraMode === 'perspective' ? PERSPECTIVE_OFFSET : CAM_OFFSET;
-    const distance = this.cameraMode === 'perspective' ? Math.hypot(offset.x, offset.z) : CAM_DISTANCE;
+    const pullback = portraitPersp ? 1.32 : 1.0;
+    const distance = (this.cameraMode === 'perspective' ? Math.hypot(offset.x, offset.z) : CAM_DISTANCE) * pullback;
     const yaw = this.camYaw + Math.atan2(offset.x, offset.z) - HOME_CAM_YAW;
     activeCamera.position.set(
       this.camLookTarget.x + Math.sin(yaw) * distance + shakeX + (this.engine.meta.settings.screenShake ? this.siegeVfx.shakeX : 0),
-      offset.y,
+      offset.y * pullback,
       this.camLookTarget.z + Math.cos(yaw) * distance + shakeZ + (this.engine.meta.settings.screenShake ? this.siegeVfx.shakeZ : 0)
     );
     activeCamera.lookAt(this.camLookTarget.x, this.cameraMode === 'perspective' ? (focusCamp ? 0.85 : 1.25) : 0, this.camLookTarget.z);
@@ -2964,8 +3376,8 @@ export class War3DScene {
     this.sun.target.updateMatrixWorld();
 
     if (this.engine.stageMechanic === 'night_fog') {
-      this.sun.intensity = this.engine.flareTimer > 0 ? 1.65 : 0.66;
-      this.sun.color.set(this.engine.flareTimer > 0 ? '#ffc987' : '#afbaff');
+      this.sun.intensity = this.engine.flareTimer > 0 ? 1.95 : 1.25;
+      this.sun.color.set(this.engine.flareTimer > 0 ? '#ffd08f' : '#c4d6ff');
     }
 
     // 4. Sync Build Pads, Elastic Pop-in, Range Ring & World Labels
@@ -3005,7 +3417,7 @@ export class War3DScene {
         }
       }
 
-      if (vis.beaconLight) vis.beaconLight.intensity = 111 + Math.sin(this.engine.time * 7 + pad.gx) * 9;
+      if (vis.beaconLight) vis.beaconLight.intensity = 28 + Math.sin(this.engine.time * 7 + pad.gx) * 3.8;
       if (vis.popTimer > 0) {
         vis.popTimer = Math.max(0, vis.popTimer - animDt);
         const k = 1 - vis.popTimer / 0.36;
@@ -3046,20 +3458,24 @@ export class War3DScene {
       // Subtle 3D support aura rings: build/upgrade radial shockwave, Beacon burn/slow field, Farm golden harvest pulse
       if (vis.popTimer > 0 && pad.kind) {
         vis.auraRing.visible = true;
+        vis.auraRing.position.y = vis.hillH + 0.15;
         const u = 1 - vis.popTimer / 0.36;
         vis.auraRing.material.color.setHex(pad.level >= 3 ? 0xffe46b : 0xffd078);
         vis.auraRing.scale.setScalar(1.35 + u * (pad.level >= 3 ? 2.6 : 1.85));
         vis.auraRing.material.opacity = 0.56 * (1 - u);
       } else if (pad.kind === 'beacon' && !isSelected) {
-        const beaconActive = this.engine.enemies.some(e => e.hp > 0 && Math.hypot(e.x - pad.x, e.z - pad.z) <= 7.8);
+        const beaconRadius = War3DEngine.beaconRadius;
+        const beaconActive = this.engine.enemies.some(e => e.hp > 0 && Math.hypot(e.x - pad.x, e.z - pad.z) <= beaconRadius);
         vis.auraRing.visible = beaconActive;
         if (beaconActive) {
+          vis.auraRing.position.y = 0.14;
           vis.auraRing.material.color.setHex(0xff7838);
-          vis.auraRing.scale.setScalar(6.8 + Math.sin(t * 4.5 + pad.gx) * 0.22);
-          vis.auraRing.material.opacity = 0.14 + 0.06 * (0.5 + 0.5 * Math.sin(t * 5.2));
+          vis.auraRing.scale.setScalar(beaconRadius + Math.sin(t * 4.5 + pad.gx) * 0.16);
+          vis.auraRing.material.opacity = 0.15 + 0.06 * (0.5 + 0.5 * Math.sin(t * 5.2));
         }
       } else if (pad.kind === 'farm' && this.keepPopTimer > 0 && !isSelected) {
         vis.auraRing.visible = true;
+        vis.auraRing.position.y = vis.hillH + 0.15;
         const u = 1 - this.keepPopTimer / 0.28;
         vis.auraRing.material.color.setHex(0xffe066);
         vis.auraRing.scale.setScalar(1.6 + u * 1.4);
@@ -3095,6 +3511,7 @@ export class War3DScene {
       this.emitHearths(vis.animatedProps, t);
 
       vis.labelEl.toggleAttribute('data-idle', !isSelected);
+      vis.labelObj.visible = isSelected;
       if (!isSelected) continue;
       const label = getWorldPadLabel(pad, this.engine);
       vis.labelObj.position.y = vis.hillH + (pad.kind ? 2.6 + pad.level * 0.55 : 0.4);
@@ -3102,15 +3519,16 @@ export class War3DScene {
       setDomClass(vis.labelEl, label.className);
     }
 
-    // Tactical Wardspire High-Ground Range Ring!
+    // Tactical Wardspire High-Ground Range Ring (unified beacon radius & crisp over hills/bridges!)
     if (selectedPadObj) {
       const k = selectedPadObj.kind ?? selectedPadObj.allowedKinds[0];
       const siegeRange = k === 'ballista' ? 15 : k === 'flamethrower' ? 7 : 0;
-      const baseRange = k === 'catapult' ? 11.5 : k === 'crossbow' ? 9.5 : k === 'beacon' ? 7.2 : 6.0;
+      const baseRange = k === 'catapult' ? 11.5 : k === 'crossbow' ? 9.5 : k === 'beacon' ? War3DEngine.beaconRadius : 6.0;
       const elev = computeElevationAdvantage(selectedPadObj.elevation, 1);
       const radius = (siegeRange ? siegeRange + 1.2 * Math.max(0, selectedPadObj.level - 1) : baseRange * elev.rangeMultiplier) * this.engine.getMods().towerRange;
+      const padVis = this.padVisuals.get(selectedPadObj.id);
       this.rangeRing.visible = true;
-      this.rangeRing.position.set(selectedPadObj.x, 0.12, selectedPadObj.z);
+      this.rangeRing.position.set(selectedPadObj.x, Math.max(0.22, (padVis?.hillH ?? 0) * 0.12 + 0.22), selectedPadObj.z);
       this.rangeRing.scale.setScalar(radius);
     } else {
       this.rangeRing.visible = false;
@@ -3122,13 +3540,20 @@ export class War3DScene {
       if (!vis) continue;
       vis.intactGroup.visible = !camp.destroyed || camp.captured;
       const smoldering = !camp.destroyed && camp.hp <= camp.maxHp * 0.5;
-      vis.gate.visible = !camp.gateBreached || camp.captured || smoldering;
-      vis.gateDamaged.visible = smoldering;
-      vis.gate.position.y = smoldering && camp.gateBreached ? -1.57 : 0;
-      if (smoldering && (vis.gateSmokeCooldown -= animDt) <= 0) {
+      if (vis.hasGlb) {
+        // GLB camp owns its fortress doorway: never force procedural wooden gate back visible (zero Z-fighting!)
+        if (vis.breachMarker) {
+          vis.breachMarker.visible = (camp.gateBreached || smoldering) && !camp.captured && !camp.destroyed;
+        }
+      } else {
+        vis.gate.visible = !camp.gateBreached || camp.captured || smoldering;
+        vis.gateDamaged.visible = smoldering;
+        vis.gate.position.y = smoldering && camp.gateBreached ? -1.57 : 0;
+      }
+      if ((smoldering || camp.gateBreached) && !camp.destroyed && !camp.captured && (vis.gateSmokeCooldown -= animDt) <= 0) {
         vis.gateSmokeCooldown = 0.73;
         const yaw = vis.intactGroup.rotation.y;
-        this.siegeVfx.spawnGateEmbers({ x: camp.x + Math.sin(yaw) * 2.65, z: camp.z + Math.cos(yaw) * 2.65 });
+        this.siegeVfx.spawnGateEmbers({ x: camp.x + Math.sin(yaw) * 2.55, z: camp.z + Math.cos(yaw) * 2.55 });
       }
       vis.labelObj.visible = !camp.destroyed;
       vis.intactGroup.scale.y = camp.captured ? 1 : 1 + camp.hitFlash * 0.018;
@@ -3158,7 +3583,7 @@ export class War3DScene {
           this.ascensionBeams.push({ mesh: conquestBeam, life: 0, maxLife: 1.05 });
         }
       }
-      if (camp.captured && this.engine.victory && camp.id === focusId) {
+      if (!vis.hasGlb && camp.captured && this.engine.victory && camp.id === focusId) {
         vis.gate.position.y = -1.9 * Math.sin(Math.PI * Math.min(1, vis.hoistTimer / 0.48));
       }
       if (camp.captured) {
@@ -3208,8 +3633,10 @@ export class War3DScene {
       const progress = this.corpseAges[i] / DEATH_TOPPLE_SECONDS;
       if (progress >= 1) continue;
       this.corpseAges[i] += realDt;
+      // Never morph large units (boss/chariot/ram/siege_tower) into regular foot soldier corpses!
+      if (!isRegularSoldier(corpse.archetype)) continue;
       const ground = getBridgeSurfaceHeight(this.engine.waterNav, corpse.x, corpse.z);
-      this.soldiers.add(corpse.archetype, corpse.color, corpse.x, ground - 0.36 * progress ** 2, corpse.z,
+      this.soldiers.add(corpse.archetype, clampEnemyHostileColor(corpse.color), corpse.x, ground - 0.36 * progress ** 2, corpse.z,
         corpse.yaw, 0, 1 - progress ** 2, THREE.MathUtils.degToRad(-85) * (1 - (1 - progress) ** 2));
     }
     this.soldiers.finish();
@@ -3351,7 +3778,7 @@ export class War3DScene {
       const { left, top, width, height } = this.container.getBoundingClientRect();
       Object.assign(bounds, { left, top, width, height, nextMeasure: now + 100 });
       bounds.obstacles = this.labelObstacles.flatMap(element => {
-        if (!element.checkVisibility({ visibilityProperty: true })) return [];
+        if (!isElementVisible(element)) return [];
         const box = local(element.getBoundingClientRect());
         return box.right > box.left && box.bottom > box.top ? [box] : [];
       });
@@ -3361,6 +3788,8 @@ export class War3DScene {
     const decisions: { element: HTMLElement; hidden: boolean }[] = [];
     const overlaps = (box: ScreenRect) => occupied.some(other =>
       box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top);
+    const viewW = Math.max(300, bounds.width);
+    const viewH = Math.max(300, bounds.height);
     const place = (visual: { labelObj: CSS2DObject } | undefined) => {
       if (!visual) return;
       const { labelObj } = visual;
@@ -3373,8 +3802,12 @@ export class War3DScene {
         this.labelSizes.set(element, size);
       }
       const ndc = this.tmpPos.setFromMatrixPosition(labelObj.matrixWorld).project(camera);
-      const left = (ndc.x + 1) * Math.max(300, bounds.width) / 2 - size.width * center.x - 2;
-      const top = (1 - ndc.y) * Math.max(300, bounds.height) / 2 - size.height * center.y - 2;
+      if (ndc.z < -1 || ndc.z > 1) {
+        decisions.push({ element, hidden: true });
+        return;
+      }
+      const left = (ndc.x + 1) * viewW / 2 - size.width * center.x - 2;
+      const top = (1 - ndc.y) * viewH / 2 - size.height * center.y - 2;
       const box = { left, top, right: left + size.width + 4, bottom: top + size.height + 4 };
       const hidden = left < 0 || top < 0 || box.right > bounds.width || box.bottom > bounds.height ||
         overlaps(box);
@@ -3385,10 +3818,33 @@ export class War3DScene {
     for (let i = this.shoutBubbles.length - 1; i >= 0; i--) {
       const { label } = this.shoutBubbles[i];
       if (!label.visible || label.element.style.display === 'none') continue;
+      const ndc = this.tmpPos.setFromMatrixPosition(label.matrixWorld).project(camera);
+      if (ndc.z < -1 || ndc.z > 1) {
+        decisions.push({ element: label.element, hidden: true });
+        continue;
+      }
       const box = local(label.element.getBoundingClientRect());
       const hidden = overlaps(box);
       decisions.push({ element: label.element, hidden });
       if (!hidden) occupied.push(box);
+    }
+    // Clip floating combat/coin popups against behind-camera frustum & top/bottom HUD safe bounds
+    let safeTop = 48;
+    let safeBottom = Math.max(120, viewH - 76);
+    for (const obs of bounds.obstacles) {
+      if (obs.top < viewH * 0.35 && obs.bottom > safeTop && obs.right - obs.left > viewW * 0.25) {
+        safeTop = Math.min(viewH * 0.35, Math.max(safeTop, obs.bottom));
+      }
+      if (obs.bottom > viewH * 0.65 && obs.top < safeBottom && obs.right - obs.left > viewW * 0.25) {
+        safeBottom = Math.max(viewH * 0.65, Math.min(safeBottom, obs.top));
+      }
+    }
+    for (const popup of this.popups) {
+      const ndc = this.tmpPos.setFromMatrixPosition(popup.obj.matrixWorld).project(camera);
+      const sx = (ndc.x + 1) * viewW * 0.5;
+      const sy = (1 - ndc.y) * viewH * 0.5;
+      const clipped = ndc.z < -1 || ndc.z > 1 || sx < 8 || sx > viewW - 8 || sy < safeTop || sy > safeBottom;
+      decisions.push({ element: popup.el, hidden: clipped });
     }
     for (const { element, hidden } of decisions) element.toggleAttribute('data-hud-clipped', hidden);
   }
@@ -3487,10 +3943,15 @@ export class War3DScene {
 
   private syncShouts(now: number, camera: THREE.Camera): void {
     for (const event of this.engine.consumeShoutEvents()) {
-      if (event.bossId !== undefined) continue;
       while (this.shoutBubbles.length >= 2) this.shoutBubbles.shift()?.label.removeFromParent();
       const element = document.createElement('div');
-      element.className = 'world-shout-bubble';
+      const isBossShout = event.bossId !== undefined;
+      element.className = isBossShout ? 'world-shout-bubble boss-shout' : 'world-shout-bubble';
+      if (isBossShout) {
+        element.style.background = 'linear-gradient(135deg, rgba(64, 12, 24, 0.94), rgba(34, 8, 22, 0.96))';
+        element.style.borderColor = 'rgba(229, 43, 63, 0.85)';
+        element.style.color = '#ffd6dc';
+      }
       element.textContent = event.text;
       const label = new CSS2DObject(element);
       label.center.set(0.5, 1);
@@ -3498,13 +3959,19 @@ export class War3DScene {
       this.shoutBubbles.push({ label, event, bornAt: now });
     }
     if (!this.shoutBubbles.length) return;
-    const { top, width, height: viewHeight } = this.container.getBoundingClientRect();
-    const hud = this.container.parentElement?.querySelector('.battle-hud-top')?.getBoundingClientRect();
-    const padTop = Math.max(4, (hud?.bottom ?? top) - top + 7);
+    // Reuse cached labelBounds instead of triggering two forced DOM reflows per frame!
+    const width = Math.max(300, this.labelBounds.width || this.viewport.width || 390);
+    const viewHeight = Math.max(300, this.labelBounds.height || this.viewport.height || 700);
+    let padTop = 58;
+    for (const obs of this.labelBounds.obstacles) {
+      if (obs.top < viewHeight * 0.28 && obs.right - obs.left > width * 0.25) {
+        padTop = Math.max(padTop, obs.bottom + 7);
+      }
+    }
     let newerBounds: { x: number; y: number; width: number; height: number } | undefined;
     for (let i = this.shoutBubbles.length - 1; i >= 0; i--) {
       const { label, event, bornAt } = this.shoutBubbles[i];
-      const enemy = event.bossId === undefined ? undefined : this.engine.enemies.find(e => e.id === event.bossId);
+      const enemy = event.bossId === undefined ? undefined : this.engine.enemies.find(e => e.id === event.bossId && e.hp > 0);
       if (now - bornAt >= 2400 || (event.bossId !== undefined && !enemy)) {
         label.removeFromParent();
         this.shoutBubbles.splice(i, 1);
@@ -3512,17 +3979,39 @@ export class War3DScene {
       }
       const other = this.shoutBubbles[i - 1]?.event;
       const stacked = other && other.bossId === event.bossId;
-      const anchor = enemy ?? this.engine.hero;
-      const height = enemy ? 4.0 : this.engine.hero.y + 4.05;
-      label.position.set(anchor.x, height + (stacked ? 1.15 : 0), anchor.z);
+      // Anchor hero shouts to smoothed 60fps heroVisX/heroVisZ and Boss shouts to smoothed visual position!
+      let ax: number;
+      let az: number;
+      let height: number;
+      if (enemy) {
+        const enemyVis = this.enemyVisuals.get(enemy.id);
+        ax = enemyVis ? enemyVis.lastX : enemy.x;
+        az = enemyVis ? enemyVis.lastZ : enemy.z;
+        height = enemyVis?.model?.skinned ? 4.85 : 4.0;
+      } else {
+        ax = this.heroVisX;
+        az = this.heroVisZ;
+        height = (this.mountedHero?.root.position.y ?? this.engine.hero.y) + 4.05;
+      }
+      label.position.set(ax, height + (stacked ? 1.15 : 0), az);
       label.updateMatrixWorld();
       const projected = this.tmpPos.copy(label.position).project(camera);
-      label.visible = Math.abs(projected.x) < 1.15 && Math.abs(projected.y) < 1.15;
+      label.visible = projected.z >= -1 && projected.z <= 1 && Math.abs(projected.x) < 1.15 && Math.abs(projected.y) < 1.15;
       if (!label.visible) continue;
       const rawX = (projected.x + 1) * 0.5 * width;
       const rawY = (1 - projected.y) * 0.5 * viewHeight;
-      const bubbleWidth = label.element.offsetWidth || Math.min(width * 0.58, 200);
-      const bubbleHeight = label.element.offsetHeight || 29;
+      let cachedSize = this.labelSizes.get(label.element);
+      if (!cachedSize || cachedSize.width <= 0) {
+        cachedSize = {
+          width: label.element.offsetWidth || Math.min(width * 0.58, 200),
+          height: label.element.offsetHeight || 29,
+          text: event.text,
+          className: label.element.className
+        };
+        this.labelSizes.set(label.element, cachedSize);
+      }
+      const bubbleWidth = cachedSize.width;
+      const bubbleHeight = cachedSize.height;
       const safeX = THREE.MathUtils.clamp(rawX, bubbleWidth / 2 + 4, width - bubbleWidth / 2 - 4);
       let safeY = THREE.MathUtils.clamp(rawY, padTop + bubbleHeight, viewHeight - 4);
       if (newerBounds && Math.abs(safeX - newerBounds.x) < (bubbleWidth + newerBounds.width) / 2 + 4 &&
@@ -3538,6 +4027,7 @@ export class War3DScene {
   }
 
   private updateJuice(dt: number): void {
+    // 1. Soft expanding ground dust puffs
     for (let i = this.dustPuffs.length - 1; i >= 0; i--) {
       const p = this.dustPuffs[i];
       p.life += dt;
@@ -3551,8 +4041,47 @@ export class War3DScene {
       p.mesh.position.x += p.vx * dt;
       p.mesh.position.y += p.vy * dt;
       p.mesh.position.z += p.vz * dt;
-      p.mesh.scale.setScalar(1 + k * 1.4);
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = 0.65 * (1 - k);
+      p.mesh.scale.setScalar(0.85 + k * 1.15);
+      (p.mesh.material as THREE.MeshBasicMaterial).opacity = 0.56 * (1 - k);
+    }
+
+    // 2. Decoupled crisp ballistic hit sparks (shrink-and-fall with gravity = -12, single Additive InstancedMesh!)
+    let sparkCount = 0;
+    for (let i = this.hitSparks.length - 1; i >= 0; i--) {
+      const s = this.hitSparks[i];
+      s.life += dt;
+      if (s.life >= s.maxLife) {
+        this.hitSparks.splice(i, 1);
+        continue;
+      }
+      s.vy -= 12 * dt;
+      s.x += s.vx * dt;
+      s.y = Math.max(0.05, s.y + s.vy * dt);
+      s.z += s.vz * dt;
+      const k = s.life / s.maxLife;
+      const scale = THREE.MathUtils.lerp(s.baseScale, s.endScale, k);
+      const brightness = s.baseOpacity * (1 - k * k);
+      this.tmpPos.set(s.x, s.y, s.z);
+      this.sparkDir.set(s.vx, s.vy, s.vz);
+      const speedLen = this.sparkDir.length();
+      if (speedLen > 0.01) {
+        this.sparkDir.divideScalar(speedLen);
+        this.tmpQuat.setFromUnitVectors(this.sparkUp, this.sparkDir);
+      } else {
+        this.tmpQuat.identity();
+      }
+      const stretch = 1 + Math.min(1.6, speedLen * 0.22);
+      this.tmpScale.set(scale, scale * stretch, scale);
+      this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+      this.sparkMesh.setMatrixAt(sparkCount, this.tmpMat);
+      this.sparkMesh.setColorAt(sparkCount, this.sparkColor.setHex(s.colorHex).multiplyScalar(brightness));
+      sparkCount++;
+    }
+    this.sparkMesh.count = sparkCount;
+    this.sparkMesh.visible = sparkCount > 0;
+    if (sparkCount > 0) {
+      this.sparkMesh.instanceMatrix.needsUpdate = true;
+      this.sparkMesh.instanceColor!.needsUpdate = true;
     }
 
     for (let i = this.popups.length - 1; i >= 0; i--) {
@@ -3604,8 +4133,8 @@ export class War3DScene {
       if (e.hp <= 0) continue;
       const boss = e.archetype === 'boss' || e.isBoss === true;
       if (!boss && !e.supplyConvoy && isRegularSoldier(e.archetype)) {
-        // Lock enemies into cool cobalt/teal/slate spectrum so they never collide with Imperial Qin crimson-gold allies
-        const enemyColor = e.charmTimer > 0 ? 0xa36bc3 : (e.color === 0xd9a13b || e.color === 0xc84a36 ? 0x2b6cb0 : e.color);
+        // Lock enemies into cool cobalt/teal/indigo/purple hostile spectrum so they never collide with friendly troops
+        const enemyColor = e.charmTimer > 0 ? 0xa36bc3 : clampEnemyHostileColor(e.color);
         this.addRegularSoldier(e.archetype, enemyColor, e, e.charmTimer > 0 ? 0xc874ff : 0x4ca8ff);
         continue;
       }
@@ -3613,28 +4142,29 @@ export class War3DScene {
       let vis = this.enemyVisuals.get(e.id);
       if (!vis) {
         const convoy = e.supplyConvoy ? buildTaxCaravan3D('粮', 0xa25727) : undefined;
+        const unitTint = boss ? 0x3e1759 : clampEnemyHostileColor(e.color);
         const rig = convoy
           ? { root: convoy.root, body: convoy.root, flags: [convoy.pennant], wheels: convoy.wheels, legs: convoy.horseLegs }
-          : buildWarringUnit(boss ? 'boss' : e.archetype, e.color, factionGlyph(e.factionShort));
+          : buildWarringUnit(boss ? 'boss' : e.archetype, unitTint, factionGlyph(e.factionShort));
         const meter = new THREE.Group();
-        meter.position.y = boss ? 2.95 : e.archetype === 'chariot' || e.archetype === 'cavalry' ? 2.25 : 1.87;
-        const width = boss ? 1.55 : 0.94;
-        const background = new THREE.Mesh(new THREE.BoxGeometry(width + 0.05, 0.105, 0.06),
-          new THREE.MeshBasicMaterial({ color: 0x1c1715 }));
-        const hpBar = new THREE.Mesh(new THREE.BoxGeometry(width, 0.065, 0.075),
-          new THREE.MeshBasicMaterial({ color: boss ? 0xffb733 : 0xf47858 }));
+        meter.position.y = boss ? 4.25 : e.archetype === 'chariot' || e.archetype === 'cavalry' ? 2.25 : 1.87;
+        const width = boss ? 1.65 : 0.94;
+        const background = new THREE.Mesh(new THREE.BoxGeometry(width + 0.06, 0.12, 0.06),
+          new THREE.MeshBasicMaterial({ color: 0x160c14 }));
+        const hpBar = new THREE.Mesh(new THREE.BoxGeometry(width, 0.075, 0.075),
+          new THREE.MeshBasicMaterial({ color: boss ? 0xe52b3f : 0xf47858 }));
         meter.add(background, hpBar);
         rig.root.add(meter);
         let aura: EnemyVisual['aura'];
         if (boss) {
-          const ring = new THREE.RingGeometry(1.02, 1.17, 48, 3);
+          const ring = new THREE.RingGeometry(1.12, 1.32, 48, 3);
           const positions = ring.attributes.position;
           const colors = new Float32Array(positions.count * 3);
           const color = new THREE.Color();
           for (let i = 0; i < positions.count; i++) {
             const radius = Math.hypot(positions.getX(i), positions.getY(i));
-            const edge = THREE.MathUtils.smoothstep(radius, 1.11, 1.17);
-            color.copy(bossCrimson).lerp(bossGold, edge).toArray(colors, i * 3);
+            const edge = THREE.MathUtils.smoothstep(radius, 1.24, 1.32);
+            color.copy(bossDarkCrimson).lerp(bossViolet, edge).toArray(colors, i * 3);
           }
           ring.setAttribute('color', new THREE.BufferAttribute(colors, 3));
           aura = new THREE.Mesh(ring,
@@ -3644,24 +4174,27 @@ export class War3DScene {
             }));
           aura.name = 'boss-authority-ring';
           aura.rotation.x = -Math.PI / 2;
-          aura.position.y = 0.042;
+          aura.position.y = 0.045;
           rig.root.add(aura);
-          // High-contrast Warring States Boss War Standard (将旗) so enemy Boss commands instant focus on 390px screens!
+          // Hostile royal-purple & obsidian Enemy Boss War Standard (never Qin red-gold!)
           const pole = new THREE.Mesh(
             new THREE.CylinderGeometry(0.042, 0.052, 3.65, 6),
-            new THREE.MeshStandardMaterial({ color: 0xb88b3a, metalness: 0.55, roughness: 0.35 })
+            new THREE.MeshStandardMaterial({ color: 0x4e485c, metalness: 0.62, roughness: 0.34 })
           );
           pole.position.set(-0.55, 2.05, -0.42);
+          pole.userData.bossStandard = true;
           const pennant = new THREE.Mesh(
             new THREE.BoxGeometry(0.05, 1.15, 0.82),
-            new THREE.MeshStandardMaterial({ color: 0xd92638, emissive: 0x6b0c18, emissiveIntensity: 0.45, roughness: 0.55 })
+            new THREE.MeshStandardMaterial({ color: 0x3e1759, emissive: 0x26093d, emissiveIntensity: 0.55, roughness: 0.52 })
           );
           pennant.position.set(-0.55, 3.15, -0.84);
+          pennant.userData.bossStandard = true;
           const finial = new THREE.Mesh(
             new THREE.ConeGeometry(0.11, 0.30, 5),
-            new THREE.MeshStandardMaterial({ color: 0xffd15c, emissive: 0x7c4e08, emissiveIntensity: 0.35, metalness: 0.65, roughness: 0.25 })
+            new THREE.MeshStandardMaterial({ color: 0xd6b8ff, emissive: 0x6b2c99, emissiveIntensity: 0.42, metalness: 0.68, roughness: 0.24 })
           );
           finial.position.set(-0.55, 3.98, -0.42);
+          finial.userData.bossStandard = true;
           rig.root.add(pole, pennant, finial);
           rig.flags.push(pennant);
         }
@@ -3683,22 +4216,42 @@ export class War3DScene {
       }
       vis.model?.batches?.update();
       this.addUnitBlob(vis.rig.root, e.archetype);
+      // Hostile ground faction rings for Boss, chariots, rams & siege units
+      const ringRadius = boss ? 2.15 : e.archetype === 'ram' ? 2.05 : 1.85;
+      const ringColor = e.charmTimer > 0 ? 0xc874ff : boss ? 0xd92654 : 0x4ca8ff;
+      this.addUnitFactionRing(vis.rig.root.position.x, vis.rig.root.position.y, vis.rig.root.position.z, ringRadius, ringColor);
+
       const damageCount = e.damageCount ?? 0;
       if (damageCount !== vis.damageCount) {
         vis.damageCount = damageCount;
         vis.flashUntil = this.lastRenderTime + 85;
       }
-      if (this.lastRenderTime < vis.flashUntil) {
+      const flashing = this.lastRenderTime < vis.flashUntil;
+      if (vis.bossBodyMaterials && vis.bossBodyMaterials.length > 0) {
+        // Pulse Boss's own cloned body materials (zero shader recompile, skips war banner!)
+        for (const entry of vis.bossBodyMaterials) {
+          if (flashing) {
+            entry.mat.emissive.setHex(0xffe0c2);
+            entry.mat.emissiveIntensity = 1.45;
+          } else {
+            entry.mat.emissive.setHex(entry.baseEmissive);
+            entry.mat.emissiveIntensity = entry.baseIntensity;
+          }
+        }
+      } else if (flashing) {
         vis.rig.root.traverse(object => {
           if (!(object instanceof THREE.Mesh) || !(object.material instanceof THREE.MeshStandardMaterial)) return;
+          if (object.userData.bossStandard || object.name === 'flag-textile') return;
           this.flashedMeshes.set(object, object.material);
           object.material = this.flashMaterial;
         });
       }
-      vis.meter.visible = e.hitFlash > 0.03 || e.charmTimer > 0;
-      vis.meter.rotation.y = this.activeCamera.rotation.y - e.yaw;
+      vis.meter.visible = (boss && e.hp < e.maxHp) || e.hitFlash > 0.03 || e.charmTimer > 0;
+      if (vis.meter.visible) {
+        vis.meter.lookAt(this.activeCamera.position);
+      }
       vis.hpBar.scale.x = Math.max(0.04, e.hp / e.maxHp);
-      (vis.hpBar.material as THREE.MeshBasicMaterial).color.setHex(e.charmTimer > 0 ? 0xc586ff : boss ? 0xffb733 : 0xf47858);
+      (vis.hpBar.material as THREE.MeshBasicMaterial).color.setHex(e.charmTimer > 0 ? 0xc586ff : boss ? 0xe52b3f : 0xf47858);
       if (vis.aura) {
         const pulse = 0.5 + Math.sin(this.lastRenderTime * 0.004 + e.id) * 0.5;
         vis.aura.scale.setScalar(1 + pulse * 0.09);
@@ -3708,30 +4261,65 @@ export class War3DScene {
 
     for (const [id, vis] of this.enemyVisuals) {
       if (alive.has(id)) continue;
-      vis.model?.animation?.dispose();
-      vis.model?.batches?.dispose();
-      vis.rig.root.removeFromParent();
-      clearScenePropGroup(vis.rig.root);
+      // Keep large enemy visuals alive briefly for a proper topple/dissolve animation instead of popping into a tiny soldier!
+      vis.meter.visible = false;
+      if (vis.aura) vis.aura.visible = false;
+      if (vis.bossBodyMaterials) {
+        for (const entry of vis.bossBodyMaterials) {
+          entry.mat.emissive.setHex(entry.baseEmissive);
+          entry.mat.emissiveIntensity = entry.baseIntensity;
+        }
+      }
+      this.dyingLargeEnemies.set(id, {
+        vis,
+        age: 0,
+        maxAge: DEATH_TOPPLE_SECONDS,
+        groundY: vis.rig.root.position.y,
+        startYaw: vis.rig.root.rotation.y
+      });
       this.enemyVisuals.delete(id);
+    }
+
+    for (const [id, dying] of this.dyingLargeEnemies) {
+      dying.age += realDt;
+      const u = Math.min(1, dying.age / dying.maxAge);
+      if (u >= 1) {
+        dying.vis.model?.animation?.dispose();
+        dying.vis.model?.batches?.dispose();
+        dying.vis.rig.root.removeFromParent();
+        clearScenePropGroup(dying.vis.rig.root);
+        this.dyingLargeEnemies.delete(id);
+        continue;
+      }
+      const easeOut = 1 - (1 - u) * (1 - u);
+      dying.vis.rig.root.rotation.set(THREE.MathUtils.degToRad(-72) * easeOut, dying.startYaw, 0, 'YXZ');
+      dying.vis.rig.root.position.y = dying.groundY - 0.65 * u * u;
+      dying.vis.rig.root.scale.setScalar(Math.max(0.05, 1 - u * u * 0.85));
     }
   }
 
   private syncAllies(): void {
     const alive = new Set<number>();
+    const genId = this.engine.generalId;
+    // Subtly reflect chosen general's faction while keeping warm friendly readability vs cool enemy palette
+    const baseAllyColor = genId === 'sunbin' ? 0xd45b24 : genId === 'limu' ? 0x269984 : 0xb82222;
+    const eliteAllyColor = genId === 'sunbin' ? 0xe67e22 : genId === 'limu' ? 0x2fb89a : 0xd92626;
     for (const a of this.engine.allies) {
       const aegis = this.engine.activeSynergies.has('imperial_aegis') && this.engine.isBarracksTroop(a);
-      if (isRegularSoldier(a.unitClass) && !aegis) {
+      if (isRegularSoldier(a.unitClass)) {
         const feasting = this.engine.armyFeastTimer > 0;
-        const liMuAura = this.engine.generalId === 'limu' && a.unitClass === 'cavalry' &&
+        const liMuAura = genId === 'limu' && a.unitClass === 'cavalry' &&
           Math.hypot(a.x - this.engine.hero.x, a.z - this.engine.hero.z) <= 9.5;
-        // Lock Imperial Qin allies into crisp vivid Crimson (never tan/beige which blends into the stone plaza!)
-        this.addRegularSoldier(a.unitClass, feasting || a.isElite ? 0xd92626 : liMuAura ? 0xc23622 : 0xb51f1f, a, 0xffd05c);
+        const bodyTint = aegis ? 0xd9a236 : (feasting || a.isElite ? eliteAllyColor : liMuAura ? 0x34c2a2 : baseAllyColor);
+        const ringTint = aegis ? 0xffe978 : 0xffd05c;
+        const ringScale = aegis ? 1.24 : 1.0;
+        this.addRegularSoldier(a.unitClass, bodyTint, a, ringTint, ringScale);
         continue;
       }
       alive.add(a.id);
       let vis = this.allyVisuals.get(a.id);
       if (!vis) {
-        const rig = buildWarringUnit(a.unitClass, aegis ? 0xd19a43 : a.isElite ? 0xa17c42 : 0x456871, '秦');
+        const rig = buildWarringUnit(a.unitClass, aegis ? 0xd19a43 : a.isElite ? eliteAllyColor : baseAllyColor, genId === 'sunbin' ? '齊' : genId === 'limu' ? '趙' : '秦');
         this.scene.add(rig.root);
         const feastGlow = glowHalo(1.15);
         feastGlow.position.y = 0.38;
@@ -3741,7 +4329,14 @@ export class War3DScene {
       }
       this.animateCrowdedUnit(vis, a);
       this.addUnitBlob(vis.rig.root, a.unitClass);
-      const mountedAura = this.engine.generalId === 'limu' &&
+      this.addUnitFactionRing(
+        vis.rig.root.position.x,
+        vis.rig.root.position.y,
+        vis.rig.root.position.z,
+        a.unitClass === 'siege_tower' ? 2.1 : a.unitClass === 'siege_ram' ? 2.0 : 1.75,
+        aegis ? 0xffe978 : 0xffd05c
+      );
+      const mountedAura = genId === 'limu' &&
         (a.unitClass === 'cavalry' || a.unitClass === 'chariot') &&
         Math.hypot(a.x - this.engine.hero.x, a.z - this.engine.hero.z) <= 9.5;
       if (mountedAura && !vis.wind) {
@@ -3808,10 +4403,12 @@ export class War3DScene {
   private addRegularSoldier(
     kind: EnemyArchetype | AllyUnitClass, color: number,
     unit: Parameters<War3DScene['crowdedPosition']>[0] & { id: number; hitFlash: number; attackCd?: number },
-    ringColor = 0xffd05c
+    ringColor = 0xffd05c,
+    ringScale = 1.0
   ): void {
     const { x: tx, z: tz } = this.crowdedPosition(unit);
     const atkCd = unit.attackCd ?? 0;
+    const stepDt = this.lastRenderAnimDt;
     let motion = this.soldierMotion.get(unit.id);
     if (!motion) {
       motion = {
@@ -3832,8 +4429,9 @@ export class War3DScene {
         motion.z = tz;
         motion.yaw = unit.yaw;
       } else {
-        const posFollow = 1 - Math.exp(-this.lastRenderRealDt * 13);
-        const yawFollow = 1 - Math.exp(-this.lastRenderRealDt * 15);
+        // Use animDt for position/yaw smoothing so slow-mo never makes soldiers ice-skate!
+        const posFollow = 1 - Math.exp(-stepDt * 13);
+        const yawFollow = 1 - Math.exp(-stepDt * 15);
         motion.x += (tx - motion.x) * posFollow;
         motion.z += (tz - motion.z) * posFollow;
         const dYaw = Math.atan2(Math.sin(unit.yaw - motion.yaw), Math.cos(unit.yaw - motion.yaw));
@@ -3846,26 +4444,27 @@ export class War3DScene {
         }
       }
       motion.lastAttackCd = atkCd;
-      motion.attackTimer = Math.max(0, motion.attackTimer - this.lastRenderAnimDt);
-      const speed = Math.hypot(motion.x - prevX, motion.z - prevZ) / Math.max(0.004, this.lastRenderRealDt);
+      motion.attackTimer = Math.max(0, motion.attackTimer - stepDt);
+      const speed = Math.hypot(motion.x - prevX, motion.z - prevZ) / Math.max(0.004, stepDt);
       const targetMove = THREE.MathUtils.clamp((speed - 0.12) / 1.35, 0, 1);
-      const moveFollow = 1 - Math.exp(-this.lastRenderRealDt * 10);
+      const moveFollow = 1 - Math.exp(-stepDt * 10);
       motion.moveIntensity += (targetMove - motion.moveIntensity) * moveFollow;
       const cadence = THREE.MathUtils.lerp(1.9, 9.8 + Math.min(4.2, speed * 0.85), motion.moveIntensity);
-      motion.walkPhase += this.lastRenderAnimDt * cadence;
+      motion.walkPhase += stepDt * cadence;
       motion.lastFrame = this.frameNo;
     }
     const ground = getBridgeSurfaceHeight(this.engine.waterNav, motion.x, motion.z);
     const attackPulse = motion.attackTimer > 0 ? 1 - motion.attackTimer / 0.26 : 0;
+    const attackType = kind === 'archer' || kind === 'mohist_pyro' ? 1 : 0;
     this.soldiers.add(
       kind, color, motion.x, ground, motion.z, motion.yaw,
       THREE.MathUtils.smoothstep(unit.hitFlash, 0.63, 0.9), 1, 0,
-      motion.walkPhase, motion.moveIntensity, attackPulse
+      motion.walkPhase, motion.moveIntensity, attackPulse, attackType
     );
     this.troopShadow.position.set(motion.x, ground, motion.z);
     this.troopShadow.rotation.y = motion.yaw;
     this.addUnitBlob(this.troopShadow, kind);
-    this.addUnitFactionRing(motion.x, ground, motion.z, kind === 'cavalry' ? 1.35 : 0.95, ringColor);
+    this.addUnitFactionRing(motion.x, ground, motion.z, (kind === 'cavalry' ? 1.35 : 0.95) * ringScale, ringColor);
   }
 
   private syncCoins(t: number): void {
@@ -3896,8 +4495,9 @@ export class War3DScene {
         }
         if (p.kind === 'boulder') {
           const meteor = p.synergy === 'meteor_apocalypse';
-          const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1),
+          const rock = new THREE.Mesh(this.boulderGeo,
             meteor ? color : texturedStone(0x746558, 'cliffGrainTex', 0.94));
+          rock.userData.sharedResources = true;
           if (meteor) {
             rock.scale.setScalar(2.2);
             const coma = fireGlowHalo(4.8);
@@ -3910,7 +4510,8 @@ export class War3DScene {
         } else if (p.kind === 'flame' || p.kind === 'beacon') {
           effect.add(fireGlowHalo(1.65));
         } else if (p.kind === 'slash' || p.kind === 'wave') {
-          const edge = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.095, 4, 15, Math.PI * 1.1), color);
+          const edge = new THREE.Mesh(this.slashArcGeo, color);
+          edge.userData.sharedResources = true;
           edge.rotation.set(0.45, 0.25, Math.PI);
           effect.add(edge);
         } else if (p.kind === 'lightning') {
@@ -3918,38 +4519,31 @@ export class War3DScene {
           const edges: THREE.Vector3[] = [];
           for (let i = 0; i <= 5; i++) edges.push(new THREE.Vector3(i % 2 ? 0.22 : -0.22, 0.05, length * i / 5));
           const bolt = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edges), 7, 0.045, 3, false), color);
+          bolt.userData.sharedMaterial = true;
           effect.add(bolt);
         } else {
           const siege = p.kind === 'siege_bolt';
-          const shaft = new THREE.Mesh(new THREE.CylinderGeometry(siege ? 0.087 : 0.038, siege ? 0.068 : 0.028, siege ? 1.32 : 0.78, 5), color);
-          const head = new THREE.Mesh(new THREE.ConeGeometry(siege ? 0.16 : 0.085, 0.30, 5), color);
-          shaft.rotation.x = head.rotation.x = Math.PI / 2;
-          head.position.z = siege ? 0.68 : 0.44;
-          // Crisp luminous wind-streak trail fins so volleys read clearly across mobile & desktop views
-          const trailGeo = new THREE.PlaneGeometry(siege ? 0.28 : 0.12, siege ? 1.95 : 1.18);
-          const trailMat = new THREE.MeshBasicMaterial({
-            color: p.color, transparent: true, opacity: siege ? 0.56 : 0.42,
-            depthWrite: false, side: THREE.DoubleSide
-          });
-          const trailH = new THREE.Mesh(trailGeo, trailMat);
-          trailH.rotation.x = Math.PI / 2;
-          trailH.position.z = siege ? -0.92 : -0.58;
-          const trailV = new THREE.Mesh(trailGeo, trailMat);
-          trailV.rotation.set(Math.PI / 2, 0, Math.PI / 2);
-          trailV.position.z = siege ? -0.92 : -0.58;
-          effect.add(shaft, head, trailH, trailV);
+          const bodyMesh = new THREE.Mesh(siege ? this.siegeBoltBodyGeo : this.arrowBodyGeo, color);
+          bodyMesh.userData.sharedResources = true;
+          const trailKey = `${p.color}:${siege ? 1 : 0}`;
+          let trailMat = this.projectileTrailMaterials.get(trailKey);
+          if (!trailMat) {
+            trailMat = new THREE.MeshBasicMaterial({
+              color: p.color, transparent: true, opacity: siege ? 0.56 : 0.42,
+              depthWrite: false, side: THREE.DoubleSide
+            });
+            this.projectileTrailMaterials.set(trailKey, trailMat);
+          }
+          const trailMesh = new THREE.Mesh(siege ? this.siegeBoltTrailGeo : this.arrowTrailGeo, trailMat);
+          trailMesh.userData.sharedResources = true;
+          effect.add(bodyMesh, trailMesh);
           if (siege) effect.add(glowHalo(1.08));
           if (p.synergy === 'fire_arrow_rain') {
-            shaft.scale.set(1.8, 2.9, 1.8);
-            head.scale.setScalar(1.65);
+            bodyMesh.scale.set(1.75, 1.75, 2.35);
             const flame = fireGlowHalo(2.3);
             flame.position.z = -0.64;
             effect.add(flame);
           }
-        }
-        mergeStaticSceneByMaterial(effect, undefined, source => source.geometry.dispose());
-        for (const part of effect.children) {
-          if (part instanceof THREE.Mesh) part.userData.sharedMaterial = true;
         }
         mesh = effect;
         this.projMeshes.set(p.id, mesh);

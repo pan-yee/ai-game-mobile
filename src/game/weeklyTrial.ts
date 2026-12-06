@@ -68,8 +68,18 @@ export function getKeepSkin(id: KeepSkinId): KeepSkinDef {
   return KEEP_SKINS.find(s => s.id === id) ?? KEEP_SKINS[0];
 }
 
+export type WeeklyMutatorId =
+  | 'gale_assault'
+  | 'iron_legion'
+  | 'golden_age'
+  | 'siege_storm'
+  | 'boss_gauntlet'
+  | 'arcane_volley'
+  | 'titan_bastion'
+  | 'musou_trial';
+
 export interface WeeklyMutatorDef {
-  id: 'gale_assault' | 'iron_legion' | 'golden_age' | 'siege_storm';
+  id: WeeklyMutatorId;
   name: string;
   icon: string;
   desc: string;
@@ -77,9 +87,32 @@ export interface WeeklyMutatorDef {
   enemyHpMult: number;
   enemySpeedMult: number;
   rewardJade: number;
+  goldMult?: number;
+  towerRateMult?: number;
+  heroAtkMult?: number;
+  stratagemCdBonus?: number;
+  freeAllusions?: number;
+  bossEveryWave?: boolean;
+}
+
+export interface WeeklyEngineMutator {
+  readonly id: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly desc: string;
+  readonly startGoldBonus?: number;
+  readonly enemyHpMult?: number;
+  readonly enemySpeedMult?: number;
+  readonly goldMult?: number;
+  readonly towerRateMult?: number;
+  readonly heroAtkMult?: number;
+  readonly stratagemCdBonus?: number;
+  readonly freeAllusions?: number;
+  readonly bossEveryWave?: boolean;
 }
 
 export const WEEKLY_MUTATORS: readonly WeeklyMutatorDef[] = [
+  // Original 4 mutators (IDs preserved)
   {
     id: 'gale_assault',
     name: '疾风骤雨',
@@ -119,8 +152,74 @@ export const WEEKLY_MUTATORS: readonly WeeklyMutatorDef[] = [
     enemyHpMult: 1.26,
     enemySpeedMult: 1.12,
     rewardJade: 320
+  },
+  // Expanded 4 rule-changing weekly mutators (#120)
+  {
+    id: 'boss_gauntlet',
+    name: '名将车轮战',
+    icon: '👑',
+    desc: '每波均有统帅 Boss 压境，开局+50🪙与1项典故，斩将爆金',
+    startingGoldBonus: 50,
+    enemyHpMult: 1.15,
+    enemySpeedMult: 1.05,
+    goldMult: 1.35,
+    freeAllusions: 1,
+    bossEveryWave: true,
+    rewardJade: 340
+  },
+  {
+    id: 'arcane_volley',
+    name: '奇谋连天',
+    icon: '📜',
+    desc: '三十六计冷却-35%，敌军血量+30%、行军+10%，谋定后动',
+    startingGoldBonus: 40,
+    enemyHpMult: 1.30,
+    enemySpeedMult: 1.10,
+    stratagemCdBonus: 0.35,
+    rewardJade: 300
+  },
+  {
+    id: 'titan_bastion',
+    name: '墨家铁壁',
+    icon: '🏯',
+    desc: '高台塔攻速+30%，敌军铁甲血量+36%，考验塔阵构筑',
+    startingGoldBonus: 45,
+    enemyHpMult: 1.36,
+    enemySpeedMult: 1.0,
+    towerRateMult: 1.30,
+    rewardJade: 310
+  },
+  {
+    id: 'musou_trial',
+    name: '武安无双试炼',
+    icon: '⚔️',
+    desc: '主公伤害+40%，敌军血量+28%且疾行+16%，孤胆破阵',
+    startingGoldBonus: 35,
+    enemyHpMult: 1.28,
+    enemySpeedMult: 1.16,
+    heroAtkMult: 1.40,
+    rewardJade: 330
   }
 ];
+
+/** Convert a WeeklyMutatorDef into an engine-compatible mutator object (#118) */
+export function weeklyMutatorToEngineMutator(mutator: WeeklyMutatorDef): WeeklyEngineMutator {
+  return {
+    id: mutator.id,
+    name: mutator.name,
+    icon: mutator.icon,
+    desc: mutator.desc,
+    startGoldBonus: mutator.startingGoldBonus,
+    enemyHpMult: mutator.enemyHpMult,
+    enemySpeedMult: mutator.enemySpeedMult,
+    ...(mutator.goldMult !== undefined ? { goldMult: mutator.goldMult } : {}),
+    ...(mutator.towerRateMult !== undefined ? { towerRateMult: mutator.towerRateMult } : {}),
+    ...(mutator.heroAtkMult !== undefined ? { heroAtkMult: mutator.heroAtkMult } : {}),
+    ...(mutator.stratagemCdBonus !== undefined ? { stratagemCdBonus: mutator.stratagemCdBonus } : {}),
+    ...(mutator.freeAllusions !== undefined ? { freeAllusions: mutator.freeAllusions } : {}),
+    ...(mutator.bossEveryWave !== undefined ? { bossEveryWave: mutator.bossEveryWave } : {})
+  };
+}
 
 export interface WeeklyTrialSpec {
   weekKey: string;
@@ -130,15 +229,42 @@ export interface WeeklyTrialSpec {
   mutator: WeeklyMutatorDef;
 }
 
-const WEEKLY_STAGES = [3, 6, 8, 10, 14, 18, 22, 26];
+const WEEKLY_STAGES = [3, 6, 10, 14, 18, 22, 26, 30, 35, 40, 45, 50];
 
+/** Local-timezone ISO week key matching getTodayStr() midnight boundary (#121) */
 export function getIsoWeekKey(date = new Date()): string {
-  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-  const dayNum = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const dayNum = d.getDay() || 7; // Mon=1..Sun=7
+  d.setDate(d.getDate() + 4 - dayNum);
+  const yearStart = new Date(d.getFullYear(), 0, 1);
   const weekNo = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+  return `${d.getFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+export interface WeeklyResetCountdown {
+  days: number;
+  hours: number;
+  minutes: number;
+  totalMs: number;
+  label: string;
+}
+
+/** Countdown until next local Monday 00:00 weekly trial reset (#121) */
+export function getWeeklyResetCountdown(now = new Date()): WeeklyResetCountdown {
+  const dayNum = now.getDay() || 7; // Mon=1..Sun=7
+  const daysUntilNextMonday = 8 - dayNum;
+  const nextReset = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysUntilNextMonday, 0, 0, 0, 0);
+  const totalMs = Math.max(0, nextReset.getTime() - now.getTime());
+  const totalMin = Math.floor(totalMs / 60000);
+  const days = Math.floor(totalMin / 1440);
+  const hours = Math.floor((totalMin % 1440) / 60);
+  const minutes = totalMin % 60;
+  const label = days > 0
+    ? `距换榜 ${days}天 ${hours}小时`
+    : hours > 0
+      ? `距换榜 ${hours}小时 ${minutes}分`
+      : `距换榜 ${Math.max(1, minutes)}分`;
+  return { days, hours, minutes, totalMs, label };
 }
 
 function hashString(input: string): number {
@@ -171,16 +297,30 @@ export interface ChallengeLinkParams {
   targetScore: number;
   challenger: string;
   weekly?: boolean;
+  weekKey?: string;
 }
 
-export function buildChallengeUrl(originHref: string, params: ChallengeLinkParams): string {
+export type ChallengeLinkInput = ChallengeLinkParams & {
+  stageId?: number;
+  challengerName?: string;
+  isWeekly?: boolean;
+};
+
+export function buildChallengeUrl(originHref: string, params: ChallengeLinkInput): string {
   const url = new URL(originHref);
   url.search = '';
   url.hash = '';
-  const safeName = params.challenger.trim().slice(0, 16) || '大秦名将';
-  url.searchParams.set('challenge', `${params.levelId}-${params.seed}-${Math.max(0, Math.round(params.targetScore))}`);
+  const levelId = Math.max(1, Math.min(50, Math.round(params.levelId ?? params.stageId ?? 1)));
+  const seed = Math.max(1, Math.round(params.seed));
+  const rawName = (params.challenger ?? params.challengerName ?? '').trim();
+  const safeName = rawName.slice(0, 16) || '大秦名将';
+  const isWeekly = Boolean(params.weekly ?? params.isWeekly);
+  url.searchParams.set('challenge', `${levelId}-${seed}-${Math.max(0, Math.round(params.targetScore))}`);
   url.searchParams.set('by', safeName);
-  if (params.weekly) url.searchParams.set('weekly', '1');
+  if (isWeekly) url.searchParams.set('weekly', '1');
+  if (params.weekKey && /^\d{4}-W\d{2}$/.test(params.weekKey)) {
+    url.searchParams.set('wk', params.weekKey);
+  }
   return url.toString();
 }
 
@@ -193,7 +333,49 @@ export function parseChallengeUrl(search: string): ChallengeLinkParams | null {
   const levelId = Number(match[1]);
   const seed = Number(match[2]);
   const targetScore = Number(match[3]);
-  if (!Number.isFinite(levelId) || levelId < 1 || levelId > 50) return null;
-  const challenger = (sp.get('by') || '战友').slice(0, 16);
-  return { levelId, seed, targetScore, challenger, weekly: sp.get('weekly') === '1' };
+  if (!Number.isFinite(levelId) || levelId < 1 || levelId > 50 || !Number.isFinite(seed) || seed <= 0) return null;
+  const challenger = (sp.get('by') || '战友').trim().slice(0, 16) || '战友';
+  const weekly = sp.get('weekly') === '1';
+  const wk = sp.get('wk');
+  return {
+    levelId,
+    seed,
+    targetScore,
+    challenger,
+    weekly,
+    ...(wk && /^\d{4}-W\d{2}$/.test(wk) ? { weekKey: wk } : {})
+  };
+}
+
+export interface ChallengeEvaluation {
+  won: boolean;
+  tied: boolean;
+  delta: number;
+  myScore: number;
+  targetScore: number;
+  challenger: string;
+  summary: string;
+}
+
+/** Evaluate a completed friend-challenge run against the target score (#122) */
+export function evaluateChallengeResult(challenge: ChallengeLinkParams, score: number): ChallengeEvaluation {
+  const myScore = Math.max(0, Math.round(Number.isFinite(score) ? score : 0));
+  const targetScore = Math.max(0, Math.round(challenge.targetScore));
+  const delta = myScore - targetScore;
+  const won = delta > 0;
+  const tied = delta === 0;
+  const summary = won
+    ? `击败 ${challenge.challenger}（领先 +${delta} 分）！`
+    : tied
+      ? `与 ${challenge.challenger} 战成平手（${myScore} 分）！`
+      : `惜败于 ${challenge.challenger}（相差 ${Math.abs(delta)} 分），再战一局！`;
+  return {
+    won,
+    tied,
+    delta,
+    myScore,
+    targetScore,
+    challenger: challenge.challenger,
+    summary
+  };
 }

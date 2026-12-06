@@ -394,7 +394,13 @@ class DeterministicSimulation implements Simulation {
       case "push-enemy-back": {
         const id = createEntityId(command.enemyId);
         const enemy = id.ok ? this.#enemies.get(id.value) : undefined;
-        if (enemy) enemy.pathDistance = Math.max(0, enemy.pathDistance - command.distance);
+        if (enemy) {
+          enemy.pathDistance = Math.max(0, enemy.pathDistance - command.distance);
+          const sampled = samplePath(enemy.path, enemy.pathDistance);
+          if (sampled.ok) {
+            enemy.position = freezePosition(sampled.value.position);
+          }
+        }
         return;
       }
       case "damage-enemy":

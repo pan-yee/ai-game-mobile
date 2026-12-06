@@ -23,7 +23,7 @@
     "icon": "☄️",
     "cost": 34,
     "cooldown": 23,
-    "description": "十六枚火石轰击敌城",
+    "description": "十六枚火石轰击敌城，削去敌营约 16% 耐久并重创守敌",
     "doctrine": "siege"
   },
   {
@@ -32,7 +32,7 @@
     "icon": "🌊",
     "cost": 28,
     "cooldown": 22,
-    "description": "洪涛沿道路冲向敌城",
+    "description": "洪涛沿道路冲向敌城，削去敌营 15% 耐久并冲散敌阵",
     "doctrine": "siege"
   },
   {
@@ -41,7 +41,7 @@
     "icon": "🕳️",
     "cost": 26,
     "cooldown": 21,
-    "description": "破城并调遣四名精锐",
+    "description": "破城 18% 耐久并空降四名锐士奇袭",
     "doctrine": "siege"
   },
   {
@@ -77,7 +77,7 @@
     "icon": "🏹",
     "cost": 21,
     "cooldown": 15,
-    "description": "齐射三十六支飞矢",
+    "description": "齐射三十六支飞矢（单敌至多受四矢，随关卡成长）",
     "doctrine": "defense"
   },
   {
@@ -86,7 +86,7 @@
     "icon": "🕸️",
     "cost": 18,
     "cooldown": 18,
-    "description": "布置拒马，克制骑兵和战车",
+    "description": "布置拒马减速全场敌军，重创骑兵、战车并破甲",
     "doctrine": "defense"
   },
   {

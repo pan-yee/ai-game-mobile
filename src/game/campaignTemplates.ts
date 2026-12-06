@@ -72,9 +72,24 @@ export interface CampaignStage {
 
 export const LEGACY_STAGES = original as Omit<CampaignStage, 'chapter' | 'chapterName' | 'battleRole'>[];
 
-export function getAutoDraftSeconds(stage: CampaignStage, speed: number): number {
-  return stage.pacing ? Math.max(1, Math.floor(stage.pacing.draftSeconds / speed)) : 6;
+export function getAutoDraftSeconds(stage: CampaignStage, _speed = 1): number {
+  return stage.pacing ? Math.max(6, Math.min(8, stage.pacing.draftSeconds + 1)) : 7;
 }
+
+const EXPANSION_BOSS_NAMES: readonly string[] = [
+  // Stages 11-20 (合纵连横)
+  '齐相·孟尝君', '楚令尹·昭阳', '魏将·芒卯', '楚柱国·景缺', '燕昌国君·乐毅',
+  '赵名将·廉颇', '魏大将·犀首', '赵马服君·赵奢', '赵主帅·赵括', '秦大将·王龁',
+  // Stages 21-30 (诸侯鏖兵)
+  '魏公子·信陵君', '秦名将·蒙骜', '燕大将·栗腹', '齐安平君·田单', '楚大将·唐昧',
+  '赵名将·庞煖', '秦上将·张唐', '魏名将·庞涓', '楚相·春申君', '韩大将·暴鸢',
+  // Stages 31-40 (铁骑灭六国)
+  '韩守将·冯亭', '赵大将·司马尚', '燕大将·剧辛', '燕太傅·鞠武', '魏将·龙贾',
+  '楚大将·景阳', '楚上柱国·项燕', '齐相·后胜', '齐大将·颜聚', '吴越剑客·庆忌',
+  // Stages 41-50 (皇图终章)
+  '楚大将·屈丐', '魏大将·晋鄙', '赵武安君·李牧', '燕太子·姬丹', '齐名将·匡章',
+  '秦老将·王翦', '秦名将·王贲', '楚名将·昭睢', '六国合纵长·苏秦', '六国大元帅·庞煖'
+];
 
 export const TOTAL_CAMPAIGN_STAGES = 50;
 export const BATTLE_ROLE_LABELS = { defend: '守城御敌', siege: '大军攻城', grand_battle: '双向大型攻防会战' };
@@ -114,7 +129,7 @@ export const BASE_CAMPAIGNS: CampaignStage[] = [
       battleRole,
       eraYear: era[chapterIndex],
       subtitle: mission[battleRole],
-      bossName: `${name}守将`,
+      bossName: EXPANSION_BOSS_NAMES[progress - 1] ?? `战国名将·${name}`,
       difficulty: LEGACY_STAGES[Math.min(9, 4 + chapterIndex + Number(index >= 7))].difficulty,
       startGold: 84 + Math.floor(progress * 1.4),
       enemyHpScale: +(2.18 + progress * 0.055).toFixed(2),

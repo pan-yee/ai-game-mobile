@@ -91,11 +91,15 @@ describe('Wave 17 1,000-item tactical matrix verification', () => {
     }
     expect(towerKeys.size).toBe(21);
 
-    // 10 Mutator SVGs (6 Daily + 4 Weekly)
+    // 20 Mutator SVGs (12 Daily + 8 Weekly)
     const mutatorIds = [...DAILY_MUTATORS.map(m => m.id), ...WEEKLY_MUTATORS.map(m => m.id)];
-    expect(mutatorIds).toHaveLength(10);
+    expect(mutatorIds).toHaveLength(20);
+    const uniqueMutators = new Set<string>();
     for (const id of mutatorIds) {
-      expect(getMutatorSvg(id)).toContain('<svg ');
+      const icon = getMutatorSvg(id);
+      expect(icon).toContain('<svg ');
+      uniqueMutators.add(icon);
     }
+    expect(uniqueMutators.size).toBe(20);
   });
 });

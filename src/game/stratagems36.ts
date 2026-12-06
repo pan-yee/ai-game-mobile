@@ -20,6 +20,39 @@ export type StratagemEffectKind =
   | 'tower_overdrive' // Double tower attack speed & hero attack frenzy
   | 'ward_shield';    // Invincible golden bronze shield around hero & keep
 
+export interface StratagemModifiers {
+  readonly keepShield?: boolean;
+  readonly atkSpeedBonus?: number;
+  readonly speedBonus?: number;
+  readonly returnKeep?: boolean;
+  readonly magnetCoins?: boolean;
+  readonly towerRateMult?: number;
+  readonly towerDmgBonus?: number;
+  readonly allyDmgBonus?: number;
+  readonly towerRangeBonus?: number;
+  readonly critChanceBonus?: number;
+  readonly critMult?: number;
+  readonly armorPierce?: boolean;
+  readonly vulnBonus?: number;
+  readonly slowPct?: number;
+  readonly knockback?: number;
+  readonly stunSec?: number;
+  readonly burnSec?: number;
+  readonly sunderSec?: number;
+  readonly boltCount?: number;
+  readonly splashRadius?: number;
+  readonly allCamps?: boolean;
+  readonly delayReinforce?: number;
+  readonly dropCoins?: number;
+  readonly clearSabotage?: boolean;
+  readonly knockbackNearKeep?: number;
+  readonly heroAtkBonus?: number;
+  readonly forceCounterAttack?: boolean;
+  readonly spawnFireFields?: number;
+  readonly hpMult?: number;
+  readonly atkMult?: number;
+}
+
 export interface Stratagem36 {
   readonly index: number; // 1..36
   readonly id: string;
@@ -33,6 +66,7 @@ export interface Stratagem36 {
   readonly duration: number;
   readonly quote: string;
   readonly desc: string;
+  readonly mods?: StratagemModifiers;
 }
 
 export const STRATAGEMS_36: readonly Stratagem36[] = [
@@ -205,7 +239,7 @@ export const STRATAGEMS_36: readonly Stratagem36[] = [
     power: 28,
     duration: 8,
     quote: '微隙在所必乘，微利在所必得。',
-    desc: '立刻劫掠敌军粮草，在主公周围洒下28枚黄金刀币并8秒双倍拾取'
+    desc: '劫掠敌粮获少量赏金，并触发 8 秒全图斩敌双倍掉币赏金'
   },
 
   // 第三套 · 攻战计 (13-18)
@@ -277,7 +311,7 @@ export const STRATAGEMS_36: readonly Stratagem36[] = [
     power: 34,
     duration: 7,
     quote: '类以诱之，击蒙也。',
-    desc: '以小饵换大赏：立刻空投34枚刀币并提升全军暴击率'
+    desc: '以小饵换大赏：撒下诱饵刀币，7 秒内全图双倍掉币且全军暴击率 +20%'
   },
   {
     index: 18,
@@ -321,7 +355,7 @@ export const STRATAGEMS_36: readonly Stratagem36[] = [
     power: 30,
     duration: 9,
     quote: '乘其阴乱，利其弱而无主。',
-    desc: '趁七国混战大肆敛财，爆出30枚刀币并让全图掉币率翻倍'
+    desc: '趁乱敛财：获少量军资并在 9 秒内令全图斩敌掉币收益翻倍'
   },
   {
     index: 21,
@@ -553,8 +587,59 @@ export const STRATAGEMS_36: readonly Stratagem36[] = [
   }
 ];
 
+export const STRATAGEM_MODIFIERS: Readonly<Record<string, StratagemModifiers>> = {
+  // ward_shield
+  mantian_guohai: { keepShield: true, atkSpeedBonus: 0.4 },
+  jinchan_tuoqiao: { speedBonus: 0.5 },
+  zouwei_shangji: { returnKeep: true, magnetCoins: true, speedBonus: 0.5 },
+  // tower_overdrive
+  guanmen_zhuozei: { towerRateMult: 2.2 },
+  yuanjiao_jingong: { towerDmgBonus: 1.0, allyDmgBonus: 1.0, towerRateMult: 1.2 },
+  touliang_huanzhu: { towerRangeBonus: 0.35, critChanceBonus: 0.25, armorPierce: true, towerRateMult: 1.25 },
+  kurou_ji: { critMult: 2.5, critChanceBonus: 0.35, towerRateMult: 1.25 },
+  // fear_slow
+  shengdong_jixi: { slowPct: 0.55 },
+  diaohu_lishan: { slowPct: 0.52, knockback: 460 },
+  yuqin_guzong: { slowPct: 0.60, vulnBonus: 0.35, sunderSec: 8 },
+  kongcheng_ji: { slowPct: 0.65, stunSec: 1.2 },
+  // chain_bolt
+  dacao_jingshe: { boltCount: 8, armorPierce: true, sunderSec: 5 },
+  zhisang_mahuai: { boltCount: 10, splashRadius: 2.6, stunSec: 0.85 },
+  lianhuan_ji: { boltCount: 12, splashRadius: 3.0, burnSec: 4.5 },
+  // raid_camp
+  weiwei_jiuzhao: {},
+  andu_chencang: { dropCoins: 8 },
+  fudi_chouxin: { allCamps: true, delayReinforce: 4 },
+  // charm_turncoat
+  jiedao_sharen: {},
+  gean_guanhuo: { burnSec: 5 },
+  meiren_ji: {},
+  fanjian_ji: { sunderSec: 6 },
+  // heal_fortify
+  yiyi_dailao: { clearSabotage: true, towerRateMult: 1.6 },
+  lidai_taojiang: { knockbackNearKeep: 500 },
+  jiachi_budian: { heroAtkBonus: 0.45 },
+  // gold_rain
+  shunshou_qianyang: { dropCoins: 4 },
+  paozhuan_yinyu: { dropCoins: 5, critChanceBonus: 0.2 },
+  hunshui_moyu: { dropCoins: 5 },
+  // boss_snipe
+  xiaoli_cangdao: { armorPierce: true, critMult: 1.4 },
+  qinzei_qinwang: { armorPierce: true, stunSec: 1.4 },
+  // oxen_charge
+  jiadao_faguo: {},
+  fanke_weizhu: { forceCounterAttack: true },
+  // fire_storm
+  chenhuo_dajie: {},
+  shangwu_chouti: { spawnFireFields: 3 },
+  // summon_elite
+  wuzhong_shengyou: {},
+  jieshi_huanhun: { hpMult: 1.35 },
+  shushang_kaihua: { atkMult: 1.35 }
+};
+
 export const STRATAGEM_MAP: Record<string, Stratagem36> = Object.fromEntries(
-  STRATAGEMS_36.map((s) => [s.id, s])
+  STRATAGEMS_36.map((s) => [s.id, { ...s, mods: STRATAGEM_MODIFIERS[s.id] }])
 );
 
 export const DEFAULT_LOADOUT_IDS: [string, string, string] = [

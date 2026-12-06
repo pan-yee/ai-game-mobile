@@ -23,7 +23,12 @@ export interface WarEdict {
 
 export const WAR_EDICTS = data.edicts as readonly WarEdict[];
 
-export type WarSynergyId = 'fire_arrow_rain' | 'meteor_apocalypse' | 'blood_asura' | 'imperial_aegis';
+export type WarSynergyId =
+  | 'fire_arrow_rain'
+  | 'meteor_apocalypse'
+  | 'blood_asura'
+  | 'imperial_aegis'
+  | 'wealth_and_guile';
 
 export interface WarSynergy {
   id: WarSynergyId;

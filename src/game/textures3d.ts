@@ -64,6 +64,7 @@ function pixelTexture(data: Uint8Array, size: number, color: boolean, repeat: bo
   texture.wrapS = texture.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.anisotropy = 4;
   texture.generateMipmaps = true;
   texture.needsUpdate = true;
   return texture;
@@ -131,12 +132,12 @@ export function createReliefTextures(kind: ReliefSurface) {
           break;
         }
         case 'meadow': {
-          const patches = periodicNoise(u, v, 4) * 0.7 + wear * 0.3;
-          const blades = periodicNoise(u, v, 53);
-          const grass = smooth(patches + (blades - 0.5) * 0.13, 0.29, 0.65);
-          const grain = (blades - 0.5) * 27 + fine * 14;
-          rgb = [132 - grass * 52 + grain, 118 + grass * 13 + grain, 81 - grass * 15 + grain];
-          relief = grass * 0.22 + wear * 0.12 + blades * 0.24 + fine * 0.035;
+          const patches = periodicNoise(u, v, 4) * 0.75 + wear * 0.25;
+          const blades = periodicNoise(u, v, 37);
+          const grass = smooth(patches + (blades - 0.5) * 0.08, 0.30, 0.70);
+          const grain = (blades - 0.5) * 9 + fine * 5;
+          rgb = [212 - grass * 26 + grain, 218 + grass * 10 + grain, 188 - grass * 14 + grain];
+          relief = grass * 0.14 + wear * 0.08 + blades * 0.10 + fine * 0.015;
           break;
         }
         case 'leafCluster': {
@@ -185,7 +186,7 @@ export function createReliefTextures(kind: ReliefSurface) {
       const scale = 127 / Math.hypot(dx, dy, z);
       const i = (y * SIZE + x) * 4;
       normal[i] = Math.round(128 - dx * scale);
-      normal[i + 1] = Math.round(128 - dy * scale);
+      normal[i + 1] = Math.round(128 + dy * scale);
       normal[i + 2] = Math.round(128 + z * scale);
       normal[i + 3] = 255;
     }
@@ -367,10 +368,10 @@ export function bannerTex(char: string, bgHex: string, borderHex: string, textHe
 export function spriteTexture(kind: SpriteMap) {
   return makeTexture(kind, ctx => {
     const glow = kind === 'glowHaloTex';
-    const rgb = glow ? '255,141,42' : '21,17,12';
+    const rgb = glow ? '255,141,42' : '255,255,255';
     const gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
-    gradient.addColorStop(0, 'rgba(' + rgb + (glow ? ',0.84)' : ',0.65)'));
-    gradient.addColorStop(0.42, 'rgba(' + rgb + (glow ? ',0.28)' : ',0.38)'));
+    gradient.addColorStop(0, 'rgba(' + rgb + (glow ? ',0.84)' : ',0.88)'));
+    gradient.addColorStop(0.45, 'rgba(' + rgb + (glow ? ',0.28)' : ',0.48)'));
     gradient.addColorStop(1, 'rgba(' + rgb + ',0)');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, SIZE, SIZE);
@@ -406,22 +407,36 @@ export function fireGlowHalo(size: number) {
   return sprite;
 }
 
-export function glowHalo(size: number) {
+export function glowHalo(size: number, tintHex?: number) {
   glowMaterial ??= new THREE.SpriteMaterial({
     map: spriteTexture('glowHaloTex'), blending: THREE.AdditiveBlending,
     transparent: true, depthWrite: false, opacity: 0.78
   });
-  const sprite = new THREE.Sprite(glowMaterial);
+  const material = tintHex !== undefined ? glowMaterial.clone() : glowMaterial;
+  if (tintHex !== undefined) material.color.setHex(tintHex);
+  const sprite = new THREE.Sprite(material);
   sprite.scale.set(size, size, 1);
-  sprite.userData.sharedResources = true;
+  sprite.userData.sharedResources = tintHex === undefined;
   return sprite;
 }
 
 let shadowMaterial: THREE.MeshBasicMaterial | undefined;
 const shadowGeometry = new THREE.PlaneGeometry();
+export function setContactShadowTint(hex: number, opacity = 0.40): void {
+  if (!shadowMaterial) {
+    shadowMaterial = new THREE.MeshBasicMaterial({
+      color: hex, map: createContactAOTexture(), transparent: true, opacity,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
+    });
+  } else {
+    shadowMaterial.color.setHex(hex);
+    shadowMaterial.opacity = opacity;
+  }
+}
+
 export function contactShadow(width: number, depth = width) {
   shadowMaterial ??= new THREE.MeshBasicMaterial({
-    map: createContactAOTexture(), transparent: true, opacity: 0.62,
+    color: 0x365564, map: createContactAOTexture(), transparent: true, opacity: 0.40,
     depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
   });
   const mesh = new THREE.Mesh(shadowGeometry, shadowMaterial);
