@@ -274,7 +274,8 @@ export class WardspireTowerManager {
   public stepTick(
     tick: number,
     candidates: readonly TowerTargetCandidate[],
-    modifiersByOwner?: (owner: string) => TowerTickModifiers,
+    modifiersByOwner?: (owner: string, tower: Pick<GridTowerSnapshot, 'id'>) => TowerTickModifiers,
+    cooldownSpeed?: (towerId: EntityId) => number,
   ): {
     readonly commands: readonly DamageEnemyCommand[];
     readonly attacks: readonly TowerAttackEvent[];
@@ -290,13 +291,15 @@ export class WardspireTowerManager {
     }));
 
     for (const tower of this.#towers.values()) {
+      const speed = cooldownSpeed?.(tower.id) ?? 1;
+      if (speed <= 0) continue;
       if (tower.cooldownTicks > 0) {
-        tower.cooldownTicks -= 1;
+        tower.cooldownTicks = Math.max(0, tower.cooldownTicks - speed);
         continue;
       }
 
       const base = TOWER_BASE_STATS[tower.kind];
-      const mods = modifiersByOwner?.(tower.owner) ?? {};
+      const mods = modifiersByOwner?.(tower.owner, tower) ?? {};
       const rangeMult = mods.rangeMult ?? 1;
       const rateMult = mods.rateMult ?? 1;
       const damageMult = mods.damageMult ?? 1;

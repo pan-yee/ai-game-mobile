@@ -1,4 +1,4 @@
-import type { MetaProgress } from './storage.ts';
+import { canClaimDaily, ensureDailyReset, saveMeta, type MetaProgress } from './storage.ts';
 import { getPlayerRank } from './ranks20';
 
 export type RelicRarity = '良器' | '珍宝' | '绝世' | '传国';
@@ -364,54 +364,68 @@ export function getDailyChallenge(dateStr: string): DailyChallengeConfig {
 }
 
 // ==================== DAILY QUESTS (4 QUESTS + 100-ACTIVITY CHEST) ====================
+type DailyQuestCounter = 'clears' | 'traps' | 'synergies' | 'kills';
+
 export interface DailyQuestDef {
   id: string;
   title: string;
   icon: string;
   target: number;
   rewardJade: number;
+  rewardTickets: number;
   activity: number;
-  getCurrent: (m: MetaProgress) => number;
+  getCurrent: (meta: MetaProgress) => number;
+}
+
+function quest(counter: DailyQuestCounter, title: string, icon: string, target: number, rewardJade: number): DailyQuestDef {
+  return { id: `dq_military_${counter}`, title, icon, target, rewardJade, rewardTickets: 1, activity: 25,
+    getCurrent: meta => meta.dailyProgress[counter] };
 }
 
 export const DAILY_QUESTS: readonly DailyQuestDef[] = [
-  {
-    id: 'dq_kills',
-    title: '今日斩杀 25 名敌军',
-    icon: '⚔️',
-    target: 25,
-    rewardJade: 60,
-    activity: 25,
-    getCurrent: (m) => m.dailyProgress.kills
-  },
-  {
-    id: 'dq_strat',
-    title: '今日施展 3 次三十六计',
-    icon: '📜',
-    target: 3,
-    rewardJade: 60,
-    activity: 25,
-    getCurrent: (m) => m.dailyProgress.stratagems
-  },
-  {
-    id: 'dq_ult',
-    title: '今日施放 1 次主公无双',
-    icon: '🔥',
-    target: 1,
-    rewardJade: 70,
-    activity: 25,
-    getCurrent: (m) => m.dailyProgress.ultimates
-  },
-  {
-    id: 'dq_battle',
-    title: '今日完成 1 场战役或奇局',
-    icon: '🏯',
-    target: 1,
-    rewardJade: 80,
-    activity: 25,
-    getCurrent: (m) => m.dailyProgress.battles
-  }
+  quest('clears', '通关 1 场战役', '🏆', 1, 80),
+  quest('traps', '触发战场机关 2 次', '🚧', 2, 60),
+  quest('synergies', '合成 1 次传奇羁绊', '✨', 1, 100),
+  quest('kills', '斩杀敌军 80 名', '⚔️', 80, 70)
 ];
+
+export function recordDailyQuestProgress(meta: MetaProgress, counter: DailyQuestCounter, now = new Date()): void {
+  ensureDailyReset(meta, now);
+  meta.dailyProgress[counter] += 1;
+}
+
+export function dailyQuestActivity(meta: MetaProgress): number {
+  return DAILY_QUESTS.reduce((sum, entry) => sum + (meta.dailyProgress.claimedQuestIds.includes(entry.id) ? entry.activity : 0), 0);
+}
+
+export function claimDailyQuest(meta: MetaProgress, id: string, now = new Date()): DailyQuestDef | undefined {
+  ensureDailyReset(meta, now);
+  const entry = DAILY_QUESTS.find(quest => quest.id === id);
+  if (!entry || entry.getCurrent(meta) < entry.target || meta.dailyProgress.claimedQuestIds.includes(id)) return;
+  meta.dailyProgress.claimedQuestIds.push(id);
+  meta.jade += entry.rewardJade;
+  meta.tickets += entry.rewardTickets;
+  saveMeta(meta);
+  return entry;
+}
+
+export function claimDailyQuestChest(meta: MetaProgress, now = new Date()): boolean {
+  ensureDailyReset(meta, now);
+  if (meta.dailyProgress.claimedGrandChest || dailyQuestActivity(meta) < 100) return false;
+  meta.dailyProgress.claimedGrandChest = true;
+  meta.jade += 200;
+  meta.tickets += 3;
+  saveMeta(meta);
+  return true;
+}
+
+export function countMilitaryRewards(meta: MetaProgress, now = new Date()): number {
+  ensureDailyReset(meta, now);
+  const quests = DAILY_QUESTS.filter(entry =>
+    entry.getCurrent(meta) >= entry.target && !meta.dailyProgress.claimedQuestIds.includes(entry.id)).length;
+  return quests + Number(canClaimDaily(meta, now)) +
+    Number(dailyQuestActivity(meta) >= 100 && !meta.dailyProgress.claimedGrandChest);
+}
 
 export function computeIdleGranaryReward(meta: MetaProgress, nowMs = Date.now()): {
   minutes: number;

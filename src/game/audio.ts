@@ -9,6 +9,8 @@ const MAX_VOICES = 16;
 // leaving room for the BGM's peak mix level of 0.53.
 const SFX_HEADROOM = 0.09;
 
+export type CombatIntensity = 'calm' | 'battle' | 'boss' | 'victory';
+
 export class AudioSystem {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -16,6 +18,15 @@ export class AudioSystem {
   private activeVoices = 0;
   private settings = DEFAULT_SETTINGS;
   private musicIntensity = 0.34;
+  private combatIntensity: CombatIntensity = 'calm';
+  private victoryPending = false;
+  private musicPaused = false;
+  private unlocked = false;
+  private musicGain: GainNode | null = null;
+  private ambient: AudioBufferSourceNode | null = null;
+  private ambientBuffer: AudioBuffer | null = null;
+  private nextBeat = 0;
+  private beat = 0;
   private voiceEl: HTMLAudioElement | null = null;
   private bgmEl: HTMLAudioElement | null = null;
   muted = false;
@@ -33,6 +44,9 @@ export class AudioSystem {
         this.masterGain = this.ctx.createGain();
         this.sfxGain = this.ctx.createGain();
         this.sfxGain.connect(this.masterGain);
+        this.musicGain = this.ctx.createGain();
+        this.musicGain.gain.value = 0;
+        this.musicGain.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
         this.masterGain.gain.value = this.settings.masterVolume;
         // Leave headroom even if every scheduled voice peaks at once.
@@ -53,7 +67,7 @@ export class AudioSystem {
       this.sfxGain.gain.setTargetAtTime(settings.sfxVolume * SFX_HEADROOM, now, 0.015);
     }
     if (this.voiceEl) this.voiceEl.volume = this.muted ? 0 : settings.masterVolume * settings.sfxVolume;
-    if (this.bgmEl) this.bgmEl.volume = this.musicIntensity * settings.masterVolume * settings.bgmVolume;
+    this.syncMusic();
   }
 
   stopVoice(): void {
@@ -64,7 +78,7 @@ export class AudioSystem {
   playVoice(id: VoiceId): void {
     this.stopVoice();
     if (this.muted || typeof Audio === 'undefined') return;
-    const voice = new Audio(`./assets/voice/${id}.mp3?v=3.2.0`);
+    const voice = new Audio(`./assets/voice/${id}.mp3?v=4.0.0`);
     this.voiceEl = voice;
     voice.volume = this.settings.masterVolume * this.settings.sfxVolume;
     voice.play().catch(() => {});
@@ -85,35 +99,111 @@ export class AudioSystem {
   }
 
   unlockAndStartBgm(): void {
+    this.unlocked = true;
     this.ensureContext();
     if (!this.bgmEl && typeof Audio !== 'undefined') {
-      this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=3.2.0');
+      this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=4.0.0');
       this.bgmEl.loop = true;
       this.applySettings(this.settings);
     }
-    if (this.bgmEl && !this.muted && this.bgmEnabled) {
-      this.bgmEl.play().catch(() => {});
-    }
+    this.syncMusic();
   }
 
-  updateBattleIntensity(intense: boolean, dt: number): void {
-    if (!this.bgmEl) return;
-    const target = intense ? 0.53 : 0.34;
+  setCombatIntensity(state: CombatIntensity): void {
+    if (state === this.combatIntensity) return;
+    this.combatIntensity = state;
+    this.victoryPending = state === 'victory';
+    this.beat = 0;
+    this.nextBeat = 0;
+  }
+
+  setMusicPaused(paused: boolean): void {
+    if (this.musicPaused === paused) return;
+    this.musicPaused = paused;
+    this.syncMusic();
+  }
+
+  private get musicAudible(): boolean {
+    return this.unlocked && this.bgmEnabled && !this.muted && !this.musicPaused &&
+      this.settings.bgmVolume > 0 && this.settings.masterVolume > 0;
+  }
+
+  private syncMusic(): void {
+    const audible = this.musicAudible;
+    if (this.bgmEl) {
+      this.bgmEl.volume = this.musicIntensity * this.settings.masterVolume * this.settings.bgmVolume;
+      if (audible && this.bgmEl.paused) this.bgmEl.play().catch(() => {});
+      if (!audible) this.bgmEl.pause();
+    }
+    const ctx = this.ctx;
+    const bus = this.musicGain;
+    if (!ctx || !bus) return;
+    bus.gain.cancelScheduledValues(ctx.currentTime);
+    bus.gain.setTargetAtTime(audible ? this.settings.bgmVolume * 0.22 : 0, ctx.currentTime, 0.025);
+    if (!audible) {
+      this.ambient?.stop();
+      this.ambient = null;
+      return;
+    }
+    if (this.ambient) return;
+    if (!this.ambientBuffer) {
+      const sampleRate = 12000;
+      const buffer = ctx.createBuffer(1, sampleRate * 8, sampleRate);
+      const data = buffer.getChannelData(0);
+      let wind = 0;
+      let crackle = 0;
+      for (let i = 0; i < data.length; i++) {
+        const noise = Math.random() * 2 - 1;
+        wind += (noise - wind) * 0.028;
+        if (Math.abs(noise) > 0.998 && Math.random() < 0.35) crackle = noise * 0.14;
+        crackle *= 0.83;
+        const edge = Math.min(1, i / 700, (data.length - 1 - i) / 700);
+        data[i] = edge * (wind * (0.11 + 0.045 * Math.sin(i / 15000)) + crackle);
+      }
+      this.ambientBuffer = buffer;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = this.ambientBuffer;
+    source.loop = true;
+    source.connect(bus);
+    source.onended = () => source.disconnect();
+    source.start();
+    this.ambient = source;
+  }
+
+  updateCombatAudio(dt: number): void {
+    const state = this.combatIntensity;
+    const target = { calm: 0.32, battle: 0.42, boss: 0.5, victory: 0.24 }[state];
     this.musicIntensity += (target - this.musicIntensity) * (1 - Math.exp(-dt * 3));
-    this.bgmEl.volume = this.musicIntensity * this.settings.masterVolume * this.settings.bgmVolume;
+    if (this.bgmEl) this.bgmEl.volume = this.musicIntensity * this.settings.masterVolume * this.settings.bgmVolume;
+    const ctx = this.ctx;
+    const bus = this.musicGain;
+    if (!this.musicAudible || !ctx || ctx.state !== 'running' || !bus) return;
+    if (state === 'victory' && this.victoryPending) {
+      this.victoryPending = false;
+      [196, 246.94, 293.66, 392].forEach((pitch, i) => this.brass(ctx, bus, pitch, 0.9, i * 0.075));
+    }
+    if (state === 'calm' || state === 'victory' || ctx.currentTime < this.nextBeat) return;
+    const boss = state === 'boss';
+    const accent = this.beat % 4 === 0;
+    const pitch = accent ? 88 : 66;
+    this.tone(ctx, pitch, 30, accent ? 0.37 : 0.22, 'sine', accent ? 0.25 : 0.13, 0, bus);
+    this.tone(ctx, pitch * 2.4, 58, 0.12, 'triangle', 0.045, 0, bus);
+    if (accent && this.beat % (boss ? 8 : 16) === 0) this.brass(ctx, bus, boss ? 110 : 146.83, 0.72, 0.06);
+    this.beat++;
+    this.nextBeat = ctx.currentTime + (boss ? 0.34 : 0.62);
+  }
+
+  private brass(ctx: AudioContext, bus: GainNode, pitch: number, duration: number, delay: number): void {
+    this.tone(ctx, pitch * 0.97, pitch, duration, 'triangle', 0.13, delay, bus, 0.075);
+    this.tone(ctx, pitch * 1.99, pitch * 2, duration * 0.78, 'sawtooth', 0.035, delay, bus, 0.095);
   }
 
   toggleMute(): boolean {
     this.muted = !this.muted;
     if (this.muted) this.stopVoice();
     this.applySettings(this.settings);
-    if (this.bgmEl) {
-      if (this.muted) {
-        this.bgmEl.pause();
-      } else if (this.bgmEnabled) {
-        this.bgmEl.play().catch(() => {});
-      }
-    }
+    if (!this.muted && this.unlocked) this.ensureContext();
     return this.muted;
   }
 
@@ -198,10 +288,15 @@ export class AudioSystem {
       case 'boom':
         this.noiseBurst(ctx, 0.28, 380, 0.16);
         this.tone(ctx, 110, 38, 0.25, 'sine', 0.18);
+        this.tone(ctx, 63, 27, 0.43, 'sine', 0.24);
+        this.noiseBurst(ctx, 0.16, 920, 0.14, 0.034, 'bandpass');
         break;
       case 'clash':
         this.noiseBurst(ctx, 0.09, 2400, 0.07);
         this.tone(ctx, 1200, 520, 0.07, 'square', 0.04);
+        this.tone(ctx, 382, 233, 0.16, 'triangle', 0.17);
+        this.tone(ctx, 1789, 1742, 0.19, 'sine', 0.085);
+        this.tone(ctx, 2479, 2411, 0.14, 'sine', 0.047);
         break;
       case 'march':
         this.tone(ctx, 150, 110, 0.12, 'sine', 0.11);
@@ -266,9 +361,11 @@ export class AudioSystem {
     duration: number,
     type: OscillatorType,
     volume: number,
-    delay = 0
+    delay = 0,
+    bus?: GainNode,
+    attack = 0.015
   ): void {
-    if (this.activeVoices >= MAX_VOICES) return;
+    if (!bus && this.activeVoices >= MAX_VOICES) return;
     const t0 = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -276,10 +373,18 @@ export class AudioSystem {
     osc.frequency.setValueAtTime(startFreq, t0);
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + duration);
     gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(volume, t0 + 0.015);
+    gain.gain.linearRampToValueAtTime(volume, t0 + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
     osc.connect(gain);
-    this.connectVoice(osc, gain);
+    if (bus) {
+      gain.connect(bus);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+    } else {
+      this.connectVoice(osc, gain);
+    }
     osc.start(t0);
     osc.stop(t0 + duration + 0.02);
   }

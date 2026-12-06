@@ -2,6 +2,7 @@ import { exportSaveCode, importSaveCode } from './shareCard';
 import type { MetaProgress } from './storage';
 import type { GeneralId } from './war3dEngine';
 
+// The v4.0.0 Worker validates submissions server-side.
 const API = 'https://zhanguo-3d-api.pan-yee.workers.dev';
 const pendingSaves = new Map<string, Promise<boolean>>();
 export type LeaderboardBoard = 'stages1to3' | 'endless';

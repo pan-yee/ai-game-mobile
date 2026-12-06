@@ -431,7 +431,7 @@ describe('20-tester roadmap phase two', () => {
     }
   });
 
-  it('renders the 960×540 victory poster with the run details and falls back without a canvas', () => {
+  it('renders the 720×1080 victory poster with the run details and falls back without a canvas', () => {
     const data = {
       stageName: '长平决战', chapterName: '灭国', faction: '秦', stars: 3, generalName: '白起',
       rankName: '少上造', kills: 120, citiesCaptured: 4, towersBuilt: 9, accountPower: 2020, weaponName: '越王剑'
@@ -450,7 +450,7 @@ describe('20-tester roadmap phase two', () => {
     vi.stubGlobal('document', { createElement: () => canvas });
     try {
       expect(renderVictoryPosterDataUrl(data)).toBe('data:image/png;base64,PNG');
-      expect(canvas).toMatchObject({ width: 960, height: 540 });
+      expect(canvas).toMatchObject({ width: 720, height: 1080 });
       expect(canvas.toDataURL).toHaveBeenCalledWith('image/png');
       const labels = ctx.fillText.mock.calls.map(([label]) => label);
       expect(labels).toEqual(expect.arrayContaining([

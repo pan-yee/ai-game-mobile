@@ -16,7 +16,7 @@ import {
   type GeneralId,
   type ShoutEvent,
   type EnemyUnit,
-  type War3DEngine
+  War3DEngine
 } from './war3dEngine.ts';
 import { SoldierBatcher, isRegularSoldier } from './soldierBatch3d';
 import { getBridgeSurfaceHeight, isPointInWater, resolveWaterStep } from './waterNav.ts';
@@ -26,7 +26,7 @@ import {
   buildFireOx, buildHeroWeapon, buildMountedWarringGeneral, buildTaxCaravan3D, buildHillBastion, buildWarringUnit, factionGlyph,
   buildCourtyardTerrace, buildEnemyCampPlinth, buildTreasureChest, buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep, buildStageTrapBeacon,
   buildWarringSceneTerrain, buildOilBarrel3D, clearScenePropGroup, texturedStone, updateAnimatedSceneProps,
-  type AnimatedSceneProp, type UnitRig, type VisualArchetype
+  disposeOwnedPropGeometry, type AnimatedSceneProp, type UnitRig, type VisualArchetype
 } from './zhanguoProps3d.ts';
 
 import {
@@ -35,6 +35,10 @@ import {
 } from './textures3d';
 import { applyVertexWind, uWindTime } from './wind3d';
 import { SiegeVfxSystem } from './siegeVfx3d.ts';
+import { RigidMeshBatches } from './rigidMeshBatches3d';
+import { MountAnimation, mountClip } from './mountAnimation3d';
+import { mergeStaticSceneByMaterial } from './staticSceneBatch3d';
+import { DecorativeInstances, createHaloBatchMaterial } from './decorativeInstances3d';
 import type { HeroWeaponId } from './weapons';
 
 export interface Scene3DHandlers {
@@ -45,20 +49,35 @@ export interface Scene3DHandlers {
 }
 
 type SculptedModel = `hero-${GeneralId}` | 'boss-general' | 'keep-qin';
-const modelCache = new Map<SculptedModel, Promise<THREE.Group>>();
+type LoadedModel = { scene: THREE.Group; gallop?: THREE.AnimationClip; attack?: THREE.AnimationClip };
+const modelCache = new Map<SculptedModel, Promise<LoadedModel>>();
 
-async function cloneModel(id: SculptedModel): Promise<THREE.Group> {
+async function cloneModel(id: SculptedModel): Promise<LoadedModel> {
   let pending = modelCache.get(id);
   if (!pending) {
     pending = import('three/addons/loaders/GLTFLoader.js')
-      .then(({ GLTFLoader }) => new GLTFLoader().loadAsync(`./assets/models/${id}.glb?v=3.2.0`))
-      .then(({ scene }) => {
+      .then(({ GLTFLoader }) => new GLTFLoader().loadAsync(`./assets/models/${id}.glb?v=4.0.0`))
+      .then(({ scene, animations }) => {
         scene.traverse(node => {
           if (!(node instanceof THREE.Mesh)) return;
           node.castShadow = node.receiveShadow = true;
           node.userData.sharedResources = true;
+          for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+            for (const [slot, value] of Object.entries(material)) {
+              if (!(value instanceof THREE.Texture)) continue;
+              value.anisotropy = 4;
+              if (['map', 'emissiveMap', 'sheenColorMap', 'specularColorMap'].includes(slot)) {
+                value.colorSpace = THREE.SRGBColorSpace;
+              }
+              value.needsUpdate = true;
+            }
+          }
         });
-        return scene;
+        if (!animations.length) mergeStaticSceneByMaterial(scene);
+        scene.traverse(node => {
+          if (node instanceof THREE.Mesh) node.userData.sharedResources = true;
+        });
+        return { scene, gallop: mountClip(animations, 'Gallop'), attack: mountClip(animations, 'Attack') };
       })
       .catch(error => {
         modelCache.delete(id);
@@ -66,17 +85,23 @@ async function cloneModel(id: SculptedModel): Promise<THREE.Group> {
       });
     modelCache.set(id, pending);
   }
-  const clone = (await pending).clone();
+  const asset = await pending;
+  const clone = asset.scene.clone();
   clone.name = `${id}-glb`;
-  return clone;
+  return { ...asset, scene: clone };
 }
 
-function bindMount(model: THREE.Group) {
+function bindMount(model: THREE.Group, animation?: MountAnimation) {
   const legs = ['LegFL', 'LegFR', 'LegBL', 'LegBR'].map(name => model.getObjectByName(name));
   const cloak = model.getObjectByName('HeroCloak');
   const arm = model.getObjectByName('WeaponArm');
   const horse = model.getObjectByName('HorseBody');
   if (!cloak || !arm || !horse || !legs.every(leg => leg !== undefined)) return;
+  if (animation) {
+    const meshes: THREE.Mesh[] = [];
+    model.traverse(node => { if (node instanceof THREE.Mesh) meshes.push(node); });
+    return { legs, cloak, arm, horse, animation, lastAttack: 0, batches: new RigidMeshBatches(model, meshes) };
+  }
   const pivot = new THREE.Group();
   const bounds = new THREE.Box3().setFromObject(cloak, true);
   pivot.position.copy(cloak.parent!.worldToLocal(new THREE.Vector3(
@@ -84,7 +109,7 @@ function bindMount(model: THREE.Group) {
   )));
   cloak.parent!.add(pivot);
   pivot.attach(cloak);
-  return { legs, cloak: pivot, arm, horse };
+  return { legs, cloak: pivot, arm, horse, animation, lastAttack: 0, batches: undefined };
 }
 
 const CAM_OFFSET = new THREE.Vector3(16, 19, 16);
@@ -150,6 +175,7 @@ interface PadVisual {
   progressFill: THREE.Mesh;
   structure: THREE.Group;
   turretHead: THREE.Object3D | null;
+  beaconLight?: THREE.PointLight;
   animatedProps: AnimatedSceneProp[];
   labelObj: CSS2DObject;
   labelEl: HTMLDivElement;
@@ -347,7 +373,8 @@ export class War3DScene {
   private applyChapterFog(): void {
     const look = CHAPTER_LOOKS[this.chapter - 1];
     // Keep orthographic battle crystal clear (zero muddying haze); use far-horizon linear fog only in Perspective 3D.
-    this.scene.fog = this.cameraMode === 'perspective' ? new THREE.Fog(look.fog, 78, 175) : null;
+    this.scene.fog = this.engine.stageMechanic === 'night_fog' ? new THREE.Fog('#202746', 39, 106) :
+      this.cameraMode === 'perspective' ? new THREE.Fog(look.fog, 78, 175) : null;
   }
   private siegeVfx: SiegeVfxSystem;
   private unitBlobShadows: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -400,11 +427,7 @@ export class War3DScene {
   private keepGroup = new THREE.Group();
   private animatedSceneProps: AnimatedSceneProp[] = [];
   private stageTrapBeacon?: THREE.Group;
-  private heroModel?: {
-    legs: THREE.Object3D[];
-    cloak: THREE.Object3D;
-    arm: THREE.Object3D;
-  };
+  private heroModel?: ReturnType<typeof bindMount>;
   private mountedHero?: ReturnType<typeof buildMountedWarringGeneral>;
   private renderedGeneral?: GeneralId;
   private slashArcMesh!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
@@ -464,7 +487,11 @@ export class War3DScene {
   private graphicsQuality: GraphicsQuality = 'high';
   private readonly commandRing = new THREE.Group();
   private readonly heroContact = contactShadow(1.65, 2.85);
-  private structureContact?: THREE.InstancedMesh;
+  private readonly scenery = new THREE.Group();
+  private contactBatch?: DecorativeInstances;
+  private haloBatches: DecorativeInstances[] = [];
+  private campBatch?: RigidMeshBatches;
+  private flameBatches: DecorativeInstances[] = [];
   private readonly brazierLights = [
     new THREE.PointLight('#ffaa51', 0, 7, 2),
     new THREE.PointLight('#ff973f', 0, 7, 2)
@@ -576,7 +603,15 @@ export class War3DScene {
     this.sun.color.set(look.sun);
     this.sun.intensity = look.key;
 
-    const snow = this.chapter === 3 || sceneArchetype === 'snow_pass';
+    if (this.engine.stageMechanic === 'night_fog') {
+      (this.scene.background as THREE.Color).set('#202746');
+      this.hemi.color.set('#849cdd');
+      this.hemi.groundColor.set('#20243d');
+      this.hemi.intensity = 0.72;
+      this.sun.color.set('#afbaff');
+      this.sun.intensity = 0.66;
+    }
+    const snow = this.chapter === 3 || sceneArchetype === 'snow_pass' || this.engine.stageMechanic === 'frost_chill';
     const meadow = groundMaterial('meadow', 0.18, true, snow);
     const forest = groundMaterial('forest', 0.12, true, this.chapter === 3);
     const courtRim = groundMaterial('court-rim', 0.12, true, this.chapter === 3);
@@ -782,6 +817,7 @@ export class War3DScene {
       roads: Array.from(this.engine.pathsById.values(), path => path.waypoints.map(p => gridToWorld(p.x, p.y))),
       pads: this.engine.pads, camps: this.engine.camps, animatedSceneProps: props, storm: this.chapter === 4, snow
     });
+    mergeStaticSceneByMaterial(this.terrainGroup, new Set(props.map(prop => prop.object)), disposeOwnedPropGeometry);
     this.animatedSceneProps.push(...props);
   }
 
@@ -822,6 +858,8 @@ export class War3DScene {
       this.mountedHero.root.removeFromParent();
       clearScenePropGroup(this.mountedHero.root);
     }
+    this.heroModel?.animation?.dispose();
+    this.heroModel?.batches?.dispose();
     this.heroModel = undefined;
     const hero = buildMountedWarringGeneral(this.engine.generalId);
     const fallback = hero.root.children.filter(child => child !== hero.flag.parent && child !== hero.auraRing);
@@ -892,9 +930,11 @@ export class War3DScene {
   }
 
   private async loadHeroModel(general: GeneralId, hero: NonNullable<War3DScene['mountedHero']>, fallback: THREE.Object3D[]): Promise<void> {
-    const model = await cloneModel(`hero-${general}`);
+    const { scene: model, gallop, attack } = await cloneModel(`hero-${general}`);
     if (this.mountedHero !== hero) return;
-    const rig = bindMount(model);
+    const animation = gallop || attack ? new MountAnimation(model, gallop, attack) : undefined;
+    const rig = bindMount(model, animation);
+    if (!rig) animation?.dispose();
     if (!rig) return;
     const fallbackBounds = new THREE.Box3().setFromObject(fallback[0], true);
     const horseBounds = new THREE.Box3().setFromObject(rig.horse, true);
@@ -906,9 +946,11 @@ export class War3DScene {
   }
 
   private async loadBossModel(id: number, visual: EnemyVisual): Promise<void> {
-    const model = await cloneModel('boss-general');
+    const { scene: model, gallop, attack } = await cloneModel('boss-general');
     if (this.enemyVisuals.get(id) !== visual) return;
-    const rig = bindMount(model);
+    const animation = gallop || attack ? new MountAnimation(model, gallop, attack) : undefined;
+    const rig = bindMount(model, animation);
+    if (!rig) animation?.dispose();
     if (!rig) return;
     const bounds = new THREE.Box3().setFromObject(model, true);
     model.scale.setScalar(2.95 / (bounds.max.y - bounds.min.y));
@@ -921,7 +963,7 @@ export class War3DScene {
   }
 
   private async loadKeepModel(keep: THREE.Group): Promise<void> {
-    const model = await cloneModel('keep-qin');
+    const { scene: model } = await cloneModel('keep-qin');
     const bounds = new THREE.Box3().setFromObject(model, true);
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
@@ -1110,8 +1152,6 @@ export class War3DScene {
   }
 
   private buildStructureContact(): void {
-    this.structureContact?.removeFromParent();
-    this.structureContact?.dispose();
     const ao = this.heroContact;
     const footprints = [
       { x: 0, z: 0, sizeX: 10.8, sizeZ: 8.6 },
@@ -1121,15 +1161,39 @@ export class War3DScene {
       }),
       ...this.engine.camps.map(camp => ({ x: camp.x, z: camp.z, sizeX: 11.6, sizeZ: 11.6 }))
     ];
-    const decals = new THREE.InstancedMesh(ao.geometry, ao.material, footprints.length);
-    const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
-    footprints.forEach(({ x, z, sizeX, sizeZ }, i) => {
-      this.tmpMat.compose(this.tmpPos.set(x, 0.03, z), rotation, this.tmpScale.set(sizeX, sizeZ, 1));
-      decals.setMatrixAt(i, this.tmpMat);
-    });
-    decals.instanceMatrix.needsUpdate = true;
-    this.structureContact = decals;
-    this.scene.add(decals);
+    this.contactBatch?.dispose();
+    this.haloBatches.forEach(batch => batch.dispose());
+    this.flameBatches.forEach(batch => batch.dispose());
+    const shadows: THREE.Object3D[] = [];
+    const halos = new Map<THREE.SpriteMaterial, THREE.Sprite[]>();
+    const flames = new Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]>();
+    for (const { x, z, sizeX, sizeZ } of footprints) {
+      const shadow = contactShadow(sizeX, sizeZ);
+      shadow.position.set(x, 0.03, z);
+      shadows.push(shadow);
+    }
+    for (const root of [this.terrainGroup, this.keepGroup, this.scenery, this.plinths,
+      ...Array.from(this.campVisuals.values(), visual => visual.group)]) {
+      root.traverse(object => {
+        if (object instanceof THREE.Mesh && object.material === ao.material) shadows.push(object);
+        if (object instanceof THREE.Sprite && object.userData.sceneryHalo) {
+          const sprites = halos.get(object.material) ?? [];
+          sprites.push(object);
+          halos.set(object.material, sprites);
+        }
+        if (object instanceof THREE.Mesh && !Array.isArray(object.material) && object.userData.sceneryFlame) {
+          const key = [object.geometry.id, object.material.id, object.castShadow, object.receiveShadow].join('/');
+          const sources = flames.get(key) ?? [];
+          sources.push(object);
+          flames.set(key, sources);
+        }
+      });
+    }
+    this.contactBatch = new DecorativeInstances(this.scene, shadows, ao.geometry, ao.material);
+    this.haloBatches = [...halos].map(([material, sprites]) =>
+      new DecorativeInstances(this.scene, sprites, new THREE.PlaneGeometry(), createHaloBatchMaterial(material), true));
+    this.flameBatches = [...flames.values()].map(sources =>
+      new DecorativeInstances(this.scene, sources, sources[0].geometry, sources[0].material, false, 'scenery-flame-batch'));
   }
 
   private updateBrazierLights(x: number, z: number, t: number): void {
@@ -1253,7 +1317,8 @@ export class War3DScene {
   }
 
   private buildWeatherParticles(): void {
-    const look = CHAPTER_LOOKS[this.chapter - 1];
+    const chapterLook = CHAPTER_LOOKS[this.chapter - 1];
+    const look = this.engine.stageMechanic === 'frost_chill' ? CHAPTER_LOOKS[2] : chapterLook;
     this.weatherMode = look.weather;
     const capacity = MOBILE ? 288 : 420;
     if (!this.weatherPoints) {
@@ -1424,6 +1489,10 @@ export class War3DScene {
     this.manualChevronOutlines.count = this.manualChevrons.count = 0;
     this.manualRipple.visible = false;
     if (this.renderedGeneral !== this.engine.generalId) this.buildHero();
+    for (const visual of this.enemyVisuals.values()) {
+      visual.model?.animation?.dispose();
+      visual.model?.batches?.dispose();
+    }
     for (const visuals of [this.enemyVisuals, this.allyVisuals, this.oxMeshes]) {
       for (const { rig } of visuals.values()) {
         rig.root.removeFromParent();
@@ -1480,6 +1549,10 @@ export class War3DScene {
       const props: AnimatedSceneProp[] = [];
       keep = { group: buildWarringRoyalKeep(sceneArchetype, [], props, winter, rankTier), props };
       this.keepCache.set(keepKey, keep);
+      const keepParts = new Set<THREE.Object3D>(props.map(prop => prop.object));
+      const fallback = keep.group.getObjectByName('procedural-keep');
+      if (fallback) keepParts.add(fallback);
+      mergeStaticSceneByMaterial(keep.group, keepParts, disposeOwnedPropGeometry);
       if (typeof window !== 'undefined') void this.loadKeepModel(keep.group).catch(() => {});
     }
     this.keepGroup = keep.group;
@@ -1493,7 +1566,6 @@ export class War3DScene {
     clearScenePropGroup(this.gridOverlayGroup);
     if (this.showElevationGrid) this.buildElevationGridOverlay();
     this.buildWeatherParticles();
-    this.buildStructureContact();
 
     for (const v of this.padVisuals.values()) {
       v.labelObj.element.remove();
@@ -1502,12 +1574,15 @@ export class War3DScene {
     }
     this.padVisuals.clear();
 
+    this.campBatch?.dispose();
     for (const v of this.campVisuals.values()) {
       v.labelObj.element.remove();
       this.scene.remove(v.group);
       clearScenePropGroup(v.group);
     }
     this.campVisuals.clear();
+    clearScenePropGroup(this.scenery);
+    this.scene.add(this.scenery);
     clearScenePropGroup(this.plinths);
     this.scene.add(this.plinths);
     const plinthArchetype = winter ? 'snow_pass' : sceneArchetype;
@@ -1529,7 +1604,10 @@ export class War3DScene {
       const hillH = pad.elevation >= 3 ? 1.45 : pad.elevation === 2 ? courtyardHeight : 0.02;
 
       if (pad.elevation >= 3) {
-        group.add(buildHillBastion(sceneArchetype, hillH));
+        const bastion = buildHillBastion(sceneArchetype, hillH);
+        bastion.position.x = pad.x;
+        bastion.position.z = pad.z;
+        this.scenery.add(bastion);
       }
 
       const frame = new THREE.Mesh(
@@ -1596,6 +1674,7 @@ export class War3DScene {
       });
     }
 
+    const campMeshes: THREE.Mesh[] = [];
     // 3 Detailed Fortified Enemy Camps
     for (const camp of this.engine.camps) {
       const group = new THREE.Group();
@@ -1631,6 +1710,14 @@ export class War3DScene {
       labelObj.position.set(0, 4.35, 0);
       intactGroup.add(labelObj);
 
+      const animated = new Set(this.animatedSceneProps.map(prop => prop.object));
+      for (const flag of [...flags, ...occupationFlags]) animated.add(flag);
+      const visit = (node: THREE.Object3D) => {
+        if (animated.has(node) || node === occupation) return;
+        if (node instanceof THREE.Mesh) campMeshes.push(node);
+        node.children.forEach(visit);
+      };
+      visit(intactGroup);
       group.add(intactGroup);
       group.position.set(camp.x, 0, camp.z);
       this.scene.add(group);
@@ -1643,6 +1730,9 @@ export class War3DScene {
         labelObj, hpBarEl, lastHpPct: 100
       });
     }
+    this.campBatch = new RigidMeshBatches(this.scene, campMeshes);
+    mergeStaticSceneByMaterial(this.scenery, undefined, disposeOwnedPropGeometry);
+    this.buildStructureContact();
   }
 
   private instancePlinth(template: THREE.Group, sites: ReadonlyArray<{ x: number; z: number }>): void {
@@ -1650,6 +1740,16 @@ export class War3DScene {
     for (const part of template.children) {
       if (!(part instanceof THREE.Mesh)) continue;
       part.updateMatrix();
+      if (part.material === this.heroContact.material) {
+        for (const site of sites) {
+          const shadow = part.clone();
+          shadow.position.x += site.x;
+          shadow.position.z += site.z;
+          shadow.updateMatrix();
+          this.plinths.add(shadow);
+        }
+        continue;
+      }
       const instances = new THREE.InstancedMesh(part.geometry, part.material, sites.length);
       instances.castShadow = part.castShadow;
       instances.receiveShadow = part.receiveShadow;
@@ -1812,6 +1912,7 @@ export class War3DScene {
   private rebuildPadStructure(pad: BuildPad, vis: PadVisual): void {
     clearScenePropGroup(vis.structure);
     vis.turretHead = null;
+    vis.beaconLight = undefined;
     vis.animatedProps = [];
     if (!pad.kind) return;
 
@@ -1820,6 +1921,16 @@ export class War3DScene {
     vis.structure.add(root);
     vis.turretHead = turretHead;
     vis.animatedProps = items;
+    if (pad.kind === 'beacon' && (this.engine.stageMechanic === 'night_fog' || this.engine.stageMechanic === 'frost_chill')) {
+      const radius = War3DEngine.beaconRadius;
+      const lamp = new THREE.PointLight('#ffae52', 110, radius * 1.32, 2);
+      lamp.position.set(0, 2.6, 0);
+      vis.structure.add(lamp);
+      vis.beaconLight = lamp;
+      const bloom = fireGlowHalo(2.2);
+      bloom.position.copy(lamp.position);
+      vis.structure.add(bloom);
+    }
   }
 
   private bindInput(): void {
@@ -2053,13 +2164,18 @@ export class War3DScene {
     hero.swingPivot.rotation.set(-0.7 * Math.sin(Math.PI * sweep) * (swing > 0 ? 1 : 0),
       swing > 0 ? -1.4 + 2.8 * sweep : 0, 0.12);
     if (this.heroModel) {
-      const { legs, cloak, arm } = this.heroModel;
-      legs.forEach((leg, i) => {
-        const phase = t * 19 + (i % 2 ? 2.3 : 0) + (i < 2 ? 0 : 0.68);
-        leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, moving ? Math.sin(phase) * 0.52 : 0, ease);
-      });
-      cloak.rotation.set(Math.sin(t * 11) * 0.045 + (moving ? 0.24 : 0), 0, Math.sin(t * 7) * 0.055);
-      arm.rotation.copy(hero.swingPivot.rotation);
+      const { legs, cloak, arm, animation } = this.heroModel;
+      if (animation) {
+        animation.update(animDt, moved / (realDt * 9.2), swing > this.heroModel.lastAttack, 0.25);
+        this.heroModel.lastAttack = swing;
+      } else {
+        legs.forEach((leg, i) => {
+          const phase = t * 19 + (i % 2 ? 2.3 : 0) + (i < 2 ? 0 : 0.68);
+          leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, moving ? Math.sin(phase) * 0.52 : 0, ease);
+        });
+        cloak.rotation.set(Math.sin(t * 11) * 0.045 + (moving ? 0.24 : 0), 0, Math.sin(t * 7) * 0.055);
+        arm.rotation.copy(hero.swingPivot.rotation);
+      }
       arm.visible = !this.engine.meta.weaponCustomized || this.engine.heroWeaponId === 'bronze_ge';
       hero.swingPivot.visible = !arm.visible;
     }
@@ -2164,6 +2280,11 @@ export class War3DScene {
     this.sun.target.position.set(this.camLookTarget.x, 0, this.camLookTarget.z);
     this.sun.target.updateMatrixWorld();
 
+    if (this.engine.stageMechanic === 'night_fog') {
+      this.sun.intensity = this.engine.flareTimer > 0 ? 1.65 : 0.66;
+      this.sun.color.set(this.engine.flareTimer > 0 ? '#ffc987' : '#afbaff');
+    }
+
     // 4. Sync Build Pads, Elastic Pop-in, Range Ring & World Labels
     let selectedPadObj: BuildPad | null = null;
     for (const pad of this.engine.pads) {
@@ -2183,6 +2304,7 @@ export class War3DScene {
         }
       }
 
+      if (vis.beaconLight) vis.beaconLight.intensity = 111 + Math.sin(this.engine.time * 7 + pad.gx) * 9;
       if (vis.popTimer > 0) {
         vis.popTimer = Math.max(0, vis.popTimer - animDt);
         const k = 1 - vis.popTimer / 0.36;
@@ -2292,7 +2414,7 @@ export class War3DScene {
 
     // 6. Dynamic Units, Coins, Projectiles, Fire Oxen, VFX, Dust, Weather & Popups
     this.soldiers.begin();
-    this.syncEnemies();
+    this.syncEnemies(animDt, realDt);
     this.syncAllies();
     for (let i = 0; i < this.engine.enemyCorpses.length; i++) {
       const corpse = this.engine.enemyCorpses[i];
@@ -2341,6 +2463,11 @@ export class War3DScene {
     this.updateJuice(animDt);
     this.updateWeather(animDt, t);
 
+    this.contactBatch?.update();
+    this.haloBatches.forEach(batch => batch.update());
+    this.flameBatches.forEach(batch => batch.update());
+    this.campBatch?.update();
+    this.heroModel?.batches?.update();
     try {
       this.renderer.render(this.scene, activeCamera);
     } finally {
@@ -2598,9 +2725,10 @@ export class War3DScene {
     }
     for (const wheel of wheels) wheel.rotation.z -= distance * 2.05;
     for (let i = 0; i < flags.length; i++) flags[i].rotation.y = Math.sin(this.lastRenderTime * 0.006 + i) * 0.28;
+    return distance;
   }
 
-  private syncEnemies(): void {
+  private syncEnemies(animDt: number, realDt: number): void {
     const alive = new Set<number>();
     for (const e of this.engine.enemies) {
       if (e.hp <= 0) continue;
@@ -2652,13 +2780,18 @@ export class War3DScene {
         this.enemyVisuals.set(e.id, vis);
         if (boss && typeof window !== 'undefined') void this.loadBossModel(e.id, vis).catch(() => {});
       }
-      this.animateCrowdedUnit(vis, e);
-      if (vis.model) {
+      const distance = this.animateCrowdedUnit(vis, e);
+      if (vis.model?.animation) {
+        const swing = e.attackCd > 0.8 && e.attackCd > vis.model.lastAttack + 0.05;
+        vis.model.animation.update(animDt, distance / (realDt * 2), swing, 0.48);
+        vis.model.lastAttack = e.attackCd;
+      } else if (vis.model) {
         const { legs, cloak, arm } = vis.model;
         legs.forEach((leg, i) => { leg.rotation.x = Math.sin(vis.stride) * (i % 3 ? -0.5 : 0.5); });
         cloak.rotation.x = 0.19 + Math.sin(this.engine.time * 11) * 0.09;
         arm.rotation.x = Math.sin(this.engine.time * 5 + e.id) * 0.35 - e.hitFlash * 0.5;
       }
+      vis.model?.batches?.update();
       this.addUnitBlob(vis.rig.root, e.archetype);
       const damageCount = e.damageCount ?? 0;
       if (damageCount !== vis.damageCount) {
@@ -2685,6 +2818,8 @@ export class War3DScene {
 
     for (const [id, vis] of this.enemyVisuals) {
       if (alive.has(id)) continue;
+      vis.model?.animation?.dispose();
+      vis.model?.batches?.dispose();
       vis.rig.root.removeFromParent();
       clearScenePropGroup(vis.rig.root);
       this.enemyVisuals.delete(id);
@@ -2694,7 +2829,8 @@ export class War3DScene {
   private syncAllies(): void {
     const alive = new Set<number>();
     for (const a of this.engine.allies) {
-      if (isRegularSoldier(a.unitClass)) {
+      const aegis = this.engine.activeSynergies.has('imperial_aegis') && this.engine.isBarracksTroop(a);
+      if (isRegularSoldier(a.unitClass) && !aegis) {
         const feasting = this.engine.armyFeastTimer > 0;
         const liMuAura = this.engine.generalId === 'limu' && a.unitClass === 'cavalry' &&
           Math.hypot(a.x - this.engine.hero.x, a.z - this.engine.hero.z) <= 9.5;
@@ -2704,7 +2840,7 @@ export class War3DScene {
       alive.add(a.id);
       let vis = this.allyVisuals.get(a.id);
       if (!vis) {
-        const rig = buildWarringUnit(a.unitClass, a.isElite ? 0xa17c42 : 0x456871, '秦');
+        const rig = buildWarringUnit(a.unitClass, aegis ? 0xd19a43 : a.isElite ? 0xa17c42 : 0x456871, '秦');
         this.scene.add(rig.root);
         const feastGlow = glowHalo(1.15);
         feastGlow.position.y = 0.38;
@@ -2727,7 +2863,7 @@ export class War3DScene {
         vis.wind.visible = mountedAura;
         vis.wind.rotation.set(-Math.PI / 2, 0, this.engine.time * 3 + a.id);
       }
-      vis.feastGlow.visible = this.engine.armyFeastTimer > 0;
+      vis.feastGlow.visible = aegis || this.engine.armyFeastTimer > 0;
       vis.feastGlow.scale.setScalar(1.18 + Math.sin(this.engine.time * 8 + a.id) * 0.17);
     }
     for (const [id, vis] of this.allyVisuals) {
@@ -2752,9 +2888,9 @@ export class War3DScene {
   private animateCrowdedUnit(
     visual: Parameters<War3DScene['animateUnit']>[0],
     unit: Parameters<War3DScene['crowdedPosition']>[0]
-  ): void {
+  ): number {
     const { x, z } = this.crowdedPosition(unit);
-    this.animateUnit(visual, x, z, unit.yaw);
+    return this.animateUnit(visual, x, z, unit.yaw);
   }
 
   private addRegularSoldier(
@@ -2797,8 +2933,18 @@ export class War3DScene {
           this.projectileMaterials.set(p.color, color);
         }
         if (p.kind === 'boulder') {
-          const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), texturedStone(0x746558, 'cliffGrainTex', 0.94));
-          effect.add(rock, fireGlowHalo(1.1));
+          const meteor = p.synergy === 'meteor_apocalypse';
+          const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1),
+            meteor ? color : texturedStone(0x746558, 'cliffGrainTex', 0.94));
+          if (meteor) {
+            rock.scale.setScalar(2.2);
+            const coma = fireGlowHalo(4.8);
+            const trail = fireGlowHalo(3.3);
+            trail.position.z = -1.35;
+            effect.add(rock, coma, trail);
+          } else {
+            effect.add(rock, fireGlowHalo(1.1));
+          }
         } else if (p.kind === 'flame' || p.kind === 'beacon') {
           effect.add(fireGlowHalo(1.65));
         } else if (p.kind === 'slash' || p.kind === 'wave') {
@@ -2819,7 +2965,15 @@ export class War3DScene {
           head.position.z = siege ? 0.68 : 0.43;
           effect.add(shaft, head);
           if (siege) effect.add(glowHalo(1.08));
+          if (p.synergy === 'fire_arrow_rain') {
+            shaft.scale.set(1.8, 2.9, 1.8);
+            head.scale.setScalar(1.65);
+            const flame = fireGlowHalo(2.3);
+            flame.position.z = -0.64;
+            effect.add(flame);
+          }
         }
+        mergeStaticSceneByMaterial(effect, undefined, source => source.geometry.dispose());
         for (const part of effect.children) {
           if (part instanceof THREE.Mesh) part.userData.sharedMaterial = true;
         }

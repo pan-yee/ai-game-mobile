@@ -11,7 +11,7 @@
     <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <title>战国烽火录 3D · 三十六计百典守城</title>
-    <link rel="preload" as="image" href="./assets/hero-banner.webp?v=3.2.0" />
+    <link rel="preload" as="image" href="./assets/hero-banner.webp?v=4.0.0" />
   </head>
   <body>
     <div id="app">
@@ -40,6 +40,9 @@
               <button id="btn-open-save" class="meta-chip meta-icon" type="button" aria-controls="modal-save-transfer" aria-label="存档" title="存档">💾</button>
             </div>
             <div class="meta-bar meta-utility">
+              <button id="btn-open-quests" class="meta-chip has-dot" aria-haspopup="dialog" aria-controls="quests-modal" type="button">
+                📋 军令赏 <span id="quest-red-dot" class="red-dot hidden">!</span>
+              </button>
               <div class="meta-chip">⭐ <strong id="meta-stars">0 / 150</strong></div>
               <div class="meta-chip">📚 百典 <strong id="meta-codex">3 / 100</strong></div>
               <button id="btn-claim-idle" class="meta-chip idle-btn" type="button">
@@ -126,9 +129,6 @@
               <button id="btn-open-relics" class="btn-secondary has-dot gold-glow" type="button">
                 🎰 虎符寻宝 <span id="relic-red-dot" class="red-dot hidden">5</span>
               </button>
-              <button id="btn-open-quests" class="btn-secondary has-dot" type="button">
-                📋 每日悬赏 <span id="quest-red-dot" class="red-dot hidden">!</span>
-              </button>
               <button id="btn-open-stratagems" class="btn-secondary" type="button">
                 📜 三十六计
               </button>
@@ -196,6 +196,7 @@
             </div>
             <div class="hud-sub-strip">
               <div class="hud-status-row">
+                <div id="hud-synergies" class="hud-synergies hidden" aria-label="已激活的传奇羁绊"></div>
                 <button id="btn-camera-focus" class="camera-focus-pill hidden" type="button" aria-label="🎥 攻城城楼视角 · 点此回看本城">🎥 <span class="camera-focus-detail">攻城城楼视角 · 点此</span>回看本城</button>
               </div>
             </div>
@@ -498,7 +499,7 @@
             <label>伤害数字 <input type="checkbox" id="showDamageNumbers"></label>
             <label>记住作战模式 <input type="checkbox" id="rememberBattleMode"></label>
           </details>
-          <footer class="settings-footer"><span>v3.2.0</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
+          <footer class="settings-footer"><span>v4.0.0</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
         </div>
       </div>
       <div id="modal-save-transfer" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-transfer-title">
@@ -552,18 +553,20 @@
           <p class="result-sub" id="result-sub">王城岿然不动，三军凯旋而归！</p>
           <blockquote id="result-narrative-quote" class="hidden"></blockquote>
           <div id="result-stats" class="result-stats"></div>
+          <p id="result-synergies" class="result-synergies hidden"></p>
+          <textarea id="result-share-summary" class="result-share-summary hidden" aria-label="战报摘要" readonly></textarea>
           <div class="result-actions">
             <button id="btn-result-leaderboard" class="btn-secondary hidden" type="button" aria-haspopup="dialog">🏆 全服榜</button>
             <button id="btn-next-stage" class="btn-primary-hero hidden" type="button">🚩 挑战下一关</button>
             <button id="btn-export-replay" class="btn-secondary" type="button">
               📜 导出战报
             </button>
-            <button id="btn-share-poster" class="btn-secondary hidden" type="button">📸 生成战报图</button>
-            <button id="btn-copy-poster" class="btn-secondary hidden" type="button">📋 复制战报图</button>
+            <button id="btn-share-poster" class="btn-secondary hidden" type="button">🖼️ 生成战报海报</button>
+            <button id="btn-copy-poster" class="btn-secondary hidden" type="button">📋 复制战报摘要</button>
             <button id="btn-retry-battle" class="btn-primary-hero" type="button">⚔️ 再战本关</button>
             <button id="btn-result-lobby" class="btn-secondary" type="button">返回主营</button>
           </div>
-          <img id="poster-preview-img" class="hidden" alt="大捷战报预览" width="960" height="540">
+          <img id="poster-preview-img" class="hidden" alt="大捷战报预览" width="720" height="1080">
         </div>
       </div>
 
@@ -626,16 +629,20 @@
       </div>
 
       <!-- ==================== MODAL: DAILY QUESTS & 100-ACTIVITY CHEST ==================== -->
-      <div id="modal-quests" class="modal-overlay hidden">
+      <div id="quests-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="quests-title">
         <div class="modal-card">
           <div class="modal-header">
             <div>
-              <h2>📋 每日悬赏令 · 领黄金大宝箱</h2>
+              <h2 id="quests-title">📋 军令赏</h2>
               <p class="modal-sub">每日零点自动刷新，满 100 活跃必得 +200 和氏璧 + 3 虎符！</p>
             </div>
-            <button class="modal-close" data-close-modal="modal-quests" type="button">✕</button>
+            <button class="modal-close" data-close-modal="quests-modal" type="button">✕</button>
           </div>
 
+          <section class="check-in" aria-label="七日签到">
+            <ol id="check-in-days" class="check-in-days"></ol>
+            <button id="btn-claim-check-in" class="cc-equip-btn" type="button">领取签到</button>
+          </section>
           <div class="activity-chest-bar">
             <div class="acb-info">
               <span>今日活跃度：<strong id="daily-act-val" class="gold-text">0 / 100</strong></span>

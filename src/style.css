@@ -60,7 +60,7 @@ body,
   inset: 0;
   background:
     linear-gradient(180deg, rgba(16, 20, 14, 0.52) 0%, rgba(15, 18, 13, 0.86) 55%, rgba(12, 15, 10, 0.96) 100%),
-    url('/assets/hero-banner.webp?v=3.2.0') center / cover no-repeat;
+    url('/assets/hero-banner.webp?v=4.0.0') center / cover no-repeat;
   z-index: 0;
 }
 
@@ -3533,3 +3533,125 @@ body,
 #cloud-player-id { margin-block: 6px; }
 
 .leaderboard-results td:last-child { white-space: nowrap; font-size: 0.85em; }
+
+/* Bronze fittings and lacquered scroll panels */
+.modal-card,
+#edict-modal,
+.edict-card {
+  border-color: #997044;
+  box-shadow: inset 0 0 0 3px #1b130ec9, inset 0 0 0 4px #c69a5d38, 0 14px 45px #0d0708a8;
+}
+
+.modal-header {
+  border-bottom: 1px solid #d6a66045;
+  padding-bottom: 0.65rem;
+}
+
+.btn-primary-hero,
+.cc-equip-btn,
+.tech-buy-btn {
+  box-shadow: inset 0 1px #ffdc946b, inset 0 -2px #4b26168c, 0 4px 9px #100a0680;
+  transition: transform 110ms ease, filter 110ms ease;
+}
+
+.btn-primary-hero:active:not(:disabled),
+.cc-equip-btn:active:not(:disabled),
+.tech-buy-btn:active:not(:disabled),
+.edict-card:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.edict-card.edict-synergy-ready {
+  border-color: #ffd17b;
+  box-shadow: inset 0 0 18px #ffbd5b29, 0 0 13px #ffc0584d;
+}
+
+.edict-synergy-badge {
+  align-self: start;
+  padding: 0.26rem 0.46rem;
+  border: 1px solid #d2a961;
+  border-radius: 4px;
+  background: #712925;
+  color: #ffe7ab;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.hud-synergies {
+  display: flex;
+  gap: 0.22rem;
+  align-items: center;
+}
+
+.hud-synergies span {
+  display: grid;
+  place-items: center;
+  min-width: 1.55rem;
+  min-height: 1.55rem;
+  border-radius: 4px;
+  border: 1px solid #b48b57;
+  background: #392420ed;
+  font-size: 0.85rem;
+}
+
+.result-synergies {
+  margin: 0.45rem 0;
+  color: #ffdd96;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.result-share-summary {
+  width: 100%;
+  min-height: 7rem;
+  color: #f6dcb6;
+  background: #201714;
+}
+
+.check-in {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.65rem;
+  margin-bottom: 0.65rem;
+  border: 1px solid #945d37;
+  background: #2b1c17;
+}
+
+.check-in-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-in-days li {
+  border: 1px solid #78593b;
+  border-radius: 3px;
+  color: #d6ba92;
+  padding: 0.35rem 0;
+  font-size: clamp(0.65rem, 2.8vw, 0.9rem);
+  text-align: center;
+}
+
+.check-in-days .checked {
+  color: #ffdf9b;
+  background: #56321f;
+}
+
+.check-in-days [aria-current="step"] {
+  color: #fff0c2;
+  background: #762f29;
+  border-color: #d0a067;
+  box-shadow: inset 0 0 0 1px #b97b56;
+}
+
+#poster-preview-img {
+  max-height: min(55dvh, 32rem);
+  object-fit: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary-hero, .cc-equip-btn, .tech-buy-btn { transition: none; }
+}

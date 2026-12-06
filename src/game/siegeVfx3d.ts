@@ -267,12 +267,23 @@ export class SiegeVfxSystem {
         this.spawnGateBreachBurst(from, 24, true);
         this.add('crater', 'ground', from, from, 12, 7.5);
         break;
+      case 'fire_field': {
+        const radius = event.radius ?? 3;
+        this.add('oil', 'ground', from, from, 0.65, radius * 2);
+        for (let i = 0; i < 3; i++) {
+          const angle = i * Math.PI * 2 / 3 + from.x;
+          const base = { x: from.x + Math.cos(angle) * radius * 0.48, z: from.z + Math.sin(angle) * radius * 0.48, y: 0.4 };
+          this.add('fire', 'drift', base, { ...base, y: 1.35 }, 0.64, 2.1);
+        }
+        break;
+      }
+      case 'caltrops':
       case 'traps':
         for (let i = 1; i <= 12; i++) {
           const point = siegeRoadPoint(road, i / 13);
-          if (Math.hypot(point.x, point.z) > 13) continue;
-          this.add('spike', 'ground', { ...point, y: 0.42 }, point, 7, 1.15);
-          this.add('log', 'ground', { x: point.x + 0.48, z: point.z, y: 0.22 }, point, 7, 0.75);
+          if (event.kind === 'traps' && Math.hypot(point.x, point.z) > 13) continue;
+          this.add('spike', 'ground', { ...point, y: 0.42 }, point, event.kind === 'caltrops' ? 8 : 7, 1.15);
+          this.add('log', 'ground', { x: point.x + 0.48, z: point.z, y: 0.22 }, point, event.kind === 'caltrops' ? 8 : 7, 0.75);
         }
         break;
       case 'barrier':
