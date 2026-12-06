@@ -5,35 +5,35 @@ import { isRegularSoldier, SoldierBatcher } from '../src/game/soldierBatch3d';
 import { DEFAULT_META } from '../src/game/storage';
 import { DEATH_TOPPLE_SECONDS, ENEMY_CORPSE_CAPACITY, War3DEngine } from '../src/game/war3dEngine';
 
-describe('v4.2.0 commercial assets', () => {
-  it('ships and pre-caches all five sculpted GLBs and twelve voice lines', () => {
+describe('v5.0.0 commercial assets', () => {
+  it('ships and pre-caches all five skeletal PBR GLBs and twelve voice lines', () => {
     const sw = readFileSync('public/sw.js', 'utf8');
-    expect(JSON.parse(readFileSync('package.json', 'utf8')).version).toBe('4.2.0');
-    expect(sw).toContain('zhanguo-3d-v4.2.0');
+    expect(JSON.parse(readFileSync('package.json', 'utf8')).version).toBe('5.0.0');
+    expect(sw).toContain('zhanguo-3d-v5.0.0');
     for (const name of ['hero-baiqi', 'hero-sunbin', 'hero-limu', 'boss-general', 'keep-qin']) {
       const path = `assets/models/${name}.glb`;
       const bytes = readFileSync('public/' + path);
       expect(bytes.toString('ascii', 0, 4)).toBe('glTF');
       const json = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+      expect(json.images.length).toBeGreaterThanOrEqual(3);
       expect(json.meshes.some((mesh: { primitives: { attributes: Record<string, number> }[] }) =>
-        mesh.primitives.some(part => 'COLOR_0' in part.attributes))).toBe(true);
-      expect(json.images.length).toBeGreaterThan(0);
-      expect(json.meshes.some((mesh: { primitives: { attributes: Record<string, number> }[] }) =>
-        mesh.primitives.some(part => 'TEXCOORD_0' in part.attributes))).toBe(true);
+        mesh.primitives.some(part => 'TEXCOORD_0' in part.attributes && 'NORMAL' in part.attributes))).toBe(true);
       if (name !== 'keep-qin') {
-        const clips = json.animations.map((clip: { name: string }) => clip.name.split('_')[0]);
-        expect(clips).toEqual(expect.arrayContaining(['Gallop', 'Attack']));
-        const nodes = json.nodes.map((node: { name: string }) => node.name);
-        expect(nodes).toEqual(expect.arrayContaining(['HorseBody', 'HeroRider', 'HeroCloak', 'WeaponArm', 'LegFL', 'LegFR', 'LegBL', 'LegBR']));
+        expect(json.skins?.length).toBeGreaterThanOrEqual(1);
+        const clips = json.animations.map((clip: { name: string }) => clip.name.toLowerCase());
+        expect(clips).toEqual(expect.arrayContaining(['idle', 'run']));
+        expect(clips.some((c: string) => ['slash', 'chop', 'cast_a_spell'].includes(c))).toBe(true);
+        const nodes = json.nodes.map((node: { name?: string }) => node.name);
+        expect(nodes).toEqual(expect.arrayContaining(['Armature', 'Pelvis', 'Head', 'R_Hand', 'L_Hand']));
       }
-      expect(sw).toContain(`'./${path}?v=4.2.0'`);
+      expect(sw).toContain(`'./${path}?v=5.0.0'`);
     }
     const voices = ['baiqi_briefing', 'baiqi_ult', 'sunbin_briefing', 'sunbin_ult', 'limu_briefing', 'limu_ult',
       'stage1_boulders', 'stage2_supply', 'stage3_water', 'edict_chosen', 'boss_arrive', 'victory_cheer'];
     for (const name of voices) {
       const path = `assets/voice/${name}.mp3`;
       expect(readFileSync('public/' + path).length).toBeGreaterThan(1000);
-      expect(sw).toContain(`'./${path}?v=4.2.0'`);
+      expect(sw).toContain(`'./${path}?v=5.0.0'`);
     }
   });
 

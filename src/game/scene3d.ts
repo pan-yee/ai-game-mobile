@@ -49,20 +49,45 @@ export interface Scene3DHandlers {
 }
 
 type SculptedModel = `hero-${GeneralId}` | 'boss-general' | 'keep-qin';
-type LoadedModel = { scene: THREE.Group; gallop?: THREE.AnimationClip; attack?: THREE.AnimationClip };
+type LoadedModel = {
+  scene: THREE.Group;
+  idle?: THREE.AnimationClip;
+  gallop?: THREE.AnimationClip;
+  attack?: THREE.AnimationClip;
+  skinned: boolean;
+  cloneFn?: (src: THREE.Object3D) => THREE.Object3D;
+};
 const modelCache = new Map<SculptedModel, Promise<LoadedModel>>();
 
 async function cloneModel(id: SculptedModel): Promise<LoadedModel> {
   let pending = modelCache.get(id);
   if (!pending) {
-    pending = import('three/addons/loaders/GLTFLoader.js')
-      .then(({ GLTFLoader }) => new GLTFLoader().loadAsync(`./assets/models/${id}.glb?v=4.2.0`))
-      .then(({ scene, animations }) => {
+    pending = Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/libs/meshopt_decoder.module.js'),
+      import('three/addons/utils/SkeletonUtils.js')
+    ])
+      .then(async ([{ GLTFLoader }, { MeshoptDecoder }, SkeletonUtils]) => {
+        await MeshoptDecoder.ready;
+        const loader = new GLTFLoader();
+        loader.setMeshoptDecoder(MeshoptDecoder);
+        const { scene, animations } = await loader.loadAsync(`./assets/models/${id}.glb?v=5.0.0`);
+        let skinned = false;
         scene.traverse(node => {
           if (!(node instanceof THREE.Mesh)) return;
+          if ((node as THREE.SkinnedMesh).isSkinnedMesh) {
+            skinned = true;
+            node.frustumCulled = false;
+          }
           node.castShadow = node.receiveShadow = true;
           node.userData.sharedResources = true;
           for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+            if (material instanceof THREE.MeshStandardMaterial) {
+              material.envMapIntensity = skinned ? 1.32 : 1.12;
+              if (skinned) {
+                material.roughness = Math.min(material.roughness, 0.72);
+              }
+            }
             for (const [slot, value] of Object.entries(material)) {
               if (!(value instanceof THREE.Texture)) continue;
               value.anisotropy = 4;
@@ -73,11 +98,18 @@ async function cloneModel(id: SculptedModel): Promise<LoadedModel> {
             }
           }
         });
-        if (!animations.length) mergeStaticSceneByMaterial(scene);
+        if (!animations.length && !skinned) mergeStaticSceneByMaterial(scene);
         scene.traverse(node => {
           if (node instanceof THREE.Mesh) node.userData.sharedResources = true;
         });
-        return { scene, gallop: mountClip(animations, 'Gallop'), attack: mountClip(animations, 'Attack') };
+        return {
+          scene,
+          idle: mountClip(animations, 'Idle', ['idle', 'wait', 'standing_relax']),
+          gallop: mountClip(animations, 'Gallop', ['run', 'walk']),
+          attack: mountClip(animations, 'Attack', ['slash', 'chop', 'cast_a_spell', 'shoot']),
+          skinned,
+          cloneFn: SkeletonUtils.clone
+        };
       })
       .catch(error => {
         modelCache.delete(id);
@@ -86,21 +118,47 @@ async function cloneModel(id: SculptedModel): Promise<LoadedModel> {
     modelCache.set(id, pending);
   }
   const asset = await pending;
-  const clone = asset.scene.clone();
+  const clone = (asset.skinned && asset.cloneFn ? asset.cloneFn(asset.scene) : asset.scene.clone()) as THREE.Group;
   clone.name = `${id}-glb`;
   return { ...asset, scene: clone };
 }
 
-function bindMount(model: THREE.Group, animation?: MountAnimation) {
+interface BoundModelRig {
+  skinned: boolean;
+  rightHand?: THREE.Object3D;
+  weaponAnchor?: THREE.Group;
+  legs: THREE.Object3D[];
+  cloak?: THREE.Object3D;
+  arm?: THREE.Object3D;
+  horse?: THREE.Object3D;
+  animation?: MountAnimation;
+  lastAttack: number;
+  batches?: RigidMeshBatches;
+}
+
+function bindMount(model: THREE.Group, animation?: MountAnimation, skinned = false): BoundModelRig | undefined {
+  if (skinned) {
+    const rightHand = model.getObjectByName('R_Hand') ?? undefined;
+    let weaponAnchor: THREE.Group | undefined;
+    if (rightHand) {
+      weaponAnchor = new THREE.Group();
+      weaponAnchor.name = 'tripo-weapon-anchor';
+      // Align vertical weapon shaft cleanly along the skeletal hand grip
+      weaponAnchor.position.set(0.015, 0.04, 0.01);
+      weaponAnchor.rotation.set(Math.PI * 0.45, 0, -Math.PI * 0.12);
+      rightHand.add(weaponAnchor);
+    }
+    return { skinned: true, rightHand, weaponAnchor, legs: [], animation, lastAttack: 0 };
+  }
   const legs = ['LegFL', 'LegFR', 'LegBL', 'LegBR'].map(name => model.getObjectByName(name));
   const cloak = model.getObjectByName('HeroCloak');
   const arm = model.getObjectByName('WeaponArm');
   const horse = model.getObjectByName('HorseBody');
-  if (!cloak || !arm || !horse || !legs.every(leg => leg !== undefined)) return;
+  if (!cloak || !arm || !horse || !legs.every((leg): leg is THREE.Object3D => leg !== undefined)) return;
   if (animation) {
     const meshes: THREE.Mesh[] = [];
     model.traverse(node => { if (node instanceof THREE.Mesh) meshes.push(node); });
-    return { legs, cloak, arm, horse, animation, lastAttack: 0, batches: new RigidMeshBatches(model, meshes) };
+    return { skinned: false, legs, cloak, arm, horse, animation, lastAttack: 0, batches: new RigidMeshBatches(model, meshes) };
   }
   const pivot = new THREE.Group();
   const bounds = new THREE.Box3().setFromObject(cloak, true);
@@ -109,7 +167,7 @@ function bindMount(model: THREE.Group, animation?: MountAnimation) {
   )));
   cloak.parent!.add(pivot);
   pivot.attach(cloak);
-  return { legs, cloak: pivot, arm, horse, animation, lastAttack: 0, batches: undefined };
+  return { skinned: false, legs, cloak: pivot, arm, horse, animation, lastAttack: 0, batches: undefined };
 }
 
 const CAM_OFFSET = new THREE.Vector3(16, 19, 16);
@@ -930,31 +988,54 @@ export class War3DScene {
   }
 
   private async loadHeroModel(general: GeneralId, hero: NonNullable<War3DScene['mountedHero']>, fallback: THREE.Object3D[]): Promise<void> {
-    const { scene: model, gallop, attack } = await cloneModel(`hero-${general}`);
+    const { scene: model, idle, gallop, attack, skinned } = await cloneModel(`hero-${general}`);
     if (this.mountedHero !== hero) return;
-    const animation = gallop || attack ? new MountAnimation(model, gallop, attack) : undefined;
-    const rig = bindMount(model, animation);
+    const animation = idle || gallop || attack ? new MountAnimation(model, gallop, attack, idle) : undefined;
+    const rig = bindMount(model, animation, skinned);
     if (!rig) animation?.dispose();
     if (!rig) return;
-    const fallbackBounds = new THREE.Box3().setFromObject(fallback[0], true);
-    const horseBounds = new THREE.Box3().setFromObject(rig.horse, true);
-    model.scale.setScalar((fallbackBounds.max.y - fallbackBounds.min.y) / horseBounds.max.y);
-    model.position.y = -new THREE.Box3().setFromObject(model, true).min.y;
+    if (rig.skinned) {
+      // Tripo Studio bipeds face +X in rest pose; rotate -90 deg so character faces +Z forward
+      model.rotation.y = -Math.PI / 2;
+      model.scale.setScalar(2.62);
+      model.position.y = 0;
+    } else if (rig.horse) {
+      const fallbackBounds = new THREE.Box3().setFromObject(fallback[0], true);
+      const horseBounds = new THREE.Box3().setFromObject(rig.horse, true);
+      model.scale.setScalar((fallbackBounds.max.y - fallbackBounds.min.y) / horseBounds.max.y);
+      model.position.y = -new THREE.Box3().setFromObject(model, true).min.y;
+    }
     for (const object of fallback) object.visible = false;
     hero.root.add(model);
     this.heroModel = rig;
+    if (rig.skinned && rig.weaponAnchor) {
+      hero.swingPivot.visible = false;
+      this.renderedWeapon = undefined;
+      this.syncHeroWeapon();
+    }
   }
 
   private async loadBossModel(id: number, visual: EnemyVisual): Promise<void> {
-    const { scene: model, gallop, attack } = await cloneModel('boss-general');
+    const { scene: model, idle, gallop, attack, skinned } = await cloneModel('boss-general');
     if (this.enemyVisuals.get(id) !== visual) return;
-    const animation = gallop || attack ? new MountAnimation(model, gallop, attack) : undefined;
-    const rig = bindMount(model, animation);
+    const animation = idle || gallop || attack ? new MountAnimation(model, gallop, attack, idle) : undefined;
+    const rig = bindMount(model, animation, skinned);
     if (!rig) animation?.dispose();
     if (!rig) return;
-    const bounds = new THREE.Box3().setFromObject(model, true);
-    model.scale.setScalar(2.95 / (bounds.max.y - bounds.min.y));
-    model.position.y = -bounds.min.y * model.scale.y;
+    if (rig.skinned) {
+      model.rotation.y = -Math.PI / 2;
+      model.scale.setScalar(3.35);
+      model.position.y = 0;
+      if (rig.weaponAnchor) {
+        const glaive = buildHeroWeapon('bronze_ge');
+        glaive.scale.setScalar(0.36);
+        rig.weaponAnchor.add(glaive);
+      }
+    } else {
+      const bounds = new THREE.Box3().setFromObject(model, true);
+      model.scale.setScalar(2.95 / (bounds.max.y - bounds.min.y));
+      model.position.y = -bounds.min.y * model.scale.y;
+    }
     for (const child of visual.rig.root.children) {
       if (child !== visual.aura && child !== visual.meter) child.visible = false;
     }
@@ -967,9 +1048,9 @@ export class War3DScene {
     const bounds = new THREE.Box3().setFromObject(model, true);
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
-    const scale = Math.min(4.95 / size.x, 3.75 / size.z);
+    const scale = Math.min(5.65 / Math.max(0.1, size.x), 5.65 / Math.max(0.1, size.z));
     model.scale.setScalar(scale);
-    model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale - 0.25);
+    model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale - 0.15);
     const fallback = keep.getObjectByName('procedural-keep');
     if (!fallback) return;
     fallback.visible = false;
@@ -1076,8 +1157,13 @@ export class War3DScene {
       clearScenePropGroup(this.weaponModel);
     }
     this.weaponModel = buildHeroWeapon(id);
-    this.weaponModel.scale.setScalar(0.8);
-    this.mountedHero!.weaponSlot.add(this.weaponModel);
+    if (this.heroModel?.skinned && this.heroModel.weaponAnchor) {
+      this.weaponModel.scale.setScalar(0.32);
+      this.heroModel.weaponAnchor.add(this.weaponModel);
+    } else {
+      this.weaponModel.scale.setScalar(0.8);
+      this.mountedHero!.weaponSlot.add(this.weaponModel);
+    }
     this.renderedWeapon = id;
   }
 
@@ -2164,11 +2250,11 @@ export class War3DScene {
     hero.swingPivot.rotation.set(-0.7 * Math.sin(Math.PI * sweep) * (swing > 0 ? 1 : 0),
       swing > 0 ? -1.4 + 2.8 * sweep : 0, 0.12);
     if (this.heroModel) {
-      const { legs, cloak, arm, animation } = this.heroModel;
+      const { legs, cloak, arm, animation, skinned } = this.heroModel;
       if (animation) {
-        animation.update(animDt, moved / (realDt * 9.2), swing > this.heroModel.lastAttack, 0.25);
+        animation.update(animDt, moved / (realDt * 9.2), swing > this.heroModel.lastAttack, skinned ? 0.42 : 0.25);
         this.heroModel.lastAttack = swing;
-      } else {
+      } else if (!skinned && cloak && arm) {
         legs.forEach((leg, i) => {
           const phase = t * 19 + (i % 2 ? 2.3 : 0) + (i < 2 ? 0 : 0.68);
           leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, moving ? Math.sin(phase) * 0.52 : 0, ease);
@@ -2176,8 +2262,12 @@ export class War3DScene {
         cloak.rotation.set(Math.sin(t * 11) * 0.045 + (moving ? 0.24 : 0), 0, Math.sin(t * 7) * 0.055);
         arm.rotation.copy(hero.swingPivot.rotation);
       }
-      arm.visible = !this.engine.meta.weaponCustomized || this.engine.heroWeaponId === 'bronze_ge';
-      hero.swingPivot.visible = !arm.visible;
+      if (!skinned && arm) {
+        arm.visible = !this.engine.meta.weaponCustomized || this.engine.heroWeaponId === 'bronze_ge';
+        hero.swingPivot.visible = !arm.visible;
+      } else if (skinned) {
+        hero.swingPivot.visible = false;
+      }
     }
     this.slashArcMesh.visible = swing > 0.15 && !['qin_crossbow', 'thunder_scroll', 'mohist_flame'].includes(this.engine.heroWeaponId);
     this.slashArcMesh.position.set(0, 1.75, 0.25);
@@ -2211,8 +2301,12 @@ export class War3DScene {
     for (let i = 0; i < stackCount; i++) {
       const tier = Math.floor(i / 2);
       const side = i % 2 === 0 ? -1 : 1;
-      this.tmpPos.set(side * 0.38 + Math.sin(t * 7 + tier * 0.18) * tier * 0.001,
-        1.32 + tier * 0.021, -0.68);
+      const skinnedHero = !!this.heroModel?.skinned;
+      this.tmpPos.set(
+        side * (skinnedHero ? 0.30 : 0.38) + Math.sin(t * 7 + tier * 0.18) * tier * 0.001,
+        (skinnedHero ? 1.08 : 1.32) + tier * 0.021,
+        skinnedHero ? -0.48 : -0.68
+      );
       this.tmpQuat.identity();
       this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale.setScalar(1));
       this.heroStackMesh.setMatrixAt(i, this.tmpMat);
@@ -2783,9 +2877,9 @@ export class War3DScene {
       const distance = this.animateCrowdedUnit(vis, e);
       if (vis.model?.animation) {
         const swing = e.attackCd > 0.8 && e.attackCd > vis.model.lastAttack + 0.05;
-        vis.model.animation.update(animDt, distance / (realDt * 2), swing, 0.48);
+        vis.model.animation.update(animDt, distance / (realDt * 2), swing, vis.model.skinned ? 0.56 : 0.48);
         vis.model.lastAttack = e.attackCd;
-      } else if (vis.model) {
+      } else if (vis.model && !vis.model.skinned && vis.model.cloak && vis.model.arm) {
         const { legs, cloak, arm } = vis.model;
         legs.forEach((leg, i) => { leg.rotation.x = Math.sin(vis.stride) * (i % 3 ? -0.5 : 0.5); });
         cloak.rotation.x = 0.19 + Math.sin(this.engine.time * 11) * 0.09;

@@ -79,7 +79,7 @@ export class AudioSystem {
   playVoice(id: VoiceId): void {
     this.stopVoice();
     if (this.muted || typeof Audio === 'undefined') return;
-    const voice = new Audio(`./assets/voice/${id}.mp3?v=4.2.0`);
+    const voice = new Audio(`./assets/voice/${id}.mp3?v=5.0.0`);
     this.voiceEl = voice;
     voice.volume = this.settings.masterVolume * this.settings.sfxVolume;
     voice.play().catch(() => {});
@@ -103,7 +103,7 @@ export class AudioSystem {
     this.unlocked = true;
     this.ensureContext();
     if (!this.bgmEl && typeof Audio !== 'undefined') {
-      this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=4.2.0');
+      this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=5.0.0');
       this.bgmEl.loop = true;
       this.applySettings(this.settings);
     }
@@ -134,7 +134,7 @@ export class AudioSystem {
     const audible = this.musicAudible;
     const useBossTrack = this.combatIntensity === 'boss';
     if (useBossTrack && audible && !this.bossBgmEl && typeof Audio !== 'undefined') {
-      this.bossBgmEl = new Audio('./assets/bgm-boss-war.mp3?v=4.2.0');
+      this.bossBgmEl = new Audio('./assets/bgm-boss-war.mp3?v=5.0.0');
       this.bossBgmEl.loop = true;
     }
     const vol = this.musicIntensity * this.settings.masterVolume * this.settings.bgmVolume;

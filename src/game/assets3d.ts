@@ -93,7 +93,7 @@ async function retintCastleColormap(pngBytes: Uint8Array): Promise<Blob> {
 }
 
 async function fetchAndDecompressPack(): Promise<Uint8Array> {
-  const res = await fetch('./assets/zhanguo-pack.zgz?v=4.2.0');
+  const res = await fetch('./assets/zhanguo-pack.zgz?v=5.0.0');
   if (!res.ok) throw new Error(`Failed to fetch 3D pack: HTTP ${res.status}`);
 
   const total = Number(res.headers.get('content-length')) || 1_420_000;
