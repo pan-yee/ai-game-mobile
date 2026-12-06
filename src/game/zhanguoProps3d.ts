@@ -1749,7 +1749,7 @@ function canopyMaterial(color: number) {
 function tree(g: THREE.Group, grove: THREE.Group, kind: 'pine' | 'maple' | 'plum' | 'snow' | 'scholar' | 'storm', x: number, z: number, s: number, turn: number) {
   const shadow = contactShadow(s * 2.4);
   shadow.position.set(x, 0.034, z);
-  g.add(shadow);
+  grove.add(shadow);
   const pine = kind === 'pine' || kind === 'snow' || kind === 'storm';
   const colors = kind === 'plum' ? [0xd98e9c, 0xe9aab4, 0xb56883]
     : kind === 'maple' ? [0xb9482d, 0xc8772e, 0xd99a33]
@@ -2246,15 +2246,16 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
     if (a === 'maling' && i % 3 !== 0) {
       bamboo(grove, x, z, ctx.rand);
     } else if (useSculptedPines && !(a === 'xianyang' && i % 3 === 0)) {
-      // Multi-scale organic clusters (small / medium / hero tall) with soft grounded contact shadow
+      // Multi-scale organic clusters (small / medium / hero tall) with single soft grounded contact shadow
       const tier = i % 3 === 0 ? 1.32 : i % 3 === 1 ? 1.04 : 0.78;
       const scale = tier * (0.94 + ctx.rand() * 0.14);
       const variant: 'pine' | 'cypress' = i % 5 < 3 ? 'pine' : 'cypress';
       ctx.treePlacements!.push({ x, z, scale, yaw: angle + ctx.rand() * 1.4, variant });
-      const shadow = contactShadow(scale * 2.55, scale * 2.25);
+      const shadow = contactShadow(scale * 2.45, scale * 2.15);
       shadow.position.set(x, 0.032, z);
       g.add(shadow);
-      tree(g, grove, treeKind, x, z, 1.02 * scale, angle);
+      // Fallback procedural tree lives strictly inside fallbackGrove (hidden automatically once GLB pines load, zero overlap!)
+      tree(grove, grove, treeKind, x, z, 1.02 * scale, angle);
     } else {
       tree(g, grove, a === 'xianyang' && i % 3 === 0 ? 'plum' : treeKind, x, z, 1.1 + ctx.rand() * 0.57, angle);
     }

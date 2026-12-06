@@ -2131,10 +2131,16 @@ export class War3DEngine {
         if (zone.trapHits) {
           if (zone.trapHits.has(e.id)) continue;
           zone.trapHits.add(e.id);
-          this.queueEnemyDamage(e, caltrops ? 125 : zone.kind === 'logs' ? 95 : 52, false, true);
+          const isArmoredOrBoss = e.archetype === 'boss' || e.archetype === 'heavy' || e.archetype === 'ram';
+          const boulderDmg = zone.kind === 'logs'
+            ? (isArmoredOrBoss ? Math.round(95 + e.maxHp * 0.18) : 95)
+            : caltrops ? 125 : 52;
+          this.queueEnemyDamage(e, boulderDmg, zone.kind === 'logs' && e.archetype === 'boss', true);
           if (caltrops) e.stunTimer = Math.max(e.stunTimer, 2.6);
-          else if (zone.kind === 'logs') e.stunTimer = Math.max(e.stunTimer, 1.2);
-          else e.floodSlowTimer = 5;
+          else if (zone.kind === 'logs') {
+            e.stunTimer = Math.max(e.stunTimer, isArmoredOrBoss ? 2.1 : 1.2);
+            this.pushEnemyBack(e, 95);
+          } else e.floodSlowTimer = 5;
         } else if (zone.kind === 'traps') {
           e.siegeSlowTimer = 0.25;
           if (e.archetype === 'cavalry' || e.archetype === 'chariot') this.queueEnemyDamage(e, 72 * dt);
@@ -2935,8 +2941,10 @@ export class War3DEngine {
     this.feverTimer = Math.max(0, this.feverTimer - dt);
     this.armyFeastTimer = this.armyFeastTimer > dt + 1e-9 ? this.armyFeastTimer - dt : 0;
     this.grandSiegeMusicTimer = Math.max(0, this.grandSiegeMusicTimer - dt);
-    this.updateEconomy(dt);
-    this.updateTreasureChests(dt);
+    if (!this.preBattleBriefingHold) {
+      this.updateEconomy(dt);
+      this.updateTreasureChests(dt);
+    }
     if (!this.siegeReadyNotified && !this.siegePromptDismissed && this.getFortressReadiness().isRockSolid) {
       this.siegeReadyNotified = true;
     }
@@ -2978,8 +2986,8 @@ export class War3DEngine {
     // 1. Update Hero movement, Thronefall stand-to-build, auto-combat & coin magnet!
     this.updateHero(dt);
 
-    // 2. Update Coins physics & pickup
-    this.updateCoins(dt);
+    // 2. Update Coins physics & pickup (frozen during pre-battle briefing hold)
+    if (!this.preBattleBriefingHold) this.updateCoins(dt);
 
     // 3. Evaluate @wardspire/core Highland Towers
     this.evaluateWardspireTowers();

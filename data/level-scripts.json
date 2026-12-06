@@ -13,7 +13,7 @@
       { "formation": [["road_east", "cavalry"], ["road_north", "infantry"], ["road_east", "cavalry"], ["road_north", "archer"]], "alert": ["advisor", "东道尘急，轻骑绕关！留一队护住侧翼。"] },
       { "formation": [["road_north", "heavy"], ["road_east", "heavy"], ["road_north", "infantry"], ["road_east", "ram"]], "bossRoads": ["road_north"], "alert": ["enemy", "重甲开道！今日必破函谷。"] }
     ],
-    "victory": ["baiqi", "函谷既固，关中得安。此险足以拒诸侯。"],
+    "victory": ["baiqi", "函谷既固，关中得安！斥候急报：赵括已陈兵长平，欲争粮道！"],
     "defeat": ["advisor", "关隘虽险，失高台则难守。先筑高弩，留火计破盾阵。"]
   },
   "2": {

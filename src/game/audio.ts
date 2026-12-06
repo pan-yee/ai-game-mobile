@@ -5,9 +5,8 @@ export type VoiceLineId = `${'baiqi' | 'sunbin' | 'limu'}_${'briefing' | 'ult'}`
 export type VoiceId = VoiceLineId;
 
 const MAX_VOICES = 16;
-// Maximum voice gain is 0.30. Keep the voice bus below 0.44 even at full volume,
-// leaving room for the BGM's peak mix level of 0.53.
-const SFX_HEADROOM = 0.09;
+// DynamicsCompressorNode protects peaks cleanly so combat SFX stay punchy alongside BGM
+const SFX_HEADROOM = 0.34;
 
 export type CombatIntensity = 'calm' | 'battle' | 'boss' | 'victory';
 
@@ -28,8 +27,10 @@ export class AudioSystem {
   private nextBeat = 0;
   private beat = 0;
   private voiceEl: HTMLAudioElement | null = null;
+  private voiceDuck = 1;
   private bgmEl: HTMLAudioElement | null = null;
   private bossBgmEl: HTMLAudioElement | null = null;
+  private bossMix = 0;
   muted = false;
   bgmEnabled = true;
   private lastSfxTime: Record<string, number> = {};
@@ -44,7 +45,18 @@ export class AudioSystem {
         this.ctx = new AC();
         this.masterGain = this.ctx.createGain();
         this.sfxGain = this.ctx.createGain();
-        this.sfxGain.connect(this.masterGain);
+        if (typeof this.ctx.createDynamicsCompressor === 'function') {
+          const comp = this.ctx.createDynamicsCompressor();
+          comp.threshold.value = -14;
+          comp.knee.value = 12;
+          comp.ratio.value = 6;
+          comp.attack.value = 0.004;
+          comp.release.value = 0.16;
+          this.sfxGain.connect(comp);
+          comp.connect(this.masterGain);
+        } else {
+          this.sfxGain.connect(this.masterGain);
+        }
         this.musicGain = this.ctx.createGain();
         this.musicGain.gain.value = 0;
         this.musicGain.connect(this.masterGain);
@@ -74,6 +86,7 @@ export class AudioSystem {
   stopVoice(): void {
     this.voiceEl?.pause();
     this.voiceEl = null;
+    this.voiceDuck = 1;
   }
 
   playVoice(id: VoiceId): void {
@@ -81,8 +94,19 @@ export class AudioSystem {
     if (this.muted || typeof Audio === 'undefined') return;
     const voice = new Audio(`./assets/voice/${id}.mp3?v=6.0.0`);
     this.voiceEl = voice;
+    this.voiceDuck = 0.38;
     voice.volume = this.settings.masterVolume * this.settings.sfxVolume;
-    voice.play().catch(() => {});
+    const restoreDuck = () => {
+      if (this.voiceEl === voice) {
+        this.voiceEl = null;
+        this.voiceDuck = 1;
+        this.syncMusic();
+      }
+    };
+    voice.addEventListener('ended', restoreDuck, { once: true });
+    voice.addEventListener('error', restoreDuck, { once: true });
+    this.syncMusic();
+    voice.play().catch(restoreDuck);
   }
 
   playCoinCombo(count = 1): void {
@@ -106,6 +130,12 @@ export class AudioSystem {
       this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=6.0.0');
       this.bgmEl.loop = true;
       this.applySettings(this.settings);
+    }
+    if (!this.bossBgmEl && typeof Audio !== 'undefined') {
+      this.bossBgmEl = new Audio('./assets/bgm-boss-war.mp3?v=6.0.0');
+      this.bossBgmEl.loop = true;
+      this.bossBgmEl.preload = 'auto';
+      this.bossBgmEl.volume = 0;
     }
     this.syncMusic();
   }
@@ -136,19 +166,22 @@ export class AudioSystem {
     if (useBossTrack && audible && !this.bossBgmEl && typeof Audio !== 'undefined') {
       this.bossBgmEl = new Audio('./assets/bgm-boss-war.mp3?v=6.0.0');
       this.bossBgmEl.loop = true;
+      this.bossBgmEl.volume = 0;
     }
-    const vol = this.musicIntensity * this.settings.masterVolume * this.settings.bgmVolume;
+    const baseVol = this.musicIntensity * this.settings.masterVolume * this.settings.bgmVolume * this.voiceDuck;
     if (this.bgmEl) {
-      this.bgmEl.volume = vol;
-      if (audible && !useBossTrack) {
+      const mainVol = audible ? Math.max(0, baseVol * (1 - this.bossMix)) : 0;
+      this.bgmEl.volume = Math.min(1, mainVol);
+      if (audible && mainVol > 0.005) {
         if (this.bgmEl.paused) this.bgmEl.play().catch(() => {});
-      } else {
+      } else if (!audible || this.bossMix >= 0.99) {
         this.bgmEl.pause();
       }
     }
     if (this.bossBgmEl) {
-      this.bossBgmEl.volume = Math.min(1, vol * 1.12);
-      if (audible && useBossTrack) {
+      const bossVol = audible ? Math.max(0, baseVol * 1.12 * this.bossMix) : 0;
+      this.bossBgmEl.volume = Math.min(1, bossVol);
+      if (audible && (useBossTrack || bossVol > 0.005)) {
         if (this.bossBgmEl.paused) this.bossBgmEl.play().catch(() => {});
       } else {
         this.bossBgmEl.pause();
@@ -158,7 +191,7 @@ export class AudioSystem {
     const bus = this.musicGain;
     if (!ctx || !bus) return;
     bus.gain.cancelScheduledValues(ctx.currentTime);
-    bus.gain.setTargetAtTime(audible ? this.settings.bgmVolume * 0.22 : 0, ctx.currentTime, 0.025);
+    bus.gain.setTargetAtTime(audible ? this.settings.bgmVolume * 0.22 * this.voiceDuck : 0, ctx.currentTime, 0.06);
     if (!audible) {
       this.ambient?.stop();
       this.ambient = null;
@@ -194,7 +227,22 @@ export class AudioSystem {
     const state = this.combatIntensity;
     const target = { calm: 0.32, battle: 0.42, boss: 0.5, victory: 0.24 }[state];
     this.musicIntensity += (target - this.musicIntensity) * (1 - Math.exp(-dt * 3));
-    if (this.bgmEl) this.bgmEl.volume = this.musicIntensity * this.settings.masterVolume * this.settings.bgmVolume;
+    const targetBossMix = state === 'boss' ? 1 : 0;
+    this.bossMix += (targetBossMix - this.bossMix) * (1 - Math.exp(-dt * 2.2));
+    if (Math.abs(targetBossMix - this.bossMix) < 0.01) this.bossMix = targetBossMix;
+    const baseVol = this.musicIntensity * this.settings.masterVolume * this.settings.bgmVolume * this.voiceDuck;
+    if (this.bgmEl) {
+      const mainVol = this.musicAudible ? Math.min(1, baseVol * (1 - this.bossMix)) : 0;
+      this.bgmEl.volume = mainVol;
+      if (this.musicAudible && mainVol > 0.005 && this.bgmEl.paused) this.bgmEl.play().catch(() => {});
+      else if (mainVol <= 0.002 && !this.bgmEl.paused) this.bgmEl.pause();
+    }
+    if (this.bossBgmEl) {
+      const bossVol = this.musicAudible ? Math.min(1, baseVol * 1.12 * this.bossMix) : 0;
+      this.bossBgmEl.volume = bossVol;
+      if (this.musicAudible && bossVol > 0.005 && this.bossBgmEl.paused) this.bossBgmEl.play().catch(() => {});
+      else if (bossVol <= 0.002 && !this.bossBgmEl.paused) this.bossBgmEl.pause();
+    }
     const ctx = this.ctx;
     const bus = this.musicGain;
     if (!this.musicAudible || !ctx || ctx.state !== 'running' || !bus) return;

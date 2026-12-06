@@ -190,7 +190,7 @@
               </div>
               <button id="btn-stage-trap" class="hud-rush-btn hidden" type="button" aria-keyshortcuts="E"></button>
               <div class="keep-hp-box" title="王城耐久">
-                <span class="hp-icon">🏯</span>
+                <span class="hp-icon" aria-hidden="true"><svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 8l8-5 8 5M4 8v8h12V8M8 16v-4h4v4M6 11h1M13 11h1"/></svg></span>
                 <div class="hp-track">
                   <div id="hud-keep-fill" class="hp-fill" style="width: 100%"></div>
                   <span id="hud-keep-text" class="hp-text">1000 / 1000</span>
@@ -227,7 +227,7 @@
           <strong>攻城诏令</strong>
           <p id="siege-ready-message"></p>
           <div class="siege-ready-actions">
-            <button id="btn-lead-siege" class="btn-grand-siege" type="button">📯 亲率大军攻城</button>
+            <button id="btn-lead-siege" class="btn-grand-siege" type="button"><svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 17V3m0 1l11 3-11 4"/></svg> 亲率大军攻城</button>
             <button id="btn-dismiss-siege" class="btn-mini-pill" type="button">暂缓</button>
           </div>
         </section>
@@ -342,7 +342,7 @@
             <button type="button" data-manual-stance="follow" aria-pressed="true">🚩 随我冲锋</button>
             <button type="button" data-manual-stance="defend" aria-pressed="false">🛡️ 固守本城</button>
             <button type="button" data-manual-stance="assault" aria-pressed="false">⚔️ 全军破城</button>
-            <button type="button" id="btn-return-auto">🤖 切回自动</button>
+            <button type="button" id="btn-return-auto">⚑ 切回自动</button>
           </div>
           <div id="armory-popover" class="hidden" role="group" aria-label="军备">
             <div class="armory-actions">
@@ -394,8 +394,8 @@
             <button id="btn-quick-build" class="btn-quick-build" type="button" title="傻瓜式一键在最优位置建塔或升级">
               <span id="quick-build-label" class="dock-long">⚡ 一键建/升</span><span class="dock-compact">一键建/升</span>
             </button>
-            <button id="btn-grand-siege" class="btn-grand-siege" type="button">📯 召攻城大军 · 36</button>
-            <button id="btn-armory-pop" class="btn-mini-pill" type="button" aria-controls="armory-popover" aria-expanded="false">🎒 军备</button>
+            <button id="btn-grand-siege" class="btn-grand-siege" type="button">⚑ 攻城大军 · 36🪙</button>
+            <button id="btn-armory-pop" class="btn-mini-pill" type="button" aria-controls="armory-popover" aria-expanded="false"><svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 2l6 3v5c0 4-2.6 6.8-6 8-3.4-1.2-6-4-6-8V5l6-3z"/></svg> 军备</button>
           </div>
           <div class="dock-bottom-row">
             <button id="btn-ult" class="hero-ult-btn" type="button" title="快捷键 Q 施放主公无双大招">
@@ -586,9 +586,12 @@
             <div class="result-banner" id="result-banner">大捷 · 荡平六国敌营</div>
           </div>
           <p class="result-sub" id="result-sub">王城岿然不动，三军凯旋而归！</p>
+          <div id="result-rank-up" class="result-rank-up hidden"></div>
+          <div id="result-star-hint" class="result-star-hint hidden"></div>
           <blockquote id="result-narrative-quote" class="hidden"></blockquote>
           <div id="result-stats" class="result-stats"></div>
           <p id="result-synergies" class="result-synergies hidden"></p>
+          <div id="result-next-teaser" class="result-next-teaser hidden"></div>
           <textarea id="result-share-summary" class="result-share-summary hidden" aria-label="战报摘要" readonly></textarea>
           <div class="result-actions">
             <button id="btn-next-stage" class="btn-primary-hero result-cta-full hidden" type="button">🚩 挑战下一关</button>

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { computeElevationAdvantage } from '@wardspire/core';
 import {
   CELL_WORLD,
@@ -682,7 +683,19 @@ export class War3DScene {
     sc.far = 84;
     this.sun.shadow.bias = -0.00035;
     this.sun.shadow.normalBias = 0.025;
+    this.sun.shadow.radius = 2.4;
     this.scene.add(this.sun, this.sun.target, ...this.brazierLights);
+
+    // Lightweight PMREM sky-ground IBL activates GLB envMapIntensity on metallic armor, bronze trim & Keep eaves
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const envScene = new RoomEnvironment();
+      this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+      envScene.dispose();
+      pmrem.dispose();
+    } catch {
+      // Safe fallback in headless test environments
+    }
   }
 
   // ==================== 2. LUSH MEADOW, EXACT WARDSPIRE ROADS & INSTANCED FOREST ====================
@@ -1256,10 +1269,10 @@ export class War3DScene {
     anchor.add(halberd);
   }
 
-  focusCinematic(x: number, z: number): void {
-    if (!this.engine.meta.settings.screenShake || this.reducedMotion?.matches) return;
+  focusCinematic(x: number, z: number, duration = 1.15): void {
+    if (this.reducedMotion?.matches) return;
     this.cinematicFocus.set(x, z);
-    this.cinematicZoomTimer = 0.55;
+    this.cinematicZoomTimer = Math.max(this.cinematicZoomTimer, duration);
   }
 
   setRank(rank: { tier: number; name: string }): void {
@@ -2385,9 +2398,18 @@ export class War3DScene {
 
       if (tappedPad) {
         this.handlers.onSelectPad(tappedPad.id);
-      } else {
+      } else if (this.engine.selectedPadId) {
+        // First click on empty ground closes open radial wheel / upgrade card cleanly without issuing a rally order
         this.handlers.onSelectPad(null);
+      } else {
         this.handlers.onGroundTap(hitPt.x, hitPt.z);
+      }
+    });
+
+    dom.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (this.engine.selectedPadId) {
+        this.handlers.onSelectPad(null);
       }
     });
 
@@ -2417,8 +2439,8 @@ export class War3DScene {
     const w = Math.max(300, this.container.clientWidth);
     const h = Math.max(300, this.container.clientHeight);
     const aspect = w / h;
-    const baseHalfH = aspect < 0.8 ? 20.5 : 15.2;
-    const halfH = baseHalfH;
+    const minPortraitHalfW = 11.4;
+    const halfH = aspect < 0.8 ? Math.max(20.5, minPortraitHalfW / Math.max(0.36, aspect)) : 15.8;
     const halfW = halfH * aspect;
     this.camera.left = -halfW;
     this.camera.right = halfW;
@@ -2455,8 +2477,8 @@ export class War3DScene {
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
     }
-    const realDt = this.hitstopTimer > 0 ? rawDt * 0.16 : rawDt;
-    if (this.engine.hitstopTimer > 0) return;
+    const hitstopped = this.hitstopTimer > 0 || this.engine.hitstopTimer > 0;
+    const realDt = hitstopped ? rawDt * 0.14 : rawDt;
     const animDt = realDt * (this.engine.slowMoTimer > 0 ? 0.42 : 1);
     const t = this.engine.time;
     this.frameNo++;
@@ -3107,7 +3129,9 @@ export class War3DScene {
       if (e.hp <= 0) continue;
       const boss = e.archetype === 'boss' || e.isBoss === true;
       if (!boss && !e.supplyConvoy && isRegularSoldier(e.archetype)) {
-        this.addRegularSoldier(e.archetype, e.charmTimer > 0 ? 0xa36bc3 : e.color, e);
+        // Lock enemies into cool cobalt/teal/slate spectrum so they never collide with Imperial Qin crimson-gold allies
+        const enemyColor = e.charmTimer > 0 ? 0xa36bc3 : (e.color === 0xd9a13b || e.color === 0xc84a36 ? 0x2b6cb0 : e.color);
+        this.addRegularSoldier(e.archetype, enemyColor, e);
         continue;
       }
       alive.add(e.id);
@@ -3207,7 +3231,8 @@ export class War3DScene {
         const feasting = this.engine.armyFeastTimer > 0;
         const liMuAura = this.engine.generalId === 'limu' && a.unitClass === 'cavalry' &&
           Math.hypot(a.x - this.engine.hero.x, a.z - this.engine.hero.z) <= 9.5;
-        this.addRegularSoldier(a.unitClass, feasting || a.isElite ? 0x9c3224 : liMuAura ? 0x26748e : 0x1e5682, a);
+        // Lock Imperial Qin allies into unified Crimson-Bronze / Gilded-Gold spectrum (never blue!)
+        this.addRegularSoldier(a.unitClass, feasting || a.isElite ? 0xc88a28 : liMuAura ? 0xb84628 : 0xa82a22, a);
         continue;
       }
       alive.add(a.id);

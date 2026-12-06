@@ -5,7 +5,7 @@
     "name": "函谷初试",
     "eraYear": "前361年",
     "subtitle": "商鞅初入秦，魏韩两路前哨试探函谷关，先筑高台连弩稳守反推！",
-    "bossName": "魏将·公孙痤",
+    "bossName": "魏相·公叔痤",
     "difficulty": "初阵",
     "startGold": 52,
     "enemyHpScale": 0.88,
@@ -56,7 +56,7 @@
       },
       {
         "id": "pad_ne_hill",
-        "name": "太行东高台",
+        "name": "崤函东陵台",
         "gx": 16,
         "gy": 7,
         "elevation": 3,
@@ -70,7 +70,7 @@
       },
       {
         "id": "pad_se_hill",
-        "name": "武关南高台",
+        "name": "桃林南高台",
         "gx": 16,
         "gy": 16,
         "elevation": 3,
@@ -297,7 +297,7 @@
       },
       {
         "id": "pad_ne_hill",
-        "name": "太行东高台",
+        "name": "崤函东陵台",
         "gx": 16,
         "gy": 7,
         "elevation": 3,
@@ -311,7 +311,7 @@
       },
       {
         "id": "pad_se_hill",
-        "name": "武关南高台",
+        "name": "桃林南高台",
         "gx": 16,
         "gy": 16,
         "elevation": 3,
@@ -571,7 +571,7 @@
       },
       {
         "id": "pad_ne_hill",
-        "name": "太行东高台",
+        "name": "崤函东陵台",
         "gx": 16,
         "gy": 7,
         "elevation": 3,
@@ -585,7 +585,7 @@
       },
       {
         "id": "pad_se_hill",
-        "name": "武关南高台",
+        "name": "桃林南高台",
         "gx": 16,
         "gy": 16,
         "elevation": 3,
@@ -845,7 +845,7 @@
       },
       {
         "id": "pad_ne_hill",
-        "name": "太行东高台",
+        "name": "崤函东陵台",
         "gx": 16,
         "gy": 7,
         "elevation": 3,
@@ -859,7 +859,7 @@
       },
       {
         "id": "pad_se_hill",
-        "name": "武关南高台",
+        "name": "桃林南高台",
         "gx": 16,
         "gy": 16,
         "elevation": 3,
@@ -1428,7 +1428,7 @@
       },
       {
         "id": "pad_ne_hill",
-        "name": "太行东高台",
+        "name": "崤函东陵台",
         "gx": 16,
         "gy": 7,
         "elevation": 3,
@@ -1442,7 +1442,7 @@
       },
       {
         "id": "pad_se_hill",
-        "name": "武关南高台",
+        "name": "桃林南高台",
         "gx": 16,
         "gy": 16,
         "elevation": 3,
@@ -1702,7 +1702,7 @@
       },
       {
         "id": "pad_ne_hill",
-        "name": "太行东高台",
+        "name": "崤函东陵台",
         "gx": 16,
         "gy": 7,
         "elevation": 3,
@@ -1716,7 +1716,7 @@
       },
       {
         "id": "pad_se_hill",
-        "name": "武关南高台",
+        "name": "桃林南高台",
         "gx": 16,
         "gy": 16,
         "elevation": 3,

@@ -1409,8 +1409,13 @@ body,
   pointer-events: auto;
 }
 
-#app:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden), #pad-radial-wheel:not(.hidden), #guide-bar:not(.hidden)) #siege-ready-banner {
+#app:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden), #pad-radial-wheel:not(.hidden), #guide-bar:not(.hidden), #action-spotlight:not(.hidden), #cutin-banner:not(.hidden)) #siege-ready-banner {
   display: none;
+}
+
+#screen-battle:has(#pad-radial-wheel:not(.hidden), #pad-drawer:not(.hidden)) .world-pad-tag {
+  opacity: 0;
+  pointer-events: none;
 }
 
 #screen-battle:has(#siege-ready-banner:not(.hidden), #cutin-banner:not(.hidden), #pad-radial-wheel:not(.hidden), #pad-drawer:not(.hidden), #action-spotlight:not(.hidden)) .battle-toast {
@@ -2423,16 +2428,16 @@ body,
   }
 
   .joystick-zone {
-    left: 10px;
-    bottom: 168px;
+    left: max(10px, env(safe-area-inset-left));
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 158px);
     width: 76px;
     height: 76px;
   }
 
   .battle-dock {
-    left: 6px;
-    right: 6px;
-    bottom: 6px;
+    left: max(6px, env(safe-area-inset-left));
+    right: max(6px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
     gap: 5px;
   }
 
@@ -2770,16 +2775,21 @@ body,
   }
 
   #hud-combo {
-    top: 174px;
-    right: 8px;
+    top: calc(max(8px, env(safe-area-inset-top)) + 174px);
+    right: max(8px, env(safe-area-inset-right));
     left: auto;
     padding: 4px 9px;
     font-size: 11px;
     white-space: nowrap;
   }
 
+  .minimap-wrap {
+    top: calc(max(8px, env(safe-area-inset-top)) + 96px);
+    right: max(8px, env(safe-area-inset-right));
+  }
+
   .cutin-banner {
-    top: 102px;
+    top: calc(max(8px, env(safe-area-inset-top)) + 98px);
     left: 12px;
     right: 92px;
     padding: 6px 12px;
@@ -2799,24 +2809,31 @@ body,
     margin-top: 2px;
   }
 
-  #guide-bar.in-battle { top: 108px; }
+  #guide-bar.in-battle { top: calc(max(8px, env(safe-area-inset-top)) + 102px); }
 
   #guide-bar.in-battle,
   #siege-ready-banner {
     bottom: auto;
-    left: 8px;
+    left: max(8px, env(safe-area-inset-left));
     right: 88px;
     width: auto;
     transform: none;
   }
 
   #siege-ready-banner {
-    top: 104px;
+    top: calc(max(8px, env(safe-area-inset-top)) + 98px);
     padding: 7px 10px;
     font-size: 11.5px;
     background: linear-gradient(120deg, rgba(44, 30, 16, 0.84), rgba(22, 26, 18, 0.84));
     backdrop-filter: blur(8px);
     box-shadow: 0 6px 18px rgba(10, 14, 10, 0.35);
+  }
+
+  /* Keep stage trap (Boulder Chute) clearly visible and prominent inside mobile top bar (avoid backdrop-filter fixed clipping) */
+  #btn-stage-trap {
+    min-height: 30px;
+    padding: 4px 10px;
+    box-shadow: 0 4px 14px rgba(212, 88, 28, 0.45);
   }
 
   .siege-ready-banner p {
@@ -4069,6 +4086,104 @@ body,
 
 .res-stat-box.res-stat-hero strong {
   font-size: 20px;
+}
+
+.hud-svg-icon {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  flex-shrink: 0;
+}
+
+.auto-mode-txt {
+  margin-left: 3px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.trap-key {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 240, 180, 0.45);
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.siege-ready-pulse {
+  border-color: #ffe27a !important;
+  box-shadow: 0 0 14px rgba(255, 206, 86, 0.65);
+  animation: siegePulse 1.4s ease-in-out infinite;
+}
+
+@keyframes siegePulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(255, 206, 86, 0.45); }
+  50% { box-shadow: 0 0 18px rgba(255, 224, 112, 0.85); }
+}
+
+.pad-demolish-btn.armed {
+  border-color: #ff6b57 !important;
+  background: linear-gradient(135deg, rgba(168, 38, 28, 0.92), rgba(110, 20, 16, 0.95)) !important;
+  color: #fff2e8 !important;
+}
+
+.victory-seal,
+.result-banner,
+#siege-ready-banner strong {
+  font-family: 'Noto Serif SC', 'Songti SC', 'STKaiti', 'STSong', Georgia, serif;
+}
+
+.result-rank-up {
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(146, 98, 28, 0.34), rgba(232, 184, 78, 0.22));
+  border: 1px solid rgba(245, 206, 107, 0.65);
+  color: #ffe8a3;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.result-star-hint {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(245, 206, 107, 0.35);
+  color: #e6d6b0;
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.result-next-teaser {
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(176, 52, 34, 0.16);
+  border: 1px solid rgba(235, 134, 92, 0.42);
+  color: #ffd9b8;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.btn-lobby-upgrade-dot {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #e04a3a;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  vertical-align: 1px;
+}
+
+@media (hover: none), (max-width: 760px) {
+  .sb-key {
+    display: none !important;
+  }
 }
 
 .radial-wedge .rw-name { font-size: 9.5px; font-weight: 800; line-height: 1.1; white-space: nowrap; }
