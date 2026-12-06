@@ -4948,3 +4948,102 @@ body,
   pointer-events: none;
   animation: cardSheenSweep 3.5s ease-in-out infinite;
 }
+
+/* Wave 15 (233-Entry Registry Polish): 36 Stratagems, 100 Allusions 4-tier rarity, 50 Stage Intel, 20 Ranks, 10 Edicts, 8 Weapons */
+.edict-name-row,
+.rank-row-head,
+.sc-stage-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.edict-svg-wrap,
+.syn-svg-wrap,
+.bond-svg-inline,
+.weapon-svg-inline,
+.biome-svg-inline,
+.rank-seal-inline {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.edict-svg-icon { width: 20px; height: 20px; }
+.syn-svg-icon { width: 16px; height: 16px; }
+.bond-svg-icon { width: 15px; height: 15px; margin-right: 3px; }
+.weapon-svg-icon { width: 15px; height: 15px; margin-right: 3px; }
+.biome-svg-icon { width: 16px; height: 16px; }
+.rank-seal-svg { width: 22px; height: 22px; }
+
+.hud-syn-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(34, 22, 14, 0.88);
+  border: 1px solid rgba(255, 214, 102, 0.72);
+  box-shadow: 0 0 8px rgba(255, 192, 66, 0.35);
+}
+
+.draft-card[data-rarity-tier="rare"],
+.codex-card[data-rarity-tier="rare"] {
+  border-color: rgba(92, 212, 255, 0.52);
+}
+
+.draft-card[data-rarity-tier="epic"],
+.codex-card[data-rarity-tier="epic"] {
+  border-color: rgba(212, 148, 255, 0.68);
+  box-shadow: 0 4px 18px rgba(154, 72, 224, 0.20);
+}
+
+.draft-card[data-rarity-tier="legendary"],
+.codex-card[data-rarity-tier="legendary"] {
+  border-color: rgba(255, 214, 102, 0.84);
+  box-shadow: 0 4px 22px rgba(235, 168, 38, 0.26);
+}
+
+.draft-card:is([data-rarity-tier="epic"], [data-rarity-tier="legendary"], .recommended)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 46%;
+  background: linear-gradient(90deg, transparent, rgba(255, 244, 200, 0.24), transparent);
+  pointer-events: none;
+  animation: cardSheenSweep 3.5s ease-in-out infinite;
+}
+
+.weapon-list button[data-rarity="神兵"] { border-color: rgba(255, 214, 102, 0.65); }
+.weapon-list button[data-rarity="绝世"] { border-color: rgba(212, 148, 255, 0.56); }
+.weapon-list button[data-rarity="名器"] { border-color: rgba(92, 212, 255, 0.48); }
+
+.stage-intel-tip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(20, 28, 24, 0.72);
+  border-left: 2.5px solid #e6b858;
+  font-size: 11.5px;
+  color: #e6dcc2;
+  margin-top: 4px;
+}
+
+.stage-intel-counter {
+  color: #ffe284;
+  font-weight: 800;
+}
+
+#rank-grid li.rank-unlocked {
+  border-color: rgba(230, 186, 98, 0.46);
+  background: rgba(42, 34, 22, 0.78);
+}
+
+#rank-grid li.rank-locked {
+  opacity: 0.68;
+}

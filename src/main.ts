@@ -76,6 +76,16 @@ import {
 
 // ==================== STATE ====================
 import { GENERAL_DEFAULT_WEAPONS, HERO_WEAPON_MAP, HERO_WEAPONS } from './game/weapons';
+import {
+  getAllusionRarityTier,
+  getBondSvg,
+  getEdictSvg,
+  getStageTacticalIntel,
+  getStratagemSvg,
+  getSynergySvg,
+  getWeaponSvg,
+  renderRankSealSvg
+} from './game/warringIcons';
 import { ALLIED_CLASSES, ENEMY_ARCHETYPES, PAD_KIND_LIST } from './game/war3dEngine';
 
 let meta: MetaProgress = loadMeta();
@@ -108,63 +118,7 @@ function highlightStatNumbers(text: string): string {
 }
 
 function renderStratagemIconHtml(id: string, fallback: string): string {
-  if (id === 'mantian_guohai') {
-    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <path d="M14 4L21.5 16.5H14V4Z" fill="#ffd97a" stroke="#fff3c4" stroke-width="1.2" stroke-linejoin="round"/>
-      <path d="M12.5 7.5L7 16.5H12.5V7.5Z" fill="#8ad8f0" stroke="#d9f5ff" stroke-width="1.1" stroke-linejoin="round"/>
-      <path d="M4.5 19.2C7.2 17.5 10.2 21 13.8 19.2C17.2 17.5 20.4 21 23.5 19.2" stroke="#7de0f5" stroke-width="2" stroke-linecap="round"/>
-      <path d="M6.5 23C9.2 21.6 11.8 24.4 14.8 23C17.6 21.6 20 24.2 22 23" stroke="rgba(160,232,250,0.68)" stroke-width="1.6" stroke-linecap="round"/>
-    </svg>`;
-  }
-  if (id === 'chenhuo_dajie') {
-    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <path d="M14.5 3.5C15 8.5 19.8 10.6 20.2 15.6C20.5 20 17.5 23.5 14 23.5C10.2 23.5 7.6 20.2 8 15.8C8.3 12.2 10.6 10.2 11.4 8.2C12 10.2 13.4 9.5 14.5 3.5Z" fill="#ff6a28" stroke="#ffd26a" stroke-width="1.2" stroke-linejoin="round"/>
-      <path d="M14.2 12.2C15.5 14.6 17 16.2 16.8 18.8C16.6 20.8 15.4 22 14 22C12.4 22 11.2 20.6 11.4 18.6C11.6 16.5 13 14.8 14.2 12.2Z" fill="#ffe784"/>
-    </svg>`;
-  }
-  if (id === 'jiedao_sharen') {
-    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <path d="M22.5 5.5C19.5 6.8 14.2 10.6 10.2 15.2L12.8 17.8C17.4 13.8 21.2 8.5 22.5 5.5Z" fill="#d8e8f2" stroke="#ffd97a" stroke-width="1.2" stroke-linejoin="round"/>
-      <path d="M8.8 14.2L13.8 19.2" stroke="#ffd15c" stroke-width="2.2" stroke-linecap="round"/>
-      <path d="M9.6 18.4L5.6 22.4" stroke="#c47e34" stroke-width="2.6" stroke-linecap="round"/>
-      <path d="M6 10.5C8.5 7.2 12.5 5.5 16.5 5.8" stroke="#7de0f5" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="2 2"/>
-    </svg>`;
-  }
-  if (id === 'fanke_weizhu') {
-    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <path d="M6.5 21.5L20.5 7.5M21.5 21.5L7.5 7.5" stroke="#d9b266" stroke-width="2.2" stroke-linecap="round"/>
-      <path d="M18.5 5.5L22.5 5.5L22.5 9.5L19.5 8.5Z" fill="#ffe082" stroke="#fff3c4" stroke-width="1"/>
-      <path d="M9.5 5.5L5.5 5.5L5.5 9.5L8.5 8.5Z" fill="#ffe082" stroke="#fff3c4" stroke-width="1"/>
-      <circle cx="14" cy="14.5" r="2.2" fill="#e04632" stroke="#ffe082" stroke-width="1.1"/>
-    </svg>`;
-  }
-  if (id === 'siege_fire_oxen') {
-    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <path d="M5.5 8.5C6.5 13 9.5 14.5 14 14.5C18.5 14.5 21.5 13 22.5 8.5C21 10.6 18.8 11.4 14 11.4C9.2 11.4 7 10.6 5.5 8.5Z" fill="#ffe07a" stroke="#fff2b8" stroke-width="1.1" stroke-linejoin="round"/>
-      <path d="M9.5 14.2L11 22.2L14 23.8L17 22.2L18.5 14.2H9.5Z" fill="#d94524" stroke="#ffb84d" stroke-width="1.2" stroke-linejoin="round"/>
-      <circle cx="11.6" cy="17.2" r="1.2" fill="#fff5b8"/><circle cx="16.4" cy="17.2" r="1.2" fill="#fff5b8"/>
-    </svg>`;
-  }
-  if (id === 'siege_ladders') {
-    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <path d="M9.5 23.5L13.5 4.5M18.5 23.5L19.5 4.5" stroke="#e4b668" stroke-width="2.2" stroke-linecap="round"/>
-      <path d="M10.4 19.5H18.7M11.3 15H19M12.2 10.5H19.2M13 6.5H19.4" stroke="#ffe599" stroke-width="1.8" stroke-linecap="round"/>
-    </svg>`;
-  }
-  if (id === 'siege_fire_rain') {
-    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <path d="M8.5 14.5L15 5.5M14.5 19.5L22.5 8.5M5.5 19.5L10.5 12.5" stroke="#ff9640" stroke-width="2" stroke-linecap="round"/>
-      <circle cx="8" cy="15.2" r="2.6" fill="#ff5a24" stroke="#ffe07a" stroke-width="1.1"/>
-      <circle cx="14.2" cy="20.2" r="3.1" fill="#ff5a24" stroke="#ffe07a" stroke-width="1.2"/>
-      <circle cx="20" cy="16.5" r="2.2" fill="#ff7828" stroke="#ffe07a" stroke-width="1"/>
-    </svg>`;
-  }
-  if (id === 'siege_flood') {
-    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <path d="M4.5 16.5C8 10 13.5 7 18.5 10.5C15.8 11.2 14.8 13.2 16.4 15.2C18.5 17.5 22 16 23.5 14.5C22.2 19.8 17.8 22.5 12.5 22.5C8.2 22.5 5.5 20 4.5 16.5Z" fill="#46b8e8" stroke="#c8f2ff" stroke-width="1.2" stroke-linejoin="round"/>
-    </svg>`;
-  }
-  return fallback;
+  return getStratagemSvg(id, fallback);
 }
 
 function renderHeroUltIconHtml(generalId: GeneralId): string {
@@ -540,7 +494,8 @@ const engine = new War3DEngine(meta, {
       button.dataset.rarity = choice.rarity;
       button.dataset.edictId = choice.id;
       const name = document.createElement('strong');
-      name.textContent = `${choice.icon} ${choice.name}`;
+      name.className = 'edict-name-row';
+      name.innerHTML = `<span class="edict-svg-wrap">${getEdictSvg(choice.id)}</span><span>${choice.name}</span>`;
       const rarity = document.createElement('span');
       rarity.className = 'edict-tag';
       rarity.textContent = `${{ rare: '稀有', epic: '史诗', legendary: '传说' }[choice.rarity]} · ${choice.tag}`;
@@ -551,7 +506,7 @@ const engine = new War3DEngine(meta, {
       if (fusion) {
         const badge = document.createElement('span');
         badge.className = 'edict-synergy-badge';
-        badge.textContent = `✨ 羁绊进化：${fusion.name}`;
+        badge.innerHTML = `<span class="syn-svg-wrap">${getSynergySvg(fusion.id)}</span>羁绊进化：${fusion.name}`;
         badge.title = fusion.summary;
         button.classList.add('edict-synergy-ready');
         button.append(badge);
@@ -978,7 +933,7 @@ function refreshWeaponChoices() {
     : meta.weaponCustomized || meta.equippedWeapon !== 'goujian_sword'
       ? meta.equippedWeapon : GENERAL_DEFAULT_WEAPONS[selectedGeneral];
   const equipped = HERO_WEAPON_MAP[id];
-  battleWeaponBadge.textContent = equipped.icon + ' ' + equipped.name;
+  battleWeaponBadge.innerHTML = `<span class="weapon-svg-inline">${getWeaponSvg(equipped.id)}</span>${equipped.name}`;
   for (const location of ['lobby', 'guide']) {
     const detail = $<HTMLElement>(location + '-weapon-detail');
     detail.textContent = equipped.name + ' · ' + equipped.rarity + ' · ' + equipped.shortDesc +
@@ -995,8 +950,9 @@ for (const location of ['lobby', 'guide']) {
     const choice = document.createElement('button');
     choice.type = 'button';
     choice.dataset.weapon = weapon.id;
+    choice.dataset.rarity = weapon.rarity;
     choice.title = weapon.shortDesc;
-    choice.textContent = weapon.icon + ' ' + weapon.name;
+    choice.innerHTML = `<span class="weapon-svg-inline">${getWeaponSvg(weapon.id)}</span>${weapon.name}`;
     choice.addEventListener('click', () => {
       engine.setHeroWeapon(weapon.id);
       saveMeta(meta);
@@ -1175,10 +1131,11 @@ function renderLobby(): void {
     chip.type = 'button';
     chip.disabled = locked;
     chip.className = `stage-chip${selectedLevel === st.id ? ' selected' : ''}${locked ? ' locked' : ''}`;
+    const intel = getStageTacticalIntel(st);
     chip.innerHTML = `
-      <div class="sc-top"><span>第${st.id}关</span><span>${starText}</span></div>
+      <div class="sc-top"><span class="sc-stage-id">${intel.biomeSvg}第${st.id}关</span><span>${starText}</span></div>
       <div class="sc-name">${st.name}</div>
-      <div class="sc-meta"><span>${BATTLE_ROLE_LABELS[st.battleRole]}</span><span>⛺${st.camps.length}城</span></div>
+      <div class="sc-meta"><span>${BATTLE_ROLE_LABELS[st.battleRole]}</span><span>${st.camps.length}营</span></div>
     `;
     chip.addEventListener('click', () => {
       if (locked) return;
@@ -1834,7 +1791,8 @@ function renderBattleSynergies(): void {
   root.classList.toggle('hidden', !key);
   root.replaceChildren(...WAR_SYNERGIES.filter(entry => engine.activeSynergies.has(entry.id)).map(entry => {
     const badge = document.createElement('span');
-    badge.textContent = entry.icon;
+    badge.className = 'hud-syn-chip';
+    badge.innerHTML = getSynergySvg(entry.id);
     badge.title = `${entry.name} · ${entry.summary}`;
     badge.setAttribute('aria-label', entry.name);
     return badge;
@@ -2214,7 +2172,7 @@ function renderAllusionsModal(): void {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `filter-tab${activeBondFilter === b ? ' active' : ''}`;
-    btn.textContent = b === 'ALL' ? '全部 100 典' : `${BOND_INFO[b].icon} ${BOND_INFO[b].name}`;
+    btn.innerHTML = b === 'ALL' ? '全部 100 典' : `<span class="bond-svg-inline">${getBondSvg(b)}</span>${BOND_INFO[b].name}`;
     btn.addEventListener('click', () => {
       activeBondFilter = b;
       renderAllusionsModal();
@@ -2253,16 +2211,18 @@ function renderAllusionsModal(): void {
     const bi = BOND_INFO[a.bond];
     const card = document.createElement('div');
     card.className = `codex-card${isUnlocked ? ' unlocked' : ' locked'}`;
+    card.dataset.rarity = a.rarity;
+    card.dataset.rarityTier = getAllusionRarityTier(a.rarity);
     card.innerHTML = `
       <div class="cc-head">
         <span class="cc-title">#${String(a.id).padStart(3, '0')} ${a.name}</span>
-        <span class="cc-tag">${bi.icon} ${a.era} · ${a.rarity}</span>
+        <span class="cc-tag"><span class="bond-svg-inline">${getBondSvg(a.bond)}</span>${a.era} · ${a.rarity}</span>
       </div>
       <div class="cc-quote">${a.story}</div>
-      <div class="cc-desc">${a.effectDesc}</div>
+      <div class="cc-desc">${highlightStatNumbers(a.effectDesc)}</div>
       <div class="cc-foot">
         <span>${bi.name}</span>
-        <span>${isActive ? '⚔️ 本局生效' : isUnlocked ? '✅ 已收录' : '📖 待局内抽取'}</span>
+        <span>${isActive ? '✦ 本局生效' : isUnlocked ? '✓ 已收录' : '待局内抽取'}</span>
       </div>
     `;
     gridEl.appendChild(card);
@@ -2304,17 +2264,18 @@ function openDraftModal(choices: WarringAllusion[]): void {
     btn.type = 'button';
     btn.className = `draft-card${isRec ? ' recommended' : ''}`;
     btn.dataset.rarity = a.rarity;
+    btn.dataset.rarityTier = getAllusionRarityTier(a.rarity);
     btn.style.setProperty('--card-delay', `${(idx * 0.08).toFixed(2)}s`);
     const nextCount = curCount + 1;
-    const unlockHint = nextCount === 2 ? `🔥 激活小羁绊：${bi.synergy2}` : nextCount === 3 ? `🔥 激活羁绊：${bi.synergy3}` : nextCount === 6 ? `👑 激活终极羁绊：${bi.synergy6}` : '';
+    const unlockHint = nextCount === 2 ? `✦ 激活小羁绊：${bi.synergy2}` : nextCount === 3 ? `✦ 激活羁绊：${bi.synergy3}` : nextCount === 6 ? `✦ 激活终极羁绊：${bi.synergy6}` : '';
     btn.innerHTML = `
       <div class="cc-head">
-        <span class="badge-pill gold">${bi.icon} ${bi.name} (${curCount}→${nextCount})</span>
-        <span class="cc-tag">${isRec ? '⭐ 推荐 · ' : ''}${a.era} · ${a.rarity}${isNew ? ' · NEW' : ''}</span>
+        <span class="badge-pill gold"><span class="bond-svg-inline">${getBondSvg(a.bond)}</span>${bi.name} (${curCount}→${nextCount})</span>
+        <span class="cc-tag">${isRec ? '★ 推荐 · ' : ''}${a.era} · ${a.rarity}${isNew ? ' · NEW' : ''}</span>
       </div>
       <h3>#${String(a.id).padStart(3, '0')} ${a.name}</h3>
       <div class="draft-story">${a.story}</div>
-      <div class="draft-effect">✨ ${highlightStatNumbers(a.effectDesc)}${unlockHint ? `<div class="draft-bond-unlock">${unlockHint}</div>` : ''}</div>
+      <div class="draft-effect">${highlightStatNumbers(a.effectDesc)}${unlockHint ? `<div class="draft-bond-unlock">${unlockHint}</div>` : ''}</div>
     `;
     btn.addEventListener('click', () => choose(a));
     container.appendChild(btn);
@@ -2412,14 +2373,15 @@ function openCampaignsModal(): void {
     const stars = meta.levelStars[st.id] ?? 0;
     const card = document.createElement('div');
     card.className = `codex-card${selectedLevel === st.id ? ' equipped' : ''}${locked ? ' locked' : ''}`;
+    const intel = getStageTacticalIntel(st);
     card.innerHTML = `
       <div class="cc-head">
-        <span class="cc-title">第${String(st.id).padStart(2, '0')}关 · ${st.name}</span>
-        <span class="cc-tag">${BATTLE_ROLE_LABELS[st.battleRole]} · ${st.difficulty}</span>
+        <span class="cc-title"><span class="biome-svg-inline">${intel.biomeSvg}</span>第${String(st.id).padStart(2, '0')}关 · ${st.name}</span>
+        <span class="cc-tag">${intel.biomeLabel} · ${BATTLE_ROLE_LABELS[st.battleRole]} · ${st.difficulty}</span>
       </div>
-      <div class="cc-quote">${st.eraYear} · 统帅 Boss：${st.bossName}</div>
-      ${st.id >= 11 ? `<div class="cc-quote">⚔️ 荐战力 ${getRecommendedPower(st.id)}</div>` : ''}
+      <div class="cc-quote">${st.eraYear} · 统帅 Boss：${st.bossName} · 荐战力 ${getRecommendedPower(st.id)}</div>
       <div class="cc-desc">${st.subtitle}</div>
+      <div class="stage-intel-tip"><span>军情：${intel.tacticalTip}</span><span class="stage-intel-counter">推荐计策：${intel.counterStratagem}</span></div>
       <div class="cc-foot">
         <span>⛺ ${st.camps.length}敌营 · 🪙 赏${st.rewardJade} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>
         <button class="cc-equip-btn" type="button" ${locked ? 'disabled' : ''}>
@@ -2726,7 +2688,7 @@ function openAchievementsModal(): void {
 
 function openRanksModal(): void {
   const { current, next, merit, progressPct } = getPlayerRank(meta);
-  $('rank-crest').textContent = `${current.icon} ${current.name}`;
+  $('rank-crest').innerHTML = `<span class="rank-seal-inline">${renderRankSealSvg(current.tier)}</span>${current.name}`;
   $('rank-merit').textContent = next
     ? `军功 ${merit} / ${next.meritRequired} · 下一爵位 ${next.name}`
     : `军功 ${merit} · 已达最高爵位`;
@@ -2735,10 +2697,12 @@ function openRanksModal(): void {
   $('rank-grid').replaceChildren(...WARRING_RANKS_20.map(rank => {
     const item = document.createElement('li');
     if (rank.tier === current.tier) item.setAttribute('aria-current', 'step');
+    item.className = rank.tier <= current.tier ? 'rank-unlocked' : 'rank-locked';
     const name = document.createElement('strong');
-    name.textContent = `${rank.tier}. ${rank.icon} ${rank.name}`;
+    name.className = 'rank-row-head';
+    name.innerHTML = `<span class="rank-seal-inline">${renderRankSealSvg(rank.tier)}</span>${rank.name}`;
     const requirement = document.createElement('small');
-    requirement.textContent = `${rank.meritRequired} 军功`;
+    requirement.textContent = `${rank.meritRequired}军功 · 伤+${Math.round(rank.atkBonus * 100)}% · 币+${Math.round(rank.goldBonus * 100)}%`;
     item.append(name, requirement);
     return item;
   }));
