@@ -13,6 +13,7 @@ import {
   type AllyUnitClass,
   type EnemyArchetype,
   type BuildPad,
+  type PadBuildingKind,
   type GeneralId,
   type ShoutEvent,
   type EnemyUnit,
@@ -37,6 +38,7 @@ import { applyVertexWind, uWindTime } from './wind3d';
 import { SiegeVfxSystem } from './siegeVfx3d.ts';
 import { RigidMeshBatches } from './rigidMeshBatches3d';
 import { MountAnimation, mountClip } from './mountAnimation3d';
+import { getKeepSkin, type KeepSkinId } from './weeklyTrial';
 import { mergeStaticSceneByMaterial } from './staticSceneBatch3d';
 import { DecorativeInstances, createHaloBatchMaterial } from './decorativeInstances3d';
 import type { HeroWeaponId } from './weapons';
@@ -48,7 +50,26 @@ export interface Scene3DHandlers {
   onCoinCombo: (count: number) => void;
 }
 
-type SculptedModel = `hero-${GeneralId}` | 'boss-general' | 'keep-qin';
+type SculptedModel =
+  | `hero-${GeneralId}`
+  | 'boss-general'
+  | 'keep-qin'
+  | 'tower-archer'
+  | 'tower-catapult'
+  | 'tower-barracks'
+  | 'tower-beacon'
+  | 'enemy-camp'
+  | 'soldier-qin'
+  | 'weapon-halberd';
+
+const PAD_TOWER_MODEL: Partial<Record<PadBuildingKind, SculptedModel>> = {
+  crossbow: 'tower-archer',
+  ballista: 'tower-archer',
+  catapult: 'tower-catapult',
+  barracks: 'tower-barracks',
+  beacon: 'tower-beacon',
+  flamethrower: 'tower-beacon'
+};
 type LoadedModel = {
   scene: THREE.Group;
   idle?: THREE.AnimationClip;
@@ -71,7 +92,7 @@ async function cloneModel(id: SculptedModel): Promise<LoadedModel> {
         await MeshoptDecoder.ready;
         const loader = new GLTFLoader();
         loader.setMeshoptDecoder(MeshoptDecoder);
-        const { scene, animations } = await loader.loadAsync(`./assets/models/${id}.glb?v=5.0.0`);
+        const { scene, animations } = await loader.loadAsync(`./assets/models/${id}.glb?v=6.0.0`);
         let skinned = false;
         scene.traverse(node => {
           if (!(node instanceof THREE.Mesh)) return;
@@ -309,11 +330,11 @@ interface FloatPopup {
 }
 
 const CHAPTER_LOOKS = [
-  { fog: '#c7d8e8', sun: '#ffe2ba', key: 2.55, sky: '#7fa6cf', fill: 1.15, ground: '#203246', meadow: '#9ba267', forest: '#676f48', plaza: '#e6cfa9', road: '#d4c6a4', weather: 'motes', particle: '#ffe5a7', size: 0.17 },
-  { fog: '#d4c3ad', sun: '#ffebd0', key: 2.50, sky: '#7fa6cf', fill: 1.10, ground: '#203246', meadow: '#a69666', forest: '#7a6148', plaza: '#d9bc9f', road: '#ccb092', weather: 'leaves', particle: '#ed9b42', size: 0.34 },
-  { fog: '#cde0f0', sun: '#e8f3ff', key: 2.45, sky: '#8ab8e2', fill: 1.25, ground: '#263c54', meadow: '#d1e0eb', forest: '#a8bacb', plaza: '#e0eaf0', road: '#b8c8d6', weather: 'snow', particle: '#f4fbff', size: 0.28 },
-  { fog: '#3a4e68', sun: '#cbe0ff', key: 1.85, sky: '#7fa6cf', fill: 0.96, ground: '#203246', meadow: '#435a52', forest: '#263e39', plaza: '#4e6170', road: '#536574', weather: 'rain', particle: '#c5dff5', size: 1.12 },
-  { fog: '#d9c2a8', sun: '#ffe0ac', key: 2.65, sky: '#7fa6cf', fill: 1.12, ground: '#203246', meadow: '#a89467', forest: '#6e654b', plaza: '#e8c88e', road: '#d7b588', weather: 'embers', particle: '#ff9a55', size: 0.22 }
+  { fog: '#d2e2f2', sun: '#ffebd0', key: 2.55, sky: '#9ec5f2', fill: 1.48, ground: '#5a728c', meadow: '#a4b378', forest: '#6e7e56', plaza: '#eddcc0', road: '#ddd0b2', weather: 'motes', particle: '#ffe5a7', size: 0.17 },
+  { fog: '#ded0be', sun: '#fff0d8', key: 2.50, sky: '#a2c6ec', fill: 1.42, ground: '#5e6f84', meadow: '#b2a376', forest: '#846e56', plaza: '#e2cab0', road: '#d4bca2', weather: 'leaves', particle: '#ed9b42', size: 0.34 },
+  { fog: '#d9eaf8', sun: '#f2f8ff', key: 2.45, sky: '#a8d0f8', fill: 1.62, ground: '#6e89a8', meadow: '#dce9f4', forest: '#b4c8da', plaza: '#eaf2f8', road: '#c4d6e6', weather: 'snow', particle: '#f4fbff', size: 0.28 },
+  { fog: '#485f7c', sun: '#d4e6ff', key: 1.95, sky: '#8fb4dc', fill: 1.18, ground: '#374c64', meadow: '#506a62', forest: '#344e49', plaza: '#5c7182', road: '#627688', weather: 'rain', particle: '#c5dff5', size: 1.12 },
+  { fog: '#e3cfba', sun: '#ffe6be', key: 2.65, sky: '#a2c2e6', fill: 1.42, ground: '#5d6b7d', meadow: '#b4a178', forest: '#7a7059', plaza: '#eed4a2', road: '#dfc298', weather: 'embers', particle: '#ff9a55', size: 0.22 }
 ] as const;
 
 const INFANTRY_SHADOW = [1.38, 1.26] as const;
@@ -474,6 +495,11 @@ export class War3DScene {
   private cinematicZoomTimer = 0;
   private cinematicBlend = 0;
   private readonly cinematicFocus = new THREE.Vector2();
+  private introSweepTimer = 0;
+  private readonly introSweepStart = new THREE.Vector2(0, -14);
+  private hitstopTimer = 0;
+  private activeKeepSkin: KeepSkinId = 'qin_imperial';
+  private keepGlbMaterials: THREE.MeshStandardMaterial[] = [];
   private readonly corpseTimes = new Float64Array(ENEMY_CORPSE_CAPACITY).fill(-Infinity);
   private readonly corpseAges = new Float32Array(ENEMY_CORPSE_CAPACITY);
   private readonly troopShadow = new THREE.Object3D();
@@ -604,8 +630,11 @@ export class War3DScene {
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type = MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.AgXToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.18;
     container.appendChild(this.renderer.domElement);
+    if (typeof window !== 'undefined') {
+      void this.loadSculptedSoldierPrototype().catch(() => {});
+    }
 
     this.labelRenderer = new CSS2DRenderer();
     this.labelRenderer.domElement.className = 'world-labels-layer';
@@ -1030,6 +1059,7 @@ export class War3DScene {
         const glaive = buildHeroWeapon('bronze_ge');
         glaive.scale.setScalar(0.36);
         rig.weaponAnchor.add(glaive);
+        void this.attachHalberdToAnchor(rig.weaponAnchor, 0.92).catch(() => {});
       }
     } else {
       const bounds = new THREE.Box3().setFromObject(model, true);
@@ -1043,6 +1073,19 @@ export class War3DScene {
     visual.model = rig;
   }
 
+  private async loadSculptedSoldierPrototype(): Promise<void> {
+    const { scene } = await cloneModel('soldier-qin');
+    let protoMesh: THREE.Mesh | undefined;
+    scene.traverse(node => {
+      if (!protoMesh && node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
+        protoMesh = node;
+      }
+    });
+    if (protoMesh) {
+      this.soldiers.setSculptedPrototype(protoMesh.geometry, protoMesh.material as THREE.MeshStandardMaterial);
+    }
+  }
+
   private async loadKeepModel(keep: THREE.Group): Promise<void> {
     const { scene: model } = await cloneModel('keep-qin');
     const bounds = new THREE.Box3().setFromObject(model, true);
@@ -1054,7 +1097,63 @@ export class War3DScene {
     const fallback = keep.getObjectByName('procedural-keep');
     if (!fallback) return;
     fallback.visible = false;
+    this.keepGlbMaterials = [];
+    model.traverse(node => {
+      if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
+        const cloned = node.material.clone();
+        node.material = cloned;
+        this.keepGlbMaterials.push(cloned);
+      }
+    });
     keep.add(model);
+    this.applyKeepSkin(this.engine.meta.keepSkin ?? 'qin_imperial');
+  }
+
+  applyKeepSkin(skinId: KeepSkinId): void {
+    this.activeKeepSkin = skinId;
+    const def = getKeepSkin(skinId);
+    for (const mat of this.keepGlbMaterials) {
+      mat.color.setHex(def.tintHex);
+      mat.emissive.setHex(def.emissiveHex);
+      mat.emissiveIntensity = def.emissiveIntensity;
+      mat.metalness = THREE.MathUtils.clamp(0.15 + def.metalnessBoost, 0, 0.72);
+      mat.needsUpdate = true;
+    }
+  }
+
+  triggerHitstop(seconds = 0.085): void {
+    if (!this.engine.meta.settings.screenShake || this.reducedMotion?.matches) return;
+    this.hitstopTimer = Math.max(this.hitstopTimer, seconds);
+  }
+
+  startIntroSweep(): void {
+    if (this.reducedMotion?.matches || this.engine.camps.length === 0) return;
+    const leadCamp = this.engine.camps[0];
+    this.introSweepStart.set(leadCamp.x * 0.78, leadCamp.z * 0.78);
+    this.introSweepTimer = 2.6;
+  }
+
+  cancelIntroSweep(): void {
+    this.introSweepTimer = 0;
+  }
+
+  projectWorldToScreen(x: number, y: number, z: number): { x: number; y: number; visible: boolean } {
+    const v = new THREE.Vector3(x, y, z).project(this.activeCamera);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return {
+      x: rect.left + (v.x * 0.5 + 0.5) * rect.width,
+      y: rect.top + (-v.y * 0.5 + 0.5) * rect.height,
+      visible: v.z >= -1 && v.z <= 1
+    };
+  }
+
+  private async attachHalberdToAnchor(anchor: THREE.Group, scale = 1.15): Promise<void> {
+    const { scene: halberd } = await cloneModel('weapon-halberd');
+    if (!anchor.parent) return;
+    halberd.scale.setScalar(scale);
+    halberd.position.set(0, -0.35 * scale, 0);
+    anchor.clear();
+    anchor.add(halberd);
   }
 
   focusCinematic(x: number, z: number): void {
@@ -1160,6 +1259,9 @@ export class War3DScene {
     if (this.heroModel?.skinned && this.heroModel.weaponAnchor) {
       this.weaponModel.scale.setScalar(0.32);
       this.heroModel.weaponAnchor.add(this.weaponModel);
+      if (id === 'bronze_ge' || id === 'goujian_sword') {
+        void this.attachHalberdToAnchor(this.heroModel.weaponAnchor, 0.85).catch(() => {});
+      }
     } else {
       this.weaponModel.scale.setScalar(0.8);
       this.mountedHero!.weaponSlot.add(this.weaponModel);
@@ -1807,14 +1909,18 @@ export class War3DScene {
       group.add(intactGroup);
       group.position.set(camp.x, 0, camp.z);
       this.scene.add(group);
-      this.campVisuals.set(camp.id, {
+      const campVisual: CampVisual = {
         group, intactGroup, gate: intactGroup.getObjectByName('fortress-gate')!, flags,
         gateDamaged: intactGroup.getObjectByName('gate-damaged')!,
         gateSmokeCooldown: 0,
         occupation, occupationFlags, hoistTimer: -1,
         defendersGroup: intactGroup.getObjectByName('enemy-defenders') ?? null,
         labelObj, hpBarEl, lastHpPct: 100
-      });
+      };
+      this.campVisuals.set(camp.id, campVisual);
+      if (typeof window !== 'undefined') {
+        void this.loadCampModel(campVisual).catch(() => {});
+      }
     }
     this.campBatch = new RigidMeshBatches(this.scene, campMeshes);
     mergeStaticSceneByMaterial(this.scenery, undefined, disposeOwnedPropGeometry);
@@ -2004,9 +2110,15 @@ export class War3DScene {
 
     const level = Math.max(1, Math.min(3, pad.level));
     const { root, turretHead, items } = buildWarringPadStructure(pad.kind, level, this.visualArchetype);
+    root.name = 'procedural-tower';
     vis.structure.add(root);
     vis.turretHead = turretHead;
     vis.animatedProps = items;
+    const sculptedId = PAD_TOWER_MODEL[pad.kind];
+    if (sculptedId && typeof window !== 'undefined') {
+      const expectedKey = `${pad.kind}_${pad.level}`;
+      void this.loadPadTowerModel(sculptedId, vis, expectedKey, level, pad.kind).catch(() => {});
+    }
     if (pad.kind === 'beacon' && (this.engine.stageMechanic === 'night_fog' || this.engine.stageMechanic === 'frost_chill')) {
       const radius = War3DEngine.beaconRadius;
       const lamp = new THREE.PointLight('#ffae52', 110, radius * 1.32, 2);
@@ -2017,6 +2129,62 @@ export class War3DScene {
       bloom.position.copy(lamp.position);
       vis.structure.add(bloom);
     }
+  }
+
+  private async loadPadTowerModel(
+    modelId: SculptedModel,
+    vis: PadVisual,
+    expectedKey: string,
+    level: number,
+    kind: PadBuildingKind
+  ): Promise<void> {
+    const { scene: model } = await cloneModel(modelId);
+    if (vis.builtKey !== expectedKey) return;
+    const bounds = new THREE.Box3().setFromObject(model, true);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    const targetSpan = kind === 'barracks' ? 3.05 : kind === 'catapult' ? 2.85 : kind === 'beacon' ? 2.35 : 2.55;
+    const levelMult = 1 + (level - 1) * 0.09;
+    const scale = Math.min(targetSpan / Math.max(0.1, size.x), targetSpan / Math.max(0.1, size.z)) * levelMult;
+    model.scale.setScalar(scale);
+    model.position.set(-center.x * scale, -bounds.min.y * scale - 0.04, -center.z * scale);
+    const fallback = vis.structure.getObjectByName('procedural-tower');
+    if (fallback) fallback.visible = false;
+    if (level >= 2) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(1.18, 1.34, 32),
+        new THREE.MeshBasicMaterial({
+          color: level >= 3 ? 0xffd56a : 0x9de6ff,
+          transparent: true,
+          opacity: level >= 3 ? 0.65 : 0.45,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+      vis.structure.add(ring);
+    }
+    vis.structure.add(model);
+  }
+
+  private async loadCampModel(campVisual: CampVisual): Promise<void> {
+    const { scene: model } = await cloneModel('enemy-camp');
+    if (!campVisual.intactGroup.parent) return;
+    const bounds = new THREE.Box3().setFromObject(model, true);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    const scale = Math.min(6.4 / Math.max(0.1, size.x), 6.4 / Math.max(0.1, size.z));
+    model.scale.setScalar(scale);
+    model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+    // Hide bulky procedural camp walls while keeping banners, fire, HP bar, and occupation flag
+    for (const child of campVisual.intactGroup.children) {
+      if (child === campVisual.labelObj || child === campVisual.occupation) continue;
+      if (campVisual.flags.includes(child) || campVisual.occupationFlags.includes(child)) continue;
+      if (child.name === 'brazier-fire') continue;
+      child.visible = false;
+    }
+    campVisual.intactGroup.add(model);
   }
 
   private bindInput(): void {
@@ -2182,8 +2350,12 @@ export class War3DScene {
   // ==================== 7. 60FPS RENDER LOOP ====================
   render(padDrawer?: HTMLElement): void {
     const now = performance.now();
-    const realDt = Math.min(0.05, Math.max(0.001, (now - this.lastRenderTime) / 1000));
+    const rawDt = Math.min(0.05, Math.max(0.001, (now - this.lastRenderTime) / 1000));
     this.lastRenderTime = now;
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
+    }
+    const realDt = this.hitstopTimer > 0 ? rawDt * 0.16 : rawDt;
     if (this.engine.hitstopTimer > 0) return;
     const animDt = realDt * (this.engine.slowMoTimer > 0 ? 0.42 : 1);
     const t = this.engine.time;
@@ -2335,6 +2507,12 @@ export class War3DScene {
     this.cinematicBlend = THREE.MathUtils.lerp(this.cinematicBlend, this.cinematicZoomTimer > 0 ? 1 : 0,
       1 - Math.exp(-realDt * 12));
     this.cinematicZoomTimer = Math.max(0, this.cinematicZoomTimer - realDt);
+    if (this.introSweepTimer > 0) {
+      this.introSweepTimer = Math.max(0, this.introSweepTimer - realDt);
+      const u = THREE.MathUtils.smoothstep(this.introSweepTimer / 2.6, 0, 1);
+      targetX = THREE.MathUtils.lerp(targetX, this.introSweepStart.x, u);
+      targetZ = THREE.MathUtils.lerp(targetZ, this.introSweepStart.y, u);
+    }
     if (this.cinematicBlend < 0.001) this.cinematicBlend = 0;
     targetX = THREE.MathUtils.lerp(targetX, this.cinematicFocus.x, this.cinematicBlend * 0.6);
     targetZ = THREE.MathUtils.lerp(targetZ, this.cinematicFocus.y, this.cinematicBlend * 0.6);
@@ -2402,7 +2580,8 @@ export class War3DScene {
       if (vis.popTimer > 0) {
         vis.popTimer = Math.max(0, vis.popTimer - animDt);
         const k = 1 - vis.popTimer / 0.36;
-        vis.structure.scale.setScalar(Math.max(0.05, easeOutBack(k)));
+        const elastic = Math.max(0.08, easeOutBack(k));
+        vis.structure.scale.set(0.86 + 0.14 * elastic, elastic, 0.86 + 0.14 * elastic);
       } else {
         vis.structure.scale.setScalar(1);
       }

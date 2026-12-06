@@ -73,11 +73,71 @@ function createMaterial(): THREE.MeshStandardMaterial {
 export class SoldierBatcher {
   private readonly batches = new Map<UnitKind, THREE.InstancedMesh>();
   private readonly material = createMaterial();
+  private sculptedGeo?: THREE.BufferGeometry;
+  private sculptedMat?: THREE.MeshStandardMaterial;
   private readonly tint = new THREE.Color();
   private readonly root = new THREE.Object3D();
   count = 0;
 
   constructor(private readonly scene: THREE.Scene) {}
+
+  /** Upgrade regular foot soldiers to the Tripo Studio PBR mesh while staying 1 DrawCall per unit kind. */
+  setSculptedPrototype(sourceGeo: THREE.BufferGeometry, sourceMat: THREE.MeshStandardMaterial): void {
+    if (this.sculptedGeo) return;
+    const geo = sourceGeo.clone();
+    geo.computeBoundingBox();
+    const box = geo.boundingBox!;
+    const h = Math.max(0.1, box.max.y - box.min.y);
+    const scale = 1.48 / h;
+    // Rotate -90 deg so Tripo +X front faces +Z, scale to crisp 1.48u height, ground Y=0
+    const m = new THREE.Matrix4()
+      .makeScale(scale, scale, scale)
+      .multiply(new THREE.Matrix4().makeTranslation(0, -box.min.y, 0))
+      .multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
+    geo.applyMatrix4(m);
+
+    const mat = sourceMat.clone();
+    mat.envMapIntensity = 1.25;
+    mat.roughness = Math.min(mat.roughness ?? 0.8, 0.72);
+    mat.onBeforeCompile = shader => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <color_pars_vertex>', `#include <color_pars_vertex>
+          attribute vec2 soldierEffect;
+          varying vec2 vSoldierEffect;
+          varying vec3 vFactionTint;`)
+        .replace('#include <color_vertex>', `#include <color_vertex>
+          vSoldierEffect = soldierEffect;
+          #ifdef USE_INSTANCING_COLOR
+            vFactionTint = instanceColor;
+          #else
+            vFactionTint = vec3(1.0);
+          #endif`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>
+          varying vec2 vSoldierEffect;
+          varying vec3 vFactionTint;`)
+        .replace('#include <color_fragment>', `
+          #include <color_fragment>
+          float dither = fract(dot(floor(gl_FragCoord.xy), vec2(0.75487766, 0.56984029)));
+          if (dither > vSoldierEffect.y) discard;
+          diffuseColor.rgb *= mix(vec3(1.0), vFactionTint * 1.18, 0.36);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vSoldierEffect.x);`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          totalEmissiveRadiance += vec3(0.85) * vSoldierEffect.x;`);
+    };
+    mat.needsUpdate = true;
+
+    this.sculptedGeo = geo;
+    this.sculptedMat = mat;
+    // Rebuild active regular humanoid batches on next frame cleanly
+    for (const [kind, mesh] of [...this.batches.entries()]) {
+      if (kind === 'cavalry') continue;
+      mesh.removeFromParent();
+      mesh.dispose();
+      mesh.geometry.dispose();
+      this.batches.delete(kind);
+    }
+  }
 
   begin(): void {
     this.count = 0;
@@ -87,9 +147,11 @@ export class SoldierBatcher {
   add(kind: UnitKind, color: number, x: number, y: number, z: number, yaw: number, flash: number, fade = 1, topple = 0): void {
     let mesh = this.batches.get(kind);
     if (!mesh || mesh.count === mesh.instanceMatrix.count) {
-      const geometry = mesh ? mesh.geometry.clone() : createSoldierGeometry(kind);
+      const useSculpted = !!this.sculptedGeo && !!this.sculptedMat && kind !== 'cavalry';
+      const geometry = mesh ? mesh.geometry.clone() : (useSculpted ? this.sculptedGeo!.clone() : createSoldierGeometry(kind));
+      const material = useSculpted ? this.sculptedMat! : this.material;
       const capacity = mesh ? mesh.instanceMatrix.count * 2 : 32;
-      const larger = new THREE.InstancedMesh(geometry, this.material, capacity);
+      const larger = new THREE.InstancedMesh(geometry, material, capacity);
       const effect = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(THREE.DynamicDrawUsage);
       larger.setColorAt(0, this.tint);
       larger.instanceColor!.setUsage(THREE.DynamicDrawUsage);
@@ -104,6 +166,7 @@ export class SoldierBatcher {
       geometry.setAttribute('soldierEffect', effect);
       larger.count = mesh?.count ?? 0;
       larger.frustumCulled = false;
+      larger.castShadow = true;
       larger.receiveShadow = true;
       larger.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.scene.add(larger);
@@ -112,6 +175,8 @@ export class SoldierBatcher {
     }
     this.root.position.set(x, y, z);
     this.root.rotation.set(topple, yaw, 0, 'YXZ');
+    const kindScale = kind === 'heavy' || kind === 'halberdier' ? 1.14 : kind === 'sapper' ? 0.96 : 1.0;
+    this.root.scale.setScalar(this.sculptedGeo && kind !== 'cavalry' ? kindScale : 1);
     this.root.updateMatrix();
     const index = mesh.count++;
     mesh.setMatrixAt(index, this.root.matrix);

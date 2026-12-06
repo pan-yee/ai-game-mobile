@@ -11,7 +11,7 @@
     <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <title>战国烽火录 3D · 三十六计百典守城</title>
-    <link rel="preload" as="image" href="./assets/hero-banner.webp?v=5.0.0" />
+    <link rel="preload" as="image" href="./assets/hero-banner.webp?v=6.0.0" />
   </head>
   <body>
     <div id="app">
@@ -91,6 +91,14 @@
               </div>
               <button id="btn-start-daily" class="btn-mode-go" type="button">🔥 挑战奇局</button>
             </div>
+            <div class="mode-card weekly-card">
+              <div class="mc-left">
+                <span class="badge-pill gold">每周同图 · 封侯秘境</span>
+                <h3 id="weekly-title">周赛秘境 · 加载中…</h3>
+                <p id="weekly-desc">全服同种子同词缀速通竞榜，首通解锁「玄黑霸府」主城皮肤！</p>
+              </div>
+              <button id="btn-start-weekly" class="btn-mode-go weekly" type="button">🏆 冲刺周赛</button>
+            </div>
             <div class="mode-card endless-card">
               <div class="mc-left">
                 <span class="badge-pill jade">无限爬塔 · 永不枯竭</span>
@@ -100,6 +108,10 @@
               <button id="btn-start-endless" class="btn-mode-go endless" type="button">♾️ 无尽冲榜</button>
             </div>
           </section>
+          <div id="challenge-banner" class="challenge-banner hidden" role="status">
+            <span id="challenge-banner-text">⚔️ 收到战友同局挑战！</span>
+            <button id="btn-accept-challenge" class="btn-mode-go weekly" type="button">⚔️ 立即应战</button>
+          </div>
 
           <section class="lobby-section">
             <div class="section-head">
@@ -111,6 +123,11 @@
               <div class="weapon-heading"><h3 id="weapon-heading">战国神兵武装</h3><button id="btn-lobby-field-guide" class="guide-link" type="button">兵种与神兵图鉴</button></div>
               <div id="lobby-weapon-list" class="weapon-list"></div>
               <p id="lobby-weapon-detail" class="weapon-detail" aria-live="polite"></p>
+            </section>
+            <section class="weapon-section keep-skin-section" aria-labelledby="keep-skin-heading">
+              <div class="weapon-heading"><h3 id="keep-skin-heading">🏯 王城皮肤外观</h3><span class="section-tip">实时生效于 3D 咸阳主城</span></div>
+              <div id="lobby-keep-skins" class="weapon-list"></div>
+              <p id="lobby-keep-skin-detail" class="weapon-detail" aria-live="polite"></p>
             </section>
           </section>
 
@@ -259,6 +276,16 @@
           🕹️ 摇杆 / WASD / 点击地面骑马驰骋 · 靠近或点击金色地基筑城 · 摧毁 3 座敌营即大捷！
         </div>
 
+        <!-- 3D World-Anchored Radial Build Wheel -->
+        <div id="pad-radial-wheel" class="pad-radial-wheel hidden" role="group" aria-label="快捷环形筑城"></div>
+
+        <!-- Whiteout-Inspired Bottom-Left Main Quest Guide Pill -->
+        <button id="quest-guide-pill" class="quest-guide-pill hidden" type="button" aria-label="当前主线军令指引">
+          <span class="qgp-badge">🏯<i class="qgp-dot"></i></span>
+          <span id="quest-guide-text" class="qgp-text">建造防御塔 (0/1)</span>
+          <span id="quest-guide-hand" class="qgp-hand" aria-hidden="true">👆</span>
+        </button>
+
         <!-- Context Build Pad Drawer -->
         <div id="pad-drawer" class="pad-drawer hidden">
           <div class="pad-drawer-head">
@@ -267,6 +294,10 @@
               <span id="pad-drawer-elev" class="pad-elev-badge">⛰️ 高地 z=3 · 伤害+30% 射程+28%</span>
             </div>
             <button id="btn-close-pad" class="pad-close-btn" type="button">✕</button>
+          </div>
+          <div id="pad-drawer-progress" class="pad-drawer-progress hidden">
+            <div class="pdp-track"><div id="pad-drawer-progress-fill" class="pdp-fill"></div></div>
+            <div id="pad-drawer-compare" class="pdp-compare"></div>
           </div>
           <div id="pad-drawer-actions" class="pad-drawer-actions"></div>
           <button id="btn-pad-field-guide" class="guide-link" type="button">兵种与神兵图鉴</button>
@@ -499,7 +530,7 @@
             <label>伤害数字 <input type="checkbox" id="showDamageNumbers"></label>
             <label>记住作战模式 <input type="checkbox" id="rememberBattleMode"></label>
           </details>
-          <footer class="settings-footer"><span>v5.0.0</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
+          <footer class="settings-footer"><span>v6.0.0</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
         </div>
       </div>
       <div id="modal-save-transfer" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-transfer-title">
@@ -564,6 +595,7 @@
             </button>
             <button id="btn-share-poster" class="btn-secondary hidden" type="button">🖼️ 生成战报海报</button>
             <button id="btn-copy-poster" class="btn-secondary hidden" type="button">📋 复制战报摘要</button>
+            <button id="btn-copy-challenge" class="btn-secondary hidden" type="button">🤝 发起同局挑战</button>
             <button id="btn-retry-battle" class="btn-primary-hero" type="button">⚔️ 再战本关</button>
             <button id="btn-result-lobby" class="btn-secondary" type="button">返回主营</button>
           </div>

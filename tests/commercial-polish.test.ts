@@ -64,20 +64,20 @@ describe('commercial polish regressions', () => {
     geometry.dispose();
   });
 
-  it('keeps the package, app, service worker and asset queries on 5.0.0', () => {
+  it('keeps the package, app, service worker and asset queries on 6.0.0', () => {
     const read = (file: string) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-    expect(JSON.parse(read('package.json')).version).toBe('5.0.0');
+    expect(JSON.parse(read('package.json')).version).toBe('6.0.0');
     const lock = JSON.parse(read('package-lock.json'));
-    expect(lock.version).toBe('5.0.0');
-    expect(lock.packages[''].version).toBe('5.0.0');
-    expect(read('index.html')).toContain('<span>v5.0.0</span>');
-    expect(read('public/sw.js')).toContain("CACHE_NAME = 'zhanguo-3d-v5.0.0'");
-    expect(read('src/main.ts')).toContain('zhanguo-3d-v5.0.0-replay');
+    expect(lock.version).toBe('6.0.0');
+    expect(lock.packages[''].version).toBe('6.0.0');
+    expect(read('index.html')).toContain('<span>v6.0.0</span>');
+    expect(read('public/sw.js')).toContain("CACHE_NAME = 'zhanguo-3d-v6.0.0'");
+    expect(read('src/main.ts')).toContain('zhanguo-3d-v6.0.0-replay');
     for (const file of ['index.html', 'public/sw.js', 'src/style.css', 'src/game/assets3d.ts',
       'src/game/audio.ts', 'src/game/levels.ts', 'src/game/scene3d.ts', 'src/game/war3dEngine.ts']) {
       const queries = [...read(file).matchAll(/\?v=(\d+\.\d+\.\d+)/g)];
       expect(queries.length).toBeGreaterThan(0);
-      expect(new Set(queries.map(query => query[1]))).toEqual(new Set(['5.0.0']));
+      expect(new Set(queries.map(query => query[1]))).toEqual(new Set(['6.0.0']));
     }
   });
 
@@ -349,7 +349,7 @@ describe('production PWA integrity', () => {
     expect(caches.delete.mock.calls.flat()).toEqual([
       'zhanguo-3d-v2', 'zhanguo-3d-v3.0.0', 'zhanguo-3d-v3.0.1', 'zhanguo-3d-v3.0.2', 'zhanguo-3d-v3.0.3', 'zhanguo-3d-v3.0.5', 'zhanguo-3d-v3.0.6'
     ]);
-    expect(caches.open).toHaveBeenCalledWith('zhanguo-3d-v5.0.0');
+    expect(caches.open).toHaveBeenCalledWith('zhanguo-3d-v6.0.0');
     expect(claim).toHaveBeenCalledOnce();
     function request(url: string, mode = 'same-origin', method = 'GET') {
       let response: Promise<Response> | undefined;

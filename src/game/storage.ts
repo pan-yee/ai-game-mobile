@@ -2,6 +2,7 @@ import { TOTAL_CAMPAIGN_STAGES } from './campaigns50.ts';
 import { DEFAULT_LOADOUT_IDS } from './stratagems36.ts';
 
 import { isHeroWeaponId, type HeroWeaponId } from './weapons';
+import { isKeepSkinId, type KeepSkinId } from './weeklyTrial';
 
 export type GraphicsQuality = 'high' | 'eco';
 
@@ -43,6 +44,10 @@ export interface MetaProgress {
   settings: GameSettings;
   equippedWeapon: HeroWeaponId;
   weaponCustomized?: boolean;
+  keepSkin?: KeepSkinId;
+  weeklyClears?: number;
+  weeklyClearedWeek?: string;
+  weeklyBestScore?: number;
   jade: number;
   wins: number;
   bestWave: number;
@@ -213,6 +218,10 @@ export const DEFAULT_META: MetaProgress = {
   stageOneSpotlightSkipped: false,
   settings: { ...DEFAULT_SETTINGS },
   equippedWeapon: 'goujian_sword',
+  keepSkin: 'qin_imperial',
+  weeklyClears: 0,
+  weeklyClearedWeek: '',
+  weeklyBestScore: 0,
   jade: 150,
   wins: 0,
   bestWave: 0,
@@ -381,6 +390,10 @@ export function loadMeta(): MetaProgress {
       settings: normalizeSettings(parsed.settings),
       equippedWeapon: isHeroWeaponId(parsed.equippedWeapon) ? parsed.equippedWeapon : DEFAULT_META.equippedWeapon,
       weaponCustomized: isHeroWeaponId(parsed.equippedWeapon) && parsed.weaponCustomized === true,
+      keepSkin: isKeepSkinId(parsed.keepSkin) ? parsed.keepSkin : 'qin_imperial',
+      weeklyClears: count(parsed.weeklyClears),
+      weeklyClearedWeek: typeof parsed.weeklyClearedWeek === 'string' && /^\d{4}-W\d{2}$/.test(parsed.weeklyClearedWeek) ? parsed.weeklyClearedWeek : '',
+      weeklyBestScore: count(parsed.weeklyBestScore),
       jade: count(parsed.jade, DEFAULT_META.jade),
       wins: count(parsed.wins),
       bestWave: count(parsed.bestWave),

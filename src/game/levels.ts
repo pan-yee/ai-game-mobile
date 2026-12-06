@@ -120,8 +120,8 @@ function buildLevelScript(stage: CampaignStage): LevelNarrativeConfig {
   const { name } = stage;
   const milestone = milestones[stage.id];
   const voices = {
-    baiqi: { speaker: '白起', title: '秦军主将', portrait: './assets/general-baiqi.webp?v=5.0.0', tone: 'ally' },
-    sunbin: { speaker: '孙膑', title: '齐军军师', portrait: './assets/general-sunbin.webp?v=5.0.0', tone: 'ally' },
+    baiqi: { speaker: '白起', title: '秦军主将', portrait: './assets/general-baiqi.webp?v=6.0.0', tone: 'ally' },
+    sunbin: { speaker: '孙膑', title: '齐军军师', portrait: './assets/general-sunbin.webp?v=6.0.0', tone: 'ally' },
     advisor: { speaker: '军师', title: '中军参谋', portrait: './assets/dialogue-banner-seal.svg', tone: 'advisor' },
     enemy: { speaker: stage.bossName, title: '敌军统帅', portrait: './assets/dialogue-banner-seal.svg', tone: 'enemy' }
   } satisfies Record<Voice, Omit<DialogueLine, 'text'>>;

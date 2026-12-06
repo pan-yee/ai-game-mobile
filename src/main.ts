@@ -11,6 +11,14 @@ import {
 import { getPlayerRank, WARRING_RANKS_20 } from './game/ranks20';
 import { exportSaveCode, importSaveCode } from './game/shareCard';
 import { getVictoryPosterShareText, renderVictoryPosterDataUrl, type VictoryPosterData } from './game/posterCard';
+import {
+  buildChallengeUrl,
+  getKeepSkin,
+  getWeeklyTrial,
+  KEEP_SKINS,
+  parseChallengeUrl,
+  type ChallengeLinkParams
+} from './game/weeklyTrial';
 import { WAR_SYNERGIES, previewWarSynergy } from './game/edicts';
 import { getBattleHotkeyButton, isBattleTypingTarget } from './game/battleHotkeys';
 import { AudioSystem } from './game/audio.ts';
@@ -160,7 +168,17 @@ const stratagemSlotsEl = $<HTMLElement>('stratagem-slots');
 const padDrawerEl = $<HTMLElement>('pad-drawer');
 const padDrawerTitle = $<HTMLElement>('pad-drawer-title');
 const padDrawerElev = $<HTMLElement>('pad-drawer-elev');
+const padDrawerProgress = $<HTMLElement>('pad-drawer-progress');
+const padDrawerProgressFill = $<HTMLElement>('pad-drawer-progress-fill');
+const padDrawerCompare = $<HTMLElement>('pad-drawer-compare');
 const padDrawerActions = $<HTMLElement>('pad-drawer-actions');
+const padRadialWheelEl = $<HTMLElement>('pad-radial-wheel');
+const questGuidePillEl = $<HTMLButtonElement>('quest-guide-pill');
+const questGuideTextEl = $<HTMLElement>('quest-guide-text');
+const copyChallengeButton = $<HTMLButtonElement>('btn-copy-challenge');
+let activeWeeklyRun = false;
+let activeRunSeed = 101;
+let incomingChallenge: ChallengeLinkParams | null = typeof window !== 'undefined' ? parseChallengeUrl(window.location.search) : null;
 const battleToastEl = $<HTMLElement>('battle-toast');
 const appToastEl = $<HTMLButtonElement>('app-toast');
 const toastTagEl = $<HTMLElement>('toast-tag');
@@ -419,7 +437,17 @@ const engine = new War3DEngine(meta, {
     } else if (victory) {
       meta.wins += 1;
       meta.tickets += 1; // Every victory grants +1 Tiger Talisman for Relic Gacha!
-      if (engine.mode === 'daily') {
+      if (activeWeeklyRun) {
+        const weekly = getWeeklyTrial();
+        meta.weeklyClears = (meta.weeklyClears ?? 0) + 1;
+        const score = Math.round(stats.enemiesSlain * 20 + stats.campsDestroyed * 400 + Math.max(0, 1200 - stats.elapsed * 8));
+        if (meta.weeklyClearedWeek !== weekly.weekKey) {
+          meta.weeklyClearedWeek = weekly.weekKey;
+          totalJade += weekly.mutator.rewardJade;
+          meta.tickets += 2;
+        }
+        meta.weeklyBestScore = Math.max(meta.weeklyBestScore ?? 0, score);
+      } else if (engine.mode === 'daily') {
         const today = getTodayStr();
         if (meta.dailyChallengeClearedDate !== today) {
           const dc = getDailyChallenge(today);
@@ -776,6 +804,51 @@ function renderLobby(): void {
   $<HTMLElement>('endless-desc').textContent =
     `最高记录：第 ${meta.bestEndlessWave} 波 · 敌营再生冲榜，每 3 波送虎符！`;
 
+  // Weekly Seeded Trial card
+  const weekly = getWeeklyTrial();
+  const weeklyClearedThisWeek = meta.weeklyClearedWeek === weekly.weekKey;
+  $<HTMLElement>('weekly-title').textContent = `${weekly.mutator.icon} ${weekly.title}`;
+  $<HTMLElement>('weekly-desc').textContent = weeklyClearedThisWeek
+    ? `✅ 本周已首通（最高 ${meta.weeklyBestScore ?? 0} 分）· 第 ${weekly.levelId} 关同种子竞速`
+    : `${weekly.mutator.desc} ｜ 首通赏 +${weekly.mutator.rewardJade}🪙 + 2🐅 + 解锁「玄黑霸府」`;
+
+  // Incoming friend challenge banner (?challenge=stage-seed-score)
+  const challengeBanner = $<HTMLElement>('challenge-banner');
+  if (incomingChallenge) {
+    $<HTMLElement>('challenge-banner-text').textContent =
+      `⚔️ 【${incomingChallenge.challenger}】向你发起第 ${incomingChallenge.levelId} 关同局挑战（目标 ${incomingChallenge.targetScore} 分）！`;
+    challengeBanner.classList.remove('hidden');
+  } else {
+    challengeBanner.classList.add('hidden');
+  }
+
+  // Citadel Keep Skins selector
+  const skinList = $<HTMLElement>('lobby-keep-skins');
+  const skinDetail = $<HTMLElement>('lobby-keep-skin-detail');
+  const activeSkinId = meta.keepSkin ?? 'qin_imperial';
+  skinList.innerHTML = '';
+  for (const skin of KEEP_SKINS) {
+    const unlocked = skin.isUnlocked(meta.wins, totalStars, meta.weeklyClears ?? 0);
+    const active = activeSkinId === skin.id;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `weapon-chip${active ? ' active' : ''}`;
+    btn.disabled = !unlocked;
+    btn.textContent = `${unlocked ? (active ? '✦ ' : '🏯 ') : '🔒 '}${skin.name}`;
+    btn.title = unlocked ? skin.subtitle : skin.unlockHint;
+    btn.addEventListener('click', () => {
+      if (!unlocked) return;
+      meta.keepSkin = skin.id;
+      saveMeta(meta);
+      scene3d?.applyKeepSkin(skin.id);
+      audio.play('ui');
+      renderLobby();
+    });
+    skinList.appendChild(btn);
+  }
+  const activeSkinDef = getKeepSkin(activeSkinId);
+  skinDetail.textContent = `${activeSkinDef.name}：${activeSkinDef.subtitle}（已解锁 ${KEEP_SKINS.filter(s => s.isUnlocked(meta.wins, totalStars, meta.weeklyClears ?? 0)).length}/${KEEP_SKINS.length}）`;
+
   // Red dots for Relics & Daily Quests
   const relicDot = $<HTMLElement>('relic-red-dot');
   relicDot.textContent = String(meta.tickets);
@@ -937,6 +1010,18 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
   spotlightHoldsAutoBuild = spotlightActive;
   engine.autoUpgrade = !spotlightHoldsAutoBuild;
   engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
+  if (activeWeeklyRun) {
+    const weekly = getWeeklyTrial();
+    engine.setSeed(weekly.seed);
+    activeRunSeed = weekly.seed;
+    engine.gold += weekly.mutator.startingGoldBonus;
+  } else if (incomingChallenge && selectedLevel === incomingChallenge.levelId) {
+    engine.setSeed(incomingChallenge.seed);
+    activeRunSeed = incomingChallenge.seed;
+  } else {
+    activeRunSeed = 100 + selectedLevel * 37;
+    engine.setSeed(activeRunSeed);
+  }
   spotlightInitialTowerCount = defensivePadCount();
   if (activeMode !== 'campaign') audio.playVoice(`${selectedGeneral}_briefing`);
   sendTelemetry(meta, 'battle_start', engine.stage.id, { mode: activeMode, generalId: selectedGeneral });
@@ -965,9 +1050,12 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
   const sc = ensureScene3D(Scene);
   sc.setRank(getPlayerRank(meta).current);
   sc.setGraphicsQuality(meta.graphicsQuality);
+  sc.applyKeepSkin(meta.keepSkin ?? 'qin_imperial');
   btnArmoryQuality.textContent = btnQualityEl.textContent = meta.graphicsQuality === 'high' ? '✨高清' : '🔋省电';
   if (needsRebuild) sc.rebuildWorldHooks();
   sc.resize();
+  if (level === 1 && activeMode === 'campaign') sc.startIntroSweep();
+  padRadialWheelEl.classList.add('hidden');
   controlsHintEl.classList.remove('hidden');
   setTimeout(() => controlsHintEl.classList.add('hidden'), 6500);
   padDrawerEl.classList.add('hidden');
@@ -1158,8 +1246,10 @@ function renderPadDrawer(): void {
   const pad = engine.pads.find((p) => p.id === engine.selectedPadId);
   if (!pad) {
     padDrawerEl.classList.add('hidden');
+    padRadialWheelEl.classList.add('hidden');
     return;
   }
+  scene3d?.cancelIntroSweep();
   setExpandDrawer(false);
   setArmoryPopover(false);
   padDrawerEl.classList.remove('hidden');
@@ -1178,8 +1268,27 @@ function renderPadDrawer(): void {
     padDrawerElev.textContent = `🌾 平原 · 适合屯田与兵营`;
   }
 
+  // Whiteout-style tactile level progress & Before >> After stat comparison
+  if (pad.kind) {
+    const curLv = Math.max(1, Math.min(3, pad.level));
+    padDrawerProgress.classList.remove('hidden');
+    padDrawerProgressFill.style.width = `${Math.round((curLv / 3) * 100)}%`;
+    const curMult = 100 + (curLv - 1) * 35;
+    const nextMult = curLv < 3 ? 100 + curLv * 35 : curMult;
+    padDrawerCompare.innerHTML = curLv < 3
+      ? `<span>战力 ${curMult}%</span><span class="pdp-arrow">≫≫</span><span>Lv.${curLv + 1} 战力 ${nextMult}%</span>`
+      : `<span>👑 已达满级巅峰</span><span>战力 ${curMult}%</span>`;
+  } else {
+    padDrawerProgress.classList.add('hidden');
+  }
+
   padDrawerActions.innerHTML = '';
   const options: PadBuildingKind[] = pad.kind ? [pad.kind] : pad.allowedKinds;
+
+  // Render 3D World-Anchored Radial Build Wheel right over the selected stone pad
+  padRadialWheelEl.innerHTML = '<div class="radial-ring-halo"></div>';
+  padRadialWheelEl.classList.remove('hidden');
+  const radialItems: Array<{ icon: string; label: string; cost: string; disabled: boolean; cls: string; onClick: () => void }> = [];
 
   for (const kind of options) {
     const cfg = PAD_CONFIGS[kind];
@@ -1202,26 +1311,108 @@ function renderPadDrawer(): void {
         <div class="pb-top"><span>${cfg.icon} ${actionLabel}</span><span class="pb-cost">🪙 ${cost}</span></div>
         <div class="pb-desc">${cfg.desc}</div>
       `;
-      btn.addEventListener('click', () => purchaseClick(`pad:${pad.id}`, () => {
+      const doBuild = () => purchaseClick(`pad:${pad.id}`, () => {
         if (engine.buildOrUpgradePad(pad.id, kind)) {
           lastPadDrawerKey = '';
           renderPadDrawer();
           syncBattleHud();
         }
-      }));
+      });
+      btn.addEventListener('click', doBuild);
+      radialItems.push({
+        icon: cfg.icon,
+        label: pad.kind ? `升Lv.${pad.level + 1}` : cfg.shortName.slice(0, 3),
+        cost: `${cost}🪙`,
+        disabled: !canAfford,
+        cls: pad.kind ? 'upgrade' : '',
+        onClick: doBuild
+      });
     }
     padDrawerActions.appendChild(btn);
   }
   if (pad.kind) {
+    const refund = engine.getDemolitionRefund(pad);
     const demolish = document.createElement('button');
     demolish.id = 'btn-demolish-pad';
     demolish.type = 'button';
     demolish.className = 'pad-build-btn';
-    demolish.textContent = `♻️ 拆除返还 ${engine.getDemolitionRefund(pad)}🪙`;
+    demolish.textContent = `♻️ 拆除返还 ${refund}🪙`;
     demolish.disabled = engine.ended || engine.paused || engine.awaitingDraft;
-    demolish.addEventListener('click', () => purchaseClick(`pad:${pad.id}`, () => demolishPad(pad.id)));
+    const doDemolish = () => purchaseClick(`pad:${pad.id}`, () => demolishPad(pad.id));
+    demolish.addEventListener('click', doDemolish);
     padDrawerActions.appendChild(demolish);
+    radialItems.push({
+      icon: '♻️',
+      label: '拆除',
+      cost: `+${refund}`,
+      disabled: demolish.disabled,
+      cls: 'demolish',
+      onClick: doDemolish
+    });
   }
+  const radius = 68;
+  radialItems.forEach((item, idx) => {
+    const angle = -Math.PI / 2 + (idx * Math.PI * 2) / Math.max(1, radialItems.length);
+    const w = document.createElement('button');
+    w.type = 'button';
+    w.className = `radial-wedge${item.cls ? ` ${item.cls}` : ''}`;
+    w.disabled = item.disabled;
+    w.style.left = `${Math.round(Math.cos(angle) * radius)}px`;
+    w.style.top = `${Math.round(Math.sin(angle) * radius)}px`;
+    w.innerHTML = `<span class="rw-icon">${item.icon}</span><span class="rw-name">${item.label}</span><span class="rw-cost">${item.cost}</span>`;
+    w.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      item.onClick();
+    });
+    padRadialWheelEl.appendChild(w);
+  });
+  positionRadialWheel(pad);
+}
+
+function positionRadialWheel(pad: BuildPad | undefined): void {
+  if (!pad || !scene3d || padRadialWheelEl.classList.contains('hidden')) return;
+  const hillY = pad.elevation >= 3 ? 2.6 : pad.elevation === 2 ? 1.65 : 1.15;
+  const pt = scene3d.projectWorldToScreen(pad.x, hillY, pad.z);
+  if (!pt.visible) {
+    padRadialWheelEl.style.opacity = '0';
+    return;
+  }
+  const clampedX = Math.max(94, Math.min(window.innerWidth - 94, pt.x));
+  const clampedY = Math.max(118, Math.min(window.innerHeight - 230, pt.y));
+  padRadialWheelEl.style.opacity = '1';
+  padRadialWheelEl.style.transform = `translate3d(${Math.round(clampedX)}px, ${Math.round(clampedY)}px, 0)`;
+}
+
+function syncQuestGuidePill(): void {
+  if (!inBattle || engine.ended || engine.awaitingDraft) {
+    questGuidePillEl.classList.add('hidden');
+    return;
+  }
+  const builtTowers = engine.pads.filter(p => p.kind !== null).length;
+  const aliveCamps = engine.camps.filter(c => !c.destroyed);
+  const affordableEmpty = engine.pads.find(p => !p.kind && p.allowedKinds.some(k => {
+    const c = engine.getPadCost(p, k);
+    return c !== null && engine.gold >= c;
+  }));
+  const affordableUpgrade = engine.pads.find(p => p.kind && p.level < 3 && (() => {
+    const c = engine.getPadCost(p);
+    return c !== null && engine.gold >= c;
+  })());
+
+  let label = '';
+  if (builtTowers < 1 && affordableEmpty) {
+    label = `建造防御塔 (${builtTowers}/1) · 点此直达`;
+  } else if (affordableUpgrade) {
+    label = `升级 ${PAD_CONFIGS[affordableUpgrade.kind!].shortName} 至 Lv.${affordableUpgrade.level + 1}`;
+  } else if (builtTowers < 3 && affordableEmpty) {
+    label = `扩建高台防线 (${builtTowers}/3)`;
+  } else if (aliveCamps.length > 0) {
+    label = `荡平敌军营寨 (${engine.camps.length - aliveCamps.length}/${engine.camps.length})`;
+  } else {
+    label = `固守咸阳王城 · 迎击决战`;
+  }
+  questGuideTextEl.textContent = label;
+  questGuidePillEl.classList.remove('hidden');
 }
 
 function padDrawerKey(pad: (typeof engine.pads)[number]): string {
@@ -1416,7 +1607,10 @@ function syncBattleHud(): void {
       lastPadDrawerKey = key;
       renderPadDrawer();
     }
+  } else {
+    padRadialWheelEl.classList.add('hidden');
   }
+  syncQuestGuidePill();
 }
 
 // ==================== MODAL: 36 STRATAGEMS ====================
@@ -2131,6 +2325,7 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
   $('btn-result-leaderboard').classList.toggle('hidden', !victory && engine.mode !== 'endless');
   posterButton.classList.toggle('hidden', !victoryPoster);
   copyPosterButton.classList.toggle('hidden', !victoryPoster);
+  copyChallengeButton.classList.toggle('hidden', !victory);
   setArmoryPopover(false);
   modalResult.classList.remove('hidden');
 }
@@ -2266,13 +2461,53 @@ joystickZone.addEventListener('pointerup', (e) => {
 joystickZone.addEventListener('pointercancel', resetJoystick);
 
 // ==================== BUTTON WIRING ====================
-$<HTMLButtonElement>('btn-start-battle').addEventListener('click', () => startBattle('campaign'));
+$<HTMLButtonElement>('btn-start-battle').addEventListener('click', () => {
+  activeWeeklyRun = false;
+  void startBattle('campaign');
+});
 $<HTMLButtonElement>('btn-start-daily').addEventListener('click', () => {
+  activeWeeklyRun = false;
   const dc = getDailyChallenge(getTodayStr());
-  startBattle('daily', dc.stageId, dc.mutators);
+  void startBattle('daily', dc.stageId, dc.mutators);
+});
+$<HTMLButtonElement>('btn-start-weekly').addEventListener('click', () => {
+  activeWeeklyRun = true;
+  const weekly = getWeeklyTrial();
+  void startBattle('daily', weekly.levelId, []);
+});
+$<HTMLButtonElement>('btn-accept-challenge').addEventListener('click', () => {
+  if (!incomingChallenge) return;
+  activeWeeklyRun = !!incomingChallenge.weekly;
+  const lvl = incomingChallenge.levelId;
+  void startBattle(activeWeeklyRun ? 'daily' : 'campaign', lvl, []);
 });
 $<HTMLButtonElement>('btn-start-endless').addEventListener('click', () => {
-  startBattle('endless', Math.min(TOTAL_CAMPAIGN_STAGES, Math.max(2, meta.unlockedLevel)));
+  activeWeeklyRun = false;
+  void startBattle('endless', Math.min(TOTAL_CAMPAIGN_STAGES, Math.max(2, meta.unlockedLevel)));
+});
+questGuidePillEl.addEventListener('click', () => {
+  audio.play('ui');
+  scene3d?.cancelIntroSweep();
+  const affordablePad =
+    engine.pads.find(p => !p.kind && p.allowedKinds.some(k => {
+      const c = engine.getPadCost(p, k);
+      return c !== null && engine.gold >= c;
+    }))
+    ?? engine.pads.find(p => p.kind && p.level < 3 && (() => {
+      const c = engine.getPadCost(p);
+      return c !== null && engine.gold >= c;
+    })());
+  if (affordablePad) {
+    engine.selectedPadId = affordablePad.id;
+    scene3d?.focusCinematic(affordablePad.x, affordablePad.z);
+    renderPadDrawer();
+    return;
+  }
+  const aliveCamp = engine.camps.find(c => !c.destroyed);
+  if (aliveCamp) {
+    scene3d?.focusCinematic(aliveCamp.x, aliveCamp.z);
+    showToast('军令指引', `敌军营寨「${aliveCamp.name}」尚存，点击敌营可令全军破城！`);
+  }
 });
 btnClaimIdleEl.addEventListener('click', () => {
   const idle = computeIdleGranaryReward(meta);
@@ -2515,6 +2750,7 @@ $<HTMLButtonElement>('btn-daily-supply').addEventListener('click', () => {
 
 btnHeroUlt.addEventListener('click', () => {
   if (engine.castHeroUltimate()) {
+    scene3d?.triggerHitstop(0.085);
     syncBattleHud();
   }
 });
@@ -2801,13 +3037,29 @@ copyPosterButton.addEventListener('click', async () => {
     summary.select();
   }
 });
+copyChallengeButton.addEventListener('click', async () => {
+  const score = Math.round(engine.stats.enemiesSlain * 20 + engine.stats.campsDestroyed * 400 + Math.max(0, 1200 - engine.stats.elapsed * 8));
+  const url = buildChallengeUrl(window.location.href, {
+    levelId: engine.stage.id,
+    seed: activeRunSeed,
+    targetScore: score,
+    challenger: meta.nickname || '大秦名将',
+    weekly: activeWeeklyRun
+  });
+  try {
+    await navigator.clipboard.writeText(`【战国烽火录 3D】我在第 ${engine.stage.id} 关打出 ${score} 分，点链接挑战同地图同种子！${url}`);
+    showAppNotice('🤝 同局挑战链接已复制', '发给好友点开即可直接挑战你这局的同种子战局！');
+  } catch {
+    showAppNotice('🤝 同局挑战链接', url);
+  }
+});
 $<HTMLButtonElement>('btn-export-replay').addEventListener('click', () => {
   if (!lastReplayLog) return;
   const blob = new Blob([JSON.stringify(lastReplayLog, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `zhanguo-3d-v5.0.0-replay-w${engine.wave}.json`;
+  a.download = `zhanguo-3d-v6.0.0-replay-w${engine.wave}.json`;
   a.click();
   URL.revokeObjectURL(url);
 });
@@ -2850,6 +3102,9 @@ function tick(now: number): void {
     engine.stepFrame(dt);
     syncStandingPad();
     scene3d?.render(padDrawerEl);
+    if (engine.selectedPadId) {
+      positionRadialWheel(engine.pads.find(p => p.id === engine.selectedPadId));
+    }
     hudAcc += dt;
     if (hudAcc >= 0.1) {
       hudAcc = 0;

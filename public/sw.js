@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'zhanguo-3d-';
-const CACHE_NAME = 'zhanguo-3d-v5.0.0';
+const CACHE_NAME = 'zhanguo-3d-v6.0.0';
 const SHELL = new URL('./index.html', self.registration.scope);
 const CORE = [
   SHELL.href,
@@ -8,31 +8,42 @@ const CORE = [
   './icons/favicon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './assets/hero-banner.webp?v=5.0.0',
-  './assets/general-baiqi.webp?v=5.0.0',
-  './assets/general-limu.webp?v=5.0.0',
-  './assets/general-sunbin.webp?v=5.0.0',
-  './assets/zhanguo-pack.zgz?v=5.0.0',
-  './assets/voice/baiqi_briefing.mp3?v=5.0.0',
-  './assets/voice/baiqi_ult.mp3?v=5.0.0',
-  './assets/voice/stage2_supply.mp3?v=5.0.0',
-  './assets/voice/stage3_water.mp3?v=5.0.0',
-  './assets/voice/boss_arrive.mp3?v=5.0.0',
-  './assets/voice/victory_cheer.mp3?v=5.0.0',
-  './assets/models/boss-general.glb?v=5.0.0',
-  './assets/models/hero-limu.glb?v=5.0.0',
-  './assets/models/hero-sunbin.glb?v=5.0.0',
-  './assets/models/keep-qin.glb?v=5.0.0',
-  './assets/voice/edict_chosen.mp3?v=5.0.0',
-  './assets/voice/limu_briefing.mp3?v=5.0.0',
-  './assets/voice/limu_ult.mp3?v=5.0.0',
-  './assets/voice/stage1_boulders.mp3?v=5.0.0',
-  './assets/voice/sunbin_briefing.mp3?v=5.0.0',
-  './assets/voice/sunbin_ult.mp3?v=5.0.0',
-  './assets/models/hero-baiqi.glb?v=5.0.0',
-  './assets/bgm-warring-states.mp3?v=5.0.0',
-  './assets/bgm-boss-war.mp3?v=5.0.0',
+  './assets/hero-banner.webp?v=6.0.0',
+  './assets/general-baiqi.webp?v=6.0.0',
+  './assets/general-limu.webp?v=6.0.0',
+  './assets/general-sunbin.webp?v=6.0.0',
+  './assets/zhanguo-pack.zgz?v=6.0.0',
+  './assets/voice/baiqi_briefing.mp3?v=6.0.0',
+  './assets/voice/baiqi_ult.mp3?v=6.0.0',
+  './assets/voice/stage2_supply.mp3?v=6.0.0',
+  './assets/voice/stage3_water.mp3?v=6.0.0',
+  './assets/voice/boss_arrive.mp3?v=6.0.0',
+  './assets/voice/victory_cheer.mp3?v=6.0.0',
+  './assets/models/boss-general.glb?v=6.0.0',
+  './assets/models/hero-limu.glb?v=6.0.0',
+  './assets/models/hero-sunbin.glb?v=6.0.0',
+  './assets/models/keep-qin.glb?v=6.0.0',
+  './assets/voice/edict_chosen.mp3?v=6.0.0',
+  './assets/voice/limu_briefing.mp3?v=6.0.0',
+  './assets/voice/limu_ult.mp3?v=6.0.0',
+  './assets/voice/stage1_boulders.mp3?v=6.0.0',
+  './assets/voice/sunbin_briefing.mp3?v=6.0.0',
+  './assets/voice/sunbin_ult.mp3?v=6.0.0',
+  './assets/models/hero-baiqi.glb?v=6.0.0',
+  './assets/bgm-warring-states.mp3?v=6.0.0',
+  './assets/bgm-boss-war.mp3?v=6.0.0',
   .../* Vite bundles */ [],
+];
+
+// Staged background prefetch: downloaded silently after activation so first paint stays snappy
+const STAGED_MODELS = [
+  './assets/models/tower-archer.glb?v=6.0.0',
+  './assets/models/tower-catapult.glb?v=6.0.0',
+  './assets/models/tower-barracks.glb?v=6.0.0',
+  './assets/models/tower-beacon.glb?v=6.0.0',
+  './assets/models/enemy-camp.glb?v=6.0.0',
+  './assets/models/soldier-qin.glb?v=6.0.0',
+  './assets/models/weapon-halberd.glb?v=6.0.0',
 ];
 
 self.addEventListener('install', event => {
@@ -46,6 +57,9 @@ self.addEventListener('activate', event => {
     await Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
       .map(key => caches.delete(key)));
     await self.clients.claim();
+    caches.open(CACHE_NAME).then(cache =>
+      Promise.allSettled(STAGED_MODELS.map(path => cache.add(new Request(new URL(path, SHELL)))))
+    ).catch(() => {});
   })());
 });
 

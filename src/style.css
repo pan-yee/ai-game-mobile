@@ -60,7 +60,7 @@ body,
   inset: 0;
   background:
     linear-gradient(180deg, rgba(16, 20, 14, 0.52) 0%, rgba(15, 18, 13, 0.86) 55%, rgba(12, 15, 10, 0.96) 100%),
-    url('/assets/hero-banner.webp?v=5.0.0') center / cover no-repeat;
+    url('/assets/hero-banner.webp?v=6.0.0') center / cover no-repeat;
   z-index: 0;
 }
 
@@ -3654,4 +3654,231 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   .btn-primary-hero, .cc-equip-btn, .tech-buy-btn { transition: none; }
+}
+
+/* ==================== v6.0.0 WHITEOUT-INSPIRED HUD, RADIAL WHEEL & WEEKLY TRIAL ==================== */
+.quest-guide-pill {
+  position: fixed;
+  left: 14px;
+  bottom: 136px;
+  z-index: 34;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px 6px 7px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(154, 232, 255, 0.85);
+  background: linear-gradient(90deg, rgba(16, 40, 62, 0.92), rgba(28, 76, 108, 0.78) 65%, rgba(86, 198, 240, 0.35));
+  color: #f4fbff;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  box-shadow: 0 6px 22px rgba(8, 22, 38, 0.42), 0 0 18px rgba(102, 214, 255, 0.45);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.quest-guide-pill:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px rgba(8, 22, 38, 0.48), 0 0 24px rgba(132, 226, 255, 0.65);
+}
+
+.qgp-badge {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #2d5c84, #173049);
+  border: 1.5px solid #ffd573;
+  font-size: 15px;
+  flex: none;
+}
+
+.qgp-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff4747;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 8px #ff4747;
+}
+
+.qgp-text {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+}
+
+.qgp-hand {
+  display: inline-block;
+  font-size: 18px;
+  margin-left: 2px;
+  animation: v6-hand-bob 1.15s ease-in-out infinite;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+}
+
+@keyframes v6-hand-bob {
+  0%, 100% { transform: translate(0, 0) rotate(-14deg); }
+  50% { transform: translate(-3px, -5px) rotate(-6deg) scale(1.08); }
+}
+
+/* 3D World-Anchored Radial Build Wheel */
+.pad-radial-wheel {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 38;
+  pointer-events: none;
+}
+
+.pad-radial-wheel .radial-ring-halo {
+  position: absolute;
+  left: -68px;
+  top: -68px;
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 224, 126, 0.72);
+  background: radial-gradient(circle, rgba(255, 226, 136, 0.08), rgba(16, 28, 40, 0.22));
+  pointer-events: none;
+}
+
+.radial-wedge {
+  position: absolute;
+  width: 62px;
+  height: 62px;
+  margin-left: -31px;
+  margin-top: -31px;
+  border-radius: 50%;
+  border: 2px solid #ffd875;
+  background: linear-gradient(160deg, rgba(26, 46, 68, 0.95), rgba(14, 24, 38, 0.96));
+  color: #fff6dc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 244, 200, 0.35);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.radial-wedge:hover:not(:disabled) {
+  transform: scale(1.12);
+  border-color: #82e3ff;
+}
+
+.radial-wedge:disabled {
+  opacity: 0.48;
+  filter: grayscale(0.45);
+  cursor: not-allowed;
+}
+
+.radial-wedge.upgrade {
+  border-color: #62dcff;
+  background: linear-gradient(160deg, #1b6ea8, #0f3f6b);
+}
+
+.radial-wedge.demolish {
+  border-color: #ff8e7a;
+  background: linear-gradient(160deg, #742820, #481713);
+}
+
+.radial-wedge .rw-icon { font-size: 19px; line-height: 1; }
+.radial-wedge .rw-name { font-size: 10px; font-weight: 800; line-height: 1.1; }
+.radial-wedge .rw-cost { font-size: 10px; font-weight: 800; color: #ffe17a; line-height: 1; }
+
+/* Whiteout-Style Tactile Build/Upgrade Progress & Before >> After Stat Compare */
+.pad-drawer-progress {
+  margin: 4px 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pdp-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(14, 26, 38, 0.72);
+  border: 1px solid rgba(255, 215, 128, 0.35);
+  overflow: hidden;
+}
+
+.pdp-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3ac3ff, #65f0b8);
+  transition: width 0.22s ease;
+}
+
+.pdp-compare {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(46, 114, 62, 0.88), rgba(62, 138, 76, 0.88));
+  border: 1px solid rgba(154, 240, 166, 0.45);
+  color: #f3fff5;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.pdp-compare .pdp-arrow {
+  color: #88ff9b;
+  letter-spacing: -1px;
+  font-weight: 900;
+}
+
+/* Weekly Trial Card, Keep Skins & Friend Challenge Banner */
+.weekly-card {
+  border-color: rgba(255, 208, 96, 0.58);
+  background: linear-gradient(135deg, rgba(58, 38, 16, 0.92), rgba(26, 22, 30, 0.95));
+}
+
+.btn-mode-go.weekly {
+  background: linear-gradient(135deg, #f3b53c, #d47b1d);
+  color: #1c1005;
+  border-color: #ffe399;
+}
+
+.challenge-banner {
+  margin: 8px 0 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1.5px solid #ffd46a;
+  background: linear-gradient(90deg, rgba(78, 36, 14, 0.92), rgba(32, 46, 68, 0.92));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #fff2cf;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.keep-skin-section {
+  margin-top: 10px;
+}
+
+/* Mobile Clean Breathing Layout */
+@media (max-width: 720px) {
+  .quest-guide-pill {
+    left: 10px;
+    bottom: 112px;
+    font-size: 12px;
+    padding: 5px 12px 5px 6px;
+  }
+  .battle-hud-top {
+    background: linear-gradient(180deg, rgba(16, 28, 42, 0.62), rgba(16, 28, 42, 0.14));
+    backdrop-filter: blur(6px);
+  }
 }

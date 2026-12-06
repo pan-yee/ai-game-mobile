@@ -171,7 +171,7 @@ describe('Golden stage encounters', () => {
     for (const id of ['baiqi_briefing', 'baiqi_ult', 'stage2_supply', 'stage3_water', 'boss_arrive', 'victory_cheer']) {
       const path = `assets/voice/${id}.mp3`;
       expect(readFileSync(`public/${path}`).length).toBeGreaterThan(10_000);
-      expect(worker).toContain(`'./${path}?v=5.0.0'`);
+      expect(worker).toContain(`'./${path}?v=6.0.0'`);
     }
     const glb = readFileSync('public/assets/models/hero-baiqi.glb');
     expect(glb.toString('ascii', 0, 4)).toBe('glTF');
@@ -187,6 +187,6 @@ describe('Golden stage encounters', () => {
         expect(primitive.attributes.WEIGHTS_0).toBeTypeOf('number');
       }
     }
-    expect(worker).toContain("'./assets/models/hero-baiqi.glb?v=5.0.0'");
+    expect(worker).toContain("'./assets/models/hero-baiqi.glb?v=6.0.0'");
   });
 });
