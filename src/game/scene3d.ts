@@ -526,6 +526,7 @@ export class War3DScene {
   private keepGroup = new THREE.Group();
   private animatedSceneProps: AnimatedSceneProp[] = [];
   private stageTrapBeacon?: THREE.Group;
+  private stageTrapKillRing?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private heroModel?: ReturnType<typeof bindMount>;
   private mountedHero?: ReturnType<typeof buildMountedWarringGeneral>;
   private renderedGeneral?: GeneralId;
@@ -1058,7 +1059,7 @@ export class War3DScene {
     this.renderedWeapon = undefined;
     this.syncHeroWeapon();
 
-    this.slashArcMesh = new THREE.Mesh(new THREE.RingGeometry(1.15, 3.15, 40, 4, 0, Math.PI * 0.88),
+    this.slashArcMesh = new THREE.Mesh(new THREE.RingGeometry(1.10, 3.35, 44, 4, 0, Math.PI * 0.94),
       new THREE.MeshBasicMaterial({
         vertexColors: true, toneMapped: false, transparent: true, depthWrite: false,
         side: THREE.DoubleSide, blending: THREE.AdditiveBlending
@@ -1067,13 +1068,19 @@ export class War3DScene {
     const colors: number[] = [];
     for (let i = 0; i < vertices.count; i++) {
       const angle = Math.atan2(vertices.getY(i), vertices.getX(i));
-      const sweep = angle / (Math.PI * 0.88);
+      const sweep = angle / (Math.PI * 0.94);
       const fade = Math.sin(Math.PI * sweep);
       const radius = Math.hypot(vertices.getX(i), vertices.getY(i));
-      const taper = 1 - (3.15 - radius) / 2;
-      const arcRadius = 3.15 - (3.15 - radius) * Math.max(0.10, fade);
-      vertices.setXYZ(i, Math.cos(angle) * arcRadius, Math.sin(angle) * arcRadius, sweep * 0.58);
-      colors.push(fade * taper, fade * taper ** 2 * 0.79, fade * taper ** 3 * 0.36);
+      const taper = THREE.MathUtils.clamp(1 - (3.35 - radius) / 2.25, 0, 1);
+      const arcRadius = 3.35 - (3.35 - radius) * Math.max(0.08, fade);
+      vertices.setXYZ(i, Math.cos(angle) * arcRadius, Math.sin(angle) * arcRadius, sweep * 0.62);
+      // Blazing white-gold inner cutting edge + vivid crimson-ember outer Musou sweep
+      const hotCore = Math.pow(taper, 3.2);
+      colors.push(
+        fade * (0.95 * taper + 0.35 * hotCore),
+        fade * (0.42 * taper * taper + 0.58 * hotCore),
+        fade * (0.14 * taper ** 3 + 0.48 * hotCore)
+      );
     }
     this.slashArcMesh.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     this.slashArcMesh.rotation.order = 'YXZ';
@@ -1387,16 +1394,29 @@ export class War3DScene {
   }
 
   private buildCoinPool(): void {
-    const geo = new THREE.CylinderGeometry(0.28, 0.28, 0.09, 12);
+    // Sculpted antique Warring States Qin Banliang coin (round disc with iconic square center cutout!)
+    const coinShape = new THREE.Shape();
+    coinShape.absarc(0, 0, 0.30, 0, Math.PI * 2, false);
+    const hole = new THREE.Path();
+    const hs = 0.095;
+    hole.moveTo(-hs, -hs);
+    hole.lineTo(hs, -hs);
+    hole.lineTo(hs, hs);
+    hole.lineTo(-hs, hs);
+    hole.closePath();
+    coinShape.holes.push(hole);
+    const geo = new THREE.ExtrudeGeometry(coinShape, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.014, bevelSegments: 1, curveSegments: 12 });
+    geo.rotateX(Math.PI / 2);
+    geo.center();
     const mat = new THREE.MeshStandardMaterial({
-      color: '#ffd84d',
-      emissive: '#8f5900',
-      emissiveIntensity: 0.35,
-      metalness: 0.72,
-      roughness: 0.25
+      color: '#ffd954',
+      emissive: '#9c6208',
+      emissiveIntensity: 0.38,
+      metalness: 0.78,
+      roughness: 0.22
     });
     this.coinsMesh = new THREE.InstancedMesh(geo, mat, 500);
-    this.coinsMesh.castShadow = true;
+    this.coinsMesh.castShadow = !MOBILE;
     this.coinsMesh.frustumCulled = false;
     this.coinsMesh.count = 0;
     this.scene.add(this.coinsMesh);
@@ -1591,6 +1611,7 @@ export class War3DScene {
 
   // ==================== 5. FLOATING POPUPS, WEATHER & DUST JUICE ====================
   spawnDamagePopup(x: number, z: number, amount: number, isCrit: boolean): void {
+    if (isCrit) this.spawnHitSparks(x, 1.15, z, 0xffd25a, 4);
     if (!this.engine.meta.settings.showDamageNumbers) return;
     this.spawnPopup(
       x + (Math.random() - 0.5) * 0.6,
@@ -1748,7 +1769,9 @@ export class War3DScene {
         opacity: 0.65
       })
     );
-    (m.material as THREE.MeshBasicMaterial).opacity = 0.65;
+    const mat = m.material as THREE.MeshBasicMaterial;
+    mat.color.set('#e5d4a6');
+    mat.opacity = 0.65;
     m.scale.setScalar(1);
     m.position.set(x + (Math.random() - 0.5) * 0.35, 0.16, z + (Math.random() - 0.5) * 0.35);
     this.scene.add(m);
@@ -1760,6 +1783,32 @@ export class War3DScene {
       life: 0,
       maxLife: 0.42
     });
+  }
+
+  private spawnHitSparks(x: number, y: number, z: number, hexColor: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      if (this.dustPuffs.length > 38) return;
+      const m = this.dustPool.pop() ?? new THREE.Mesh(
+        this.dustGeo,
+        new THREE.MeshBasicMaterial({ color: hexColor, transparent: true, opacity: 0.92 })
+      );
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(hexColor);
+      mat.opacity = 0.92;
+      m.scale.setScalar(0.55);
+      m.position.set(x, y, z);
+      this.scene.add(m);
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.8;
+      const spd = 2.6 + Math.random() * 2.4;
+      this.dustPuffs.push({
+        mesh: m,
+        vx: Math.cos(ang) * spd,
+        vy: 1.8 + Math.random() * 1.9,
+        vz: Math.sin(ang) * spd,
+        life: 0,
+        maxLife: 0.24
+      });
+    }
   }
 
   // ==================== 6. BUILD PADS & ENEMY CAMPS ====================
@@ -1797,12 +1846,31 @@ export class War3DScene {
       clearScenePropGroup(this.stageTrapBeacon);
       this.stageTrapBeacon = undefined;
     }
+    if (this.stageTrapKillRing) {
+      this.stageTrapKillRing.removeFromParent();
+      this.stageTrapKillRing.geometry.dispose();
+      this.stageTrapKillRing.material.dispose();
+      this.stageTrapKillRing = undefined;
+    }
     const trap = this.engine.stageTrap;
     const position = this.engine.stageTrapPosition;
     if (trap && position) {
       this.stageTrapBeacon = buildStageTrapBeacon(trap.id === 'gudu_sluice');
       this.stageTrapBeacon.position.set(position.x, 0, position.z);
       this.scene.add(this.stageTrapBeacon);
+      // Pulsing golden-crimson ambush kill-zone reticle on road when trap is ready & enemies enter range!
+      const killRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.4, 3.05, 36),
+        new THREE.MeshBasicMaterial({
+          color: 0xff9d3b, transparent: true, opacity: 0.55,
+          depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+        })
+      );
+      killRing.rotation.x = -Math.PI / 2;
+      killRing.position.set(position.x * 0.72, 0.08, position.z * 0.72);
+      killRing.visible = false;
+      this.scene.add(killRing);
+      this.stageTrapKillRing = killRing;
     }
     this.siegeVfx.reset();
     this.unitBlobShadows.count = 0;
@@ -2483,7 +2551,8 @@ export class War3DScene {
   resize(): void {
     const width = Math.max(300, this.container.clientWidth);
     const height = Math.max(300, this.container.clientHeight);
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = this.graphicsQuality === 'eco' ? 1.25 : 2;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, maxDpr);
     const previous = this.viewport;
     if (pixelRatio !== previous.pixelRatio) this.renderer.setPixelRatio(pixelRatio);
     if (width !== previous.width || height !== previous.height) {
@@ -2612,8 +2681,23 @@ export class War3DScene {
     }
     this.slashArcMesh.visible = swing > 0.15 && !['qin_crossbow', 'thunder_scroll', 'mohist_flame'].includes(this.engine.heroWeaponId);
     this.slashArcMesh.position.set(0, 1.75, 0.25);
+    const comboScale = 1 + Math.min(0.38, this.engine.killCombo * 0.025);
+    this.slashArcMesh.scale.setScalar(comboScale);
     this.slashArcMesh.rotation.set(-1.4, -2.05 + 3.1 * sweep, 0);
-    this.slashArcMesh.material.opacity = Math.sin(Math.PI * sweep) * 0.95;
+    this.slashArcMesh.material.opacity = Math.sin(Math.PI * sweep) * 0.96;
+    if (this.stageTrapKillRing && this.engine.stageTrap && this.engine.stageTrapPosition) {
+      const tp = this.engine.stageTrapPosition;
+      const trapReady = this.engine.stageTrapCooldown <= 0 && this.engine.wave >= 1;
+      const inKillZone = trapReady && this.engine.enemies.some(e =>
+        e.hp > 0 && e.charmTimer <= 0 && Math.hypot(e.x - tp.x * 0.72, e.z - tp.z * 0.72) <= 8.5
+      );
+      this.stageTrapKillRing.visible = inKillZone;
+      if (inKillZone) {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 7.5);
+        this.stageTrapKillRing.scale.setScalar(0.92 + pulse * 0.18);
+        this.stageTrapKillRing.material.opacity = 0.34 + pulse * 0.36;
+      }
+    }
     hero.auraRing.visible = this.engine.generalId === 'limu' && (swing > 0.5 || this.engine.hero.shieldTimer > 0);
     this.syncPassiveEffects(t);
     this.syncCaravans(t);
@@ -3232,6 +3316,24 @@ export class War3DScene {
           aura.rotation.x = -Math.PI / 2;
           aura.position.y = 0.042;
           rig.root.add(aura);
+          // High-contrast Warring States Boss War Standard (将旗) so enemy Boss commands instant focus on 390px screens!
+          const pole = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.042, 0.052, 3.65, 6),
+            new THREE.MeshStandardMaterial({ color: 0xb88b3a, metalness: 0.55, roughness: 0.35 })
+          );
+          pole.position.set(-0.55, 2.05, -0.42);
+          const pennant = new THREE.Mesh(
+            new THREE.BoxGeometry(0.05, 1.15, 0.82),
+            new THREE.MeshStandardMaterial({ color: 0xd92638, emissive: 0x6b0c18, emissiveIntensity: 0.45, roughness: 0.55 })
+          );
+          pennant.position.set(-0.55, 3.15, -0.84);
+          const finial = new THREE.Mesh(
+            new THREE.ConeGeometry(0.11, 0.30, 5),
+            new THREE.MeshStandardMaterial({ color: 0xffd15c, emissive: 0x7c4e08, emissiveIntensity: 0.35, metalness: 0.65, roughness: 0.25 })
+          );
+          finial.position.set(-0.55, 3.98, -0.42);
+          rig.root.add(pole, pennant, finial);
+          rig.flags.push(pennant);
         }
         this.scene.add(rig.root);
         vis = { rig, meter, hpBar, aura, lastX: e.x, lastZ: e.z, stride: e.id, damageCount: 0, flashUntil: 0 };

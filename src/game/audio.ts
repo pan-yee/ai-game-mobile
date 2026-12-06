@@ -113,11 +113,13 @@ export class AudioSystem {
     const ctx = this.ensureContext();
     if (!ctx || this.settings.masterVolume === 0 || this.settings.sfxVolume === 0) return;
     const now = ctx.currentTime;
-    const steps = [0, 2, 5, 7, 10];
-    this.coinStreak = now - this.lastCoinTs < 0.65 ? this.coinStreak + 1 : 0;
-    for (let i = 0; i < Math.min(count, steps.length); i++) {
+    // Rising Warring States pentatonic scale (宫商角徵羽 + high 宫商) with metallic bell shimmer
+    const steps = [0, 2, 4, 7, 9, 12, 14];
+    this.coinStreak = now - this.lastCoinTs < 0.72 ? this.coinStreak + 1 : 0;
+    for (let i = 0; i < Math.min(count, 4); i++) {
       const pitch = 784 * 2 ** (steps[Math.min(steps.length - 1, this.coinStreak + i)] / 12);
-      this.tone(ctx, pitch, pitch, 0.10, 'triangle', 0.085, i * 0.026);
+      this.tone(ctx, pitch, pitch * 1.01, 0.11, 'triangle', 0.085, i * 0.026);
+      this.tone(ctx, pitch * 2.0, pitch * 2.0, 0.075, 'sine', 0.032, i * 0.026);
     }
     this.coinStreak = Math.min(steps.length - 1, this.coinStreak + count - 1);
     this.lastCoinTs = now;
@@ -324,8 +326,11 @@ export class AudioSystem {
         this.playCoinCombo();
         break;
       case 'crit':
-        this.noiseBurst(ctx, 0.11, 3200, 0.1);
-        this.tone(ctx, 1480, 740, 0.09, 'sawtooth', 0.07);
+        // Punchy sub-bass impact + crisp bronze-steel blade ring
+        this.tone(ctx, 130, 46, 0.12, 'sine', 0.19);
+        this.noiseBurst(ctx, 0.11, 3400, 0.12);
+        this.tone(ctx, 1680, 820, 0.10, 'sawtooth', 0.075);
+        this.tone(ctx, 2240, 2120, 0.14, 'sine', 0.045, 0.012);
         break;
       case 'ultimate':
         this.tone(ctx, 86, 36, 0.42, 'sine', 0.27);

@@ -825,8 +825,10 @@ function renderLobby(): void {
   screenLobby.classList.toggle('lobby-newbie-compact', compact);
   $('btn-expand-lobby-modes').classList.toggle('hidden', !compact);
   if (compact) activeChapter = getCampaignStage(1).chapter;
-  const { current: rank } = getPlayerRank(meta);
-  $('btn-open-ranks').textContent = `${rank.icon} ${rank.name}`;
+  const { current: rank, next: nextRank, progressPct: rankPct } = getPlayerRank(meta);
+  $('btn-open-ranks').textContent = nextRank
+    ? `${rank.icon} ${rank.name} · ${Math.round(rankPct)}%`
+    : `${rank.icon} ${rank.name} · 满爵`;
   metaPowerEl.textContent = computeAccountPower(meta).toLocaleString();
   metaStarsEl.textContent = `${totalStars} / ${TOTAL_CAMPAIGN_STAGES * 3}`;
   metaJadeEl.textContent = String(meta.jade);
@@ -1606,7 +1608,12 @@ function syncBattleHud(): void {
   if (trap) {
     trapButton.disabled = engine.stageTrapCooldown > 0 || engine.ended;
     const cooldown = Math.ceil(engine.stageTrapCooldown);
-    trapButton.innerHTML = `<span class="sb-key trap-key">E</span>${cooldown ? `${trap.label} · ${cooldown}s` : trap.label}`;
+    const tp = engine.stageTrapPosition;
+    const inKillZone = !cooldown && !engine.ended && !!tp && engine.enemies.some(e =>
+      e.hp > 0 && e.charmTimer <= 0 && Math.hypot(e.x - tp.x * 0.72, e.z - tp.z * 0.72) <= 8.5
+    );
+    trapButton.classList.toggle('trap-kill-ready', inKillZone);
+    trapButton.innerHTML = `<span class="sb-key trap-key">E</span>${cooldown ? `${trap.label} · ${cooldown}s` : inKillZone ? `${trap.label}·绝杀!` : trap.label}`;
     trapButton.title = `${trap.name}（快捷键 E）`;
   }
   syncFortressHud();
@@ -2455,12 +2462,18 @@ function openResultModal(
     ? `守住王城，拔除 ${stats.campsDestroyed} 座敌营，关隘安然无恙！`
     : `${waveProgress} · 速往变法科技馆强军再战！`;
 
-  // Rank promotion decree banner (surface hidden rank-ups!)
+  // Rank promotion decree & next-milestone retention hook!
   const rankUpEl = document.getElementById('result-rank-up');
   if (rankUpEl) {
     const promoted = extra && extra.afterRank.current.tier > extra.beforeRank.current.tier;
-    if (victory && promoted) {
+    const afterInfo = extra?.afterRank ?? getPlayerRank(meta);
+    if (victory && promoted && extra) {
       rankUpEl.textContent = `军功晋爵 · ${extra.beforeRank.current.name} → ${extra.afterRank.current.name}（永久攻击/刀币收益提升）`;
+      rankUpEl.classList.remove('hidden');
+      vibrateTap([16, 28, 22]);
+    } else if (afterInfo.next) {
+      const need = Math.max(1, afterInfo.next.meritRequired - afterInfo.merit);
+      rankUpEl.textContent = `晋爵进度 · ${afterInfo.current.name} → ${afterInfo.next.name}（${Math.round(afterInfo.progressPct)}% · 再获 ${need} 战功晋升）`;
       rankUpEl.classList.remove('hidden');
     } else {
       rankUpEl.classList.add('hidden');

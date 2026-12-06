@@ -4279,3 +4279,16 @@ body,
   border-color: rgba(212, 174, 96, 0.55);
   background: rgba(24, 36, 32, 0.88);
 }
+
+/* Fiery ambush-moment callout on Hangu Boulder / Stage Trap button */
+@keyframes trapKillPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 12px rgba(255, 130, 42, 0.65); }
+  50% { transform: scale(1.06); box-shadow: 0 0 22px rgba(255, 206, 84, 0.95); }
+}
+
+#btn-stage-trap.trap-kill-ready {
+  background: linear-gradient(135deg, #e04a1e, #f59c24);
+  border-color: #fff0a8;
+  color: #fffef4;
+  animation: trapKillPulse 0.95s ease-in-out infinite;
+}
