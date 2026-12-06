@@ -5047,3 +5047,116 @@ body,
 #rank-grid li.rank-locked {
   opacity: 0.68;
 }
+
+/* Wave 16 (226-Item Catalog Enrichment): Relic/Ach/Tech/Skin/Quest SVGs, Stat Chips, Stage Telemetry & Progress Bars */
+.catalog-icon-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.relic-svg-inline,
+.ach-svg-inline,
+.tech-svg-inline,
+.skin-svg-inline {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.relic-svg-icon,
+.ach-svg-icon,
+.tech-svg-icon { width: 19px; height: 19px; }
+.pc-icon .relic-svg-icon { width: 32px; height: 32px; margin: 0 auto; }
+.skin-svg-icon { width: 15px; height: 15px; margin-right: 4px; }
+
+.pull-card.pull-rare-glow,
+.codex-card.relic-high-tier {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 4px 20px rgba(255, 168, 52, 0.24);
+}
+
+.pull-card.pull-rare-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(90deg, transparent, rgba(255, 242, 196, 0.3), transparent);
+  pointer-events: none;
+  animation: cardSheenSweep 3.2s ease-in-out infinite;
+}
+
+.strat-role-tag {
+  font-style: normal;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 224, 130, 0.14);
+  color: #ffe284;
+}
+.strat-role-tag[data-tone="fire"] { background: rgba(255, 98, 42, 0.22); color: #ffb284; }
+.strat-role-tag[data-tone="scheme"] { background: rgba(92, 212, 255, 0.20); color: #9eeaff; }
+.strat-role-tag[data-tone="defense"] { background: rgba(92, 212, 148, 0.20); color: #a8ffd0; }
+.strat-role-tag[data-tone="economy"] { background: rgba(255, 214, 72, 0.22); color: #ffe88a; }
+.strat-role-tag[data-tone="siege"] { background: rgba(212, 128, 255, 0.20); color: #e2b8ff; }
+
+.allusion-chip-row,
+.stage-telem-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.allusion-stat-chip,
+.stage-telem-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(34, 42, 36, 0.85);
+  border: 1px solid rgba(226, 188, 108, 0.42);
+  color: #ffe599;
+}
+
+.stage-telem-pill.gold {
+  background: rgba(78, 52, 16, 0.85);
+  border-color: rgba(255, 214, 102, 0.68);
+}
+
+.tech-pip-row {
+  display: flex;
+  gap: 5px;
+  margin: 4px 0 6px;
+}
+
+.tech-pip {
+  width: 22px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(226, 188, 108, 0.28);
+}
+
+.tech-pip.filled {
+  background: linear-gradient(90deg, #e09c24, #ffe682);
+  border-color: #fff0b8;
+  box-shadow: 0 0 6px rgba(255, 210, 82, 0.55);
+}
+
+.ach-prog-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.48);
+  overflow: hidden;
+  margin: 5px 0;
+}
+
+.ach-prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d89424, #ffe47a);
+  transition: width 0.25s ease;
+}

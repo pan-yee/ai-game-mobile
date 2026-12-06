@@ -86,6 +86,16 @@ import {
   getWeaponSvg,
   renderRankSealSvg
 } from './game/warringIcons';
+import {
+  getAchievementSvg,
+  getAllusionStatChips,
+  getKeepSkinSvg,
+  getQuestSvg,
+  getRelicSvg,
+  getStageTelemetryPills,
+  getStratagemRoleBadge,
+  getTechSvg
+} from './game/warringCatalogMeta';
 import { ALLIED_CLASSES, ENEMY_ARCHETYPES, PAD_KIND_LIST } from './game/war3dEngine';
 
 let meta: MetaProgress = loadMeta();
@@ -1072,7 +1082,7 @@ function renderLobby(): void {
     btn.type = 'button';
     btn.className = `weapon-chip${active ? ' active' : ''}`;
     btn.disabled = !unlocked;
-    btn.textContent = `${unlocked ? (active ? '✦ ' : '🏯 ') : '🔒 '}${skin.name}`;
+    btn.innerHTML = `<span class="skin-svg-inline">${getKeepSkinSvg(skin.id)}</span>${unlocked ? (active ? '✦ ' : '') : '🔒 '}${skin.name}`;
     btn.title = unlocked ? skin.subtitle : skin.unlockHint;
     btn.addEventListener('click', () => {
       if (!unlocked) return;
@@ -2109,15 +2119,16 @@ function renderStratagemsModal(): void {
 
   for (const s of list) {
     const eqIdx = meta.equippedStratagems.indexOf(s.id);
+    const role = getStratagemRoleBadge(s.effectKind);
     const card = document.createElement('div');
     card.className = `codex-card${eqIdx >= 0 ? ' equipped' : ''}`;
     card.innerHTML = `
       <div class="cc-head">
         <span class="cc-title">${String(s.index).padStart(2, '0')} <span class="sb-svg-inline">${renderStratagemIconHtml(s.id, s.icon)}</span> ${s.name}</span>
-        <span class="cc-tag">${s.category}</span>
+        <span class="cc-tag">${s.category} · <em class="strat-role-tag" data-tone="${role.tone}">${role.label}</em></span>
       </div>
       <div class="cc-quote">“${s.quote}”</div>
-      <div class="cc-desc">${s.desc}</div>
+      <div class="cc-desc">${highlightStatNumbers(s.desc)}</div>
       <div class="cc-foot">
         <span>🪙 ${s.cost} · ⏱ ${s.cooldown}s</span>
         <button class="cc-equip-btn" type="button">
@@ -2213,6 +2224,7 @@ function renderAllusionsModal(): void {
     card.className = `codex-card${isUnlocked ? ' unlocked' : ' locked'}`;
     card.dataset.rarity = a.rarity;
     card.dataset.rarityTier = getAllusionRarityTier(a.rarity);
+    const statChips = getAllusionStatChips(a.mod).map(c => `<span class="allusion-stat-chip">${c}</span>`).join('');
     card.innerHTML = `
       <div class="cc-head">
         <span class="cc-title">#${String(a.id).padStart(3, '0')} ${a.name}</span>
@@ -2220,6 +2232,7 @@ function renderAllusionsModal(): void {
       </div>
       <div class="cc-quote">${a.story}</div>
       <div class="cc-desc">${highlightStatNumbers(a.effectDesc)}</div>
+      ${statChips ? `<div class="allusion-chip-row">${statChips}</div>` : ''}
       <div class="cc-foot">
         <span>${bi.name}</span>
         <span>${isActive ? '✦ 本局生效' : isUnlocked ? '✓ 已收录' : '待局内抽取'}</span>
@@ -2268,6 +2281,7 @@ function openDraftModal(choices: WarringAllusion[]): void {
     btn.style.setProperty('--card-delay', `${(idx * 0.08).toFixed(2)}s`);
     const nextCount = curCount + 1;
     const unlockHint = nextCount === 2 ? `✦ 激活小羁绊：${bi.synergy2}` : nextCount === 3 ? `✦ 激活羁绊：${bi.synergy3}` : nextCount === 6 ? `✦ 激活终极羁绊：${bi.synergy6}` : '';
+    const draftChips = getAllusionStatChips(a.mod).map(c => `<span class="allusion-stat-chip">${c}</span>`).join('');
     btn.innerHTML = `
       <div class="cc-head">
         <span class="badge-pill gold"><span class="bond-svg-inline">${getBondSvg(a.bond)}</span>${bi.name} (${curCount}→${nextCount})</span>
@@ -2275,6 +2289,7 @@ function openDraftModal(choices: WarringAllusion[]): void {
       </div>
       <h3>#${String(a.id).padStart(3, '0')} ${a.name}</h3>
       <div class="draft-story">${a.story}</div>
+      ${draftChips ? `<div class="allusion-chip-row">${draftChips}</div>` : ''}
       <div class="draft-effect">${highlightStatNumbers(a.effectDesc)}${unlockHint ? `<div class="draft-bond-unlock">${unlockHint}</div>` : ''}</div>
     `;
     btn.addEventListener('click', () => choose(a));
@@ -2323,11 +2338,13 @@ function renderTechModal(): void {
     const cost = getTechCost(cfg.baseCost, lv);
     const item = document.createElement('div');
     item.className = 'tech-item';
+    const pips = Array.from({ length: cfg.maxLevel }, (_, idx) => `<span class="tech-pip${idx < lv ? ' filled' : ''}"></span>`).join('');
     item.innerHTML = `
-      <h3>${cfg.icon} ${cfg.name} (Lv.${lv}/${cfg.maxLevel})</h3>
-      <p>${cfg.desc}</p>
+      <h3 class="catalog-icon-head"><span class="tech-svg-inline">${getTechSvg(cfg.key)}</span>${cfg.name} (Lv.${lv}/${cfg.maxLevel})</h3>
+      <div class="tech-pip-row" aria-hidden="true">${pips}</div>
+      <p>${highlightStatNumbers(cfg.desc)}</p>
       <button class="tech-buy-btn" type="button" ${maxed || meta.jade < cost ? 'disabled' : ''}>
-        ${maxed ? '✅ 已达最高级' : `研习升级 · 🪙 ${cost} 和氏璧`}
+        ${maxed ? '✦ 已达最高级' : `研习升级 · ${cost} 和氏璧`}
       </button>
     `;
     item.querySelector('button')!.addEventListener('click', () => {
@@ -2374,6 +2391,7 @@ function openCampaignsModal(): void {
     const card = document.createElement('div');
     card.className = `codex-card${selectedLevel === st.id ? ' equipped' : ''}${locked ? ' locked' : ''}`;
     const intel = getStageTacticalIntel(st);
+    const telem = getStageTelemetryPills(st);
     card.innerHTML = `
       <div class="cc-head">
         <span class="cc-title"><span class="biome-svg-inline">${intel.biomeSvg}</span>第${String(st.id).padStart(2, '0')}关 · ${st.name}</span>
@@ -2381,6 +2399,12 @@ function openCampaignsModal(): void {
       </div>
       <div class="cc-quote">${st.eraYear} · 统帅 Boss：${st.bossName} · 荐战力 ${getRecommendedPower(st.id)}</div>
       <div class="cc-desc">${st.subtitle}</div>
+      <div class="stage-telem-row">
+        <span class="stage-telem-pill">${telem.startGoldLabel}</span>
+        <span class="stage-telem-pill gold">${telem.rewardJadeLabel}</span>
+        <span class="stage-telem-pill">${telem.highGroundLabel}</span>
+        <span class="stage-telem-pill">${telem.garrisonLabel}</span>
+      </div>
       <div class="stage-intel-tip"><span>军情：${intel.tacticalTip}</span><span class="stage-intel-counter">推荐计策：${intel.counterStratagem}</span></div>
       <div class="cc-foot">
         <span>⛺ ${st.camps.length}敌营 · 🪙 赏${st.rewardJade} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>
@@ -2542,12 +2566,12 @@ function openRelicsModal(lastPulls?: PullResult[]): void {
     tray.innerHTML = '';
     for (const r of lastPulls) {
       const card = document.createElement('div');
-      card.className = 'pull-card';
+      card.className = `pull-card${r.relic.rarity === '传国' || r.relic.rarity === '绝世' ? ' pull-rare-glow' : ''}`;
       card.style.borderColor = r.relic.color;
       card.innerHTML = `
-        <div class="pc-icon">${r.relic.icon}</div>
+        <div class="pc-icon">${getRelicSvg(r.relic.id)}</div>
         <div class="pc-name" style="color:${r.relic.color}">[${r.relic.rarity}] ${r.relic.name}</div>
-        <div class="pc-sub">${r.isNew ? '✨ 新获得 ★1' : r.refundJade > 0 ? `满星折返 +${r.refundJade}🪙` : `升星至 ★${r.newLevel}!`}</div>
+        <div class="pc-sub">${r.isNew ? '✦ 新获得 ★1' : r.refundJade > 0 ? `满星折返 +${r.refundJade}璧` : `升星至 ★${r.newLevel}!`}</div>
       `;
       tray.appendChild(card);
     }
@@ -2560,14 +2584,14 @@ function openRelicsModal(lastPulls?: PullResult[]): void {
   for (const r of WARRING_RELICS) {
     const lv = meta.relicLevels[r.id] || 0;
     const card = document.createElement('div');
-    card.className = `codex-card${lv > 0 ? ' unlocked' : ' locked'}`;
+    card.className = `codex-card${lv > 0 ? ' unlocked' : ' locked'}${r.rarity === '传国' || r.rarity === '绝世' ? ' relic-high-tier' : ''}`;
     if (lv > 0) card.style.borderColor = r.color;
     card.innerHTML = `
       <div class="cc-head">
-        <span class="cc-title">${r.icon} ${r.name}</span>
+        <span class="cc-title catalog-icon-head"><span class="relic-svg-inline">${getRelicSvg(r.id)}</span>${r.name}</span>
         <span class="cc-tag" style="color:${r.color}">${r.rarity}</span>
       </div>
-      <div class="cc-desc">${r.desc}</div>
+      <div class="cc-desc">${highlightStatNumbers(r.desc)}</div>
       <div class="cc-foot">
         <span>${lv > 0 ? '★'.repeat(lv) + '☆'.repeat(5 - lv) : '未收集'}</span>
         <span>${lv > 0 ? `当前生效 ×${lv}` : '寻宝获取'}</span>
@@ -2632,11 +2656,13 @@ function openQuestsModal(): void {
     const done = cur >= q.target;
     const item = document.createElement('div');
     item.className = 'tech-item';
+    const qPct = Math.min(100, Math.round((Math.min(cur, q.target) / Math.max(1, q.target)) * 100));
     item.innerHTML = `
-      <h3>${q.icon} ${q.title}</h3>
-      <p>进度：${Math.min(cur, q.target)} / ${q.target} ｜ 奖励：+${q.rewardJade}🪙 +${q.rewardTickets}🐅 +${q.activity}活跃</p>
+      <h3 class="catalog-icon-head"><span class="ach-svg-inline">${getQuestSvg(q.id)}</span>${q.title}</h3>
+      <div class="ach-prog-track"><div class="ach-prog-fill" style="width:${qPct}%"></div></div>
+      <p>进度：${Math.min(cur, q.target)} / ${q.target} ｜ 奖励：+${q.rewardJade}璧 +${q.rewardTickets}虎符 +${q.activity}活跃</p>
       <button class="tech-buy-btn" type="button" ${!done || claimed ? 'disabled' : ''}>
-        ${claimed ? '✅ 已领取' : done ? '🎁 领取悬赏' : '进行中'}
+        ${claimed ? '✓ 已领取' : done ? '✦ 领取悬赏' : '进行中'}
       </button>
     `;
     item.querySelector('button')!.addEventListener('click', () => {
@@ -2660,16 +2686,18 @@ function openAchievementsModal(): void {
     const done = current >= target;
     const card = document.createElement('div');
     card.className = `codex-card${done && !claimed ? ' equipped' : claimed ? ' unlocked' : ' locked'}`;
+    const aPct = Math.min(100, Math.round((Math.min(current, target) / Math.max(1, target)) * 100));
     card.innerHTML = `
       <div class="cc-head">
-        <span class="cc-title">${ach.icon} ${ach.title}</span>
-        <span class="cc-tag">🪙 +${ach.rewardJade}</span>
+        <span class="cc-title catalog-icon-head"><span class="ach-svg-inline">${getAchievementSvg(ach.id)}</span>${ach.title}</span>
+        <span class="cc-tag">+${ach.rewardJade} 璧</span>
       </div>
-      <div class="cc-desc">${ach.desc}</div>
+      <div class="cc-desc">${highlightStatNumbers(ach.desc)}</div>
+      <div class="ach-prog-track"><div class="ach-prog-fill" style="width:${aPct}%"></div></div>
       <div class="cc-foot">
         <span>进度：${Math.min(current, target)} / ${target}</span>
         <button class="cc-equip-btn" type="button" ${!done || claimed ? 'disabled' : ''}>
-          ${claimed ? '✅ 已领取' : done ? '🎁 领取和氏璧' : '未达成'}
+          ${claimed ? '✓ 已领取' : done ? '✦ 领取和氏璧' : '未达成'}
         </button>
       </div>
     `;
