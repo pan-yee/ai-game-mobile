@@ -2413,6 +2413,19 @@ function applyRestoredProgress(restored: MetaProgress): void {
   saveMeta(meta);
 }
 
+$('btn-copy-cloud-id').addEventListener('click', async () => {
+  const id = (cloudPlayerId.value || meta.playerId || '').trim();
+  if (!id) return;
+  try {
+    await navigator.clipboard.writeText(id);
+    cloudSaveStatus.textContent = '已复制云存档编号，换设备粘贴点「云端恢复」即可！';
+  } catch {
+    cloudPlayerId.focus();
+    cloudPlayerId.select();
+    cloudSaveStatus.textContent = '已选中云存档编号，请手动复制。';
+  }
+});
+
 cloudBackup.addEventListener('click', async () => {
   setCloudArchiveBusy(true);
   cloudSaveStatus.textContent = '正在备份…';
@@ -2794,7 +2807,7 @@ $<HTMLButtonElement>('btn-export-replay').addEventListener('click', () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `zhanguo-3d-v4.0.0-replay-w${engine.wave}.json`;
+  a.download = `zhanguo-3d-v4.1.0-replay-w${engine.wave}.json`;
   a.click();
   URL.revokeObjectURL(url);
 });

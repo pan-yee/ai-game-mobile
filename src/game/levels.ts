@@ -81,20 +81,54 @@ export function applyLevelSetting(stage: CampaignStage): CampaignStage {
   };
 }
 
+const TRAP_PRESETS: Readonly<Record<StageTrapSpec['id'], StageTrapSpec>> = {
+  hangu_boulders: { id: 'hangu_boulders', name: '高崖滚石', label: '🪨 放滚石', cooldown: 18, roadId: 'road_north' },
+  gudu_sluice: { id: 'gudu_sluice', name: '开闸水攻', label: '🌊 开闸水攻', cooldown: 20, roadId: 'road_north' },
+  road_caltrops: { id: 'road_caltrops', name: '设拒马', label: '🚧 设拒马', cooldown: 18 },
+  flare_signal: { id: 'flare_signal', name: '烽火照明', label: '🔥 烽火照明', cooldown: 20 },
+  hearth_overdrive: { id: 'hearth_overdrive', name: '燃炉驱寒', label: '🔥 燃炉驱寒', cooldown: 18 },
+  war_drum_rally: { id: 'war_drum_rally', name: '擂战鼓', label: '🥁 擂战鼓', cooldown: 20 }
+};
+
+function resolveChapterMechanic(stage: CampaignStage): { mechanic?: ChapterMechanic; stageTrap?: StageTrapSpec } | undefined {
+  if (chapterOne[stage.id]) return chapterOne[stage.id];
+  if (stage.id <= 10) return undefined;
+  const idx = ((stage.id - 1) % 10) + 1;
+  if (idx === 10) return { mechanic: 'coalition', stageTrap: TRAP_PRESETS.war_drum_rally };
+  if (stage.chapter === 2) {
+    if (idx === 1 || idx === 4 || idx === 7) return { stageTrap: TRAP_PRESETS.hangu_boulders };
+    if (idx === 2 || idx === 5 || idx === 8) return { mechanic: 'sappers', stageTrap: TRAP_PRESETS.road_caltrops };
+    return { mechanic: 'night_fog', stageTrap: TRAP_PRESETS.flare_signal };
+  }
+  if (stage.chapter === 3) {
+    if (idx === 3 || idx === 4 || idx === 6 || idx === 8) return { stageTrap: TRAP_PRESETS.gudu_sluice };
+    return { mechanic: 'frost_chill', stageTrap: TRAP_PRESETS.hearth_overdrive };
+  }
+  if (stage.chapter === 4) {
+    if (idx === 1 || idx === 4 || idx === 7) return { stageTrap: TRAP_PRESETS.gudu_sluice };
+    if (idx === 2 || idx === 5 || idx === 8) return { mechanic: 'night_fog', stageTrap: TRAP_PRESETS.flare_signal };
+    return { mechanic: 'sappers', stageTrap: TRAP_PRESETS.road_caltrops };
+  }
+  // Chapter 5: Imperial Xianyang siege rotation
+  if (idx === 1 || idx === 4 || idx === 7) return { mechanic: 'sappers', stageTrap: TRAP_PRESETS.road_caltrops };
+  if (idx === 2 || idx === 5 || idx === 8) return { mechanic: 'night_fog', stageTrap: TRAP_PRESETS.flare_signal };
+  return { mechanic: 'frost_chill', stageTrap: TRAP_PRESETS.hearth_overdrive };
+}
+
 function buildLevelScript(stage: CampaignStage): LevelNarrativeConfig {
   const script = handcrafted[stage.id];
   const { name } = stage;
   const milestone = milestones[stage.id];
   const voices = {
-    baiqi: { speaker: '白起', title: '秦军主将', portrait: './assets/general-baiqi.webp?v=4.0.0', tone: 'ally' },
-    sunbin: { speaker: '孙膑', title: '齐军军师', portrait: './assets/general-sunbin.webp?v=4.0.0', tone: 'ally' },
+    baiqi: { speaker: '白起', title: '秦军主将', portrait: './assets/general-baiqi.webp?v=4.1.0', tone: 'ally' },
+    sunbin: { speaker: '孙膑', title: '齐军军师', portrait: './assets/general-sunbin.webp?v=4.1.0', tone: 'ally' },
     advisor: { speaker: '军师', title: '中军参谋', portrait: './assets/dialogue-banner-seal.svg', tone: 'advisor' },
     enemy: { speaker: stage.bossName, title: '敌军统帅', portrait: './assets/dialogue-banner-seal.svg', tone: 'enemy' }
   } satisfies Record<Voice, Omit<DialogueLine, 'text'>>;
   const line = ([voice, text]: LineSpec): DialogueLine => ({ ...voices[voice], text });
   const milestoneOpening = milestone?.preBattle.map(([voice, text], index): LineSpec =>
     [voice, index === 0 ? `${stage.eraYear}·${name}，${stage.bossName}列阵。 ${text}` : text]);
-  const bespoke = chapterOne[stage.id];
+  const bespoke = resolveChapterMechanic(stage);
   const waves = script?.waves ?? [];
   const waveAlerts: Partial<Record<number, DialogueLine>> = {};
   for (const [index, wave] of waves.entries()) {

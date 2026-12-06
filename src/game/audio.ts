@@ -78,7 +78,7 @@ export class AudioSystem {
   playVoice(id: VoiceId): void {
     this.stopVoice();
     if (this.muted || typeof Audio === 'undefined') return;
-    const voice = new Audio(`./assets/voice/${id}.mp3?v=4.0.0`);
+    const voice = new Audio(`./assets/voice/${id}.mp3?v=4.1.0`);
     this.voiceEl = voice;
     voice.volume = this.settings.masterVolume * this.settings.sfxVolume;
     voice.play().catch(() => {});
@@ -102,7 +102,7 @@ export class AudioSystem {
     this.unlocked = true;
     this.ensureContext();
     if (!this.bgmEl && typeof Audio !== 'undefined') {
-      this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=4.0.0');
+      this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=4.1.0');
       this.bgmEl.loop = true;
       this.applySettings(this.settings);
     }

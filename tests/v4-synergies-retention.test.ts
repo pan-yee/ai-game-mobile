@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WAR_EDICTS, WAR_SYNERGIES, previewWarSynergy, type WarSynergyId } from '../src/game/edicts';
+import { LEVEL_SCRIPTS } from '../src/game/levels';
 import { formatVictoryPoster, getVictoryPosterShareText, renderVictoryPosterDataUrl } from '../src/game/posterCard';
 import { DAILY_QUESTS, claimDailyQuest, claimDailyQuestChest, countMilitaryRewards, recordDailyQuestProgress } from '../src/game/retention';
 import { DEFAULT_META, claimDailySupply, getTodayStr, loadMeta, nextCheckInDay } from '../src/game/storage';
@@ -260,5 +261,25 @@ describe('Military rewards and victory share', () => {
     expect(renderVictoryPosterDataUrl(data)).toBe('');
     vi.stubGlobal('document', { createElement: () => { throw new Error('Canvas blocked'); } });
     expect(renderVictoryPosterDataUrl(data)).toBe('');
+  });
+
+  it('assigns chapter-authentic interactive traps and mechanics across all 50 campaign stages', () => {
+    for (let id = 1; id <= 50; id++) {
+      const script = LEVEL_SCRIPTS[id];
+      expect(script, `stage ${id}`).toBeDefined();
+      if (id === 2) {
+        expect(script.supplyCut).toBeDefined();
+      } else {
+        expect(script.stageTrap, `stage ${id} should have an interactive stageTrap`).toBeDefined();
+      }
+      if (id % 10 === 0) {
+        expect(script.mechanic, `chapter finale stage ${id}`).toBe('coalition');
+        expect(script.stageTrap?.id).toBe('war_drum_rally');
+      }
+    }
+    expect(LEVEL_SCRIPTS[21].mechanic).toBe('frost_chill');
+    expect(LEVEL_SCRIPTS[23].stageTrap?.id).toBe('gudu_sluice');
+    expect(LEVEL_SCRIPTS[32].mechanic).toBe('night_fog');
+    expect(LEVEL_SCRIPTS[50].stageTrap?.id).toBe('war_drum_rally');
   });
 });
