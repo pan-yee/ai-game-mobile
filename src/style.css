@@ -4781,3 +4781,170 @@ body,
 .res-stat-box {
   animation: statBoxFadeUp 0.32s ease-out var(--stat-delay, 0s) both;
 }
+
+/* Wave 14 (20-Item Flagship Craft Pack): Lobby prestige, vector controls, smooth drawers & draft shimmer */
+.meta-svg-icon,
+.cmd-svg-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  vertical-align: -2px;
+}
+
+.meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: transform 90ms ease, filter 90ms ease;
+}
+
+.meta-chip:active,
+.btn-secondary:active {
+  transform: scale(0.94);
+}
+
+.game-title {
+  background: linear-gradient(180deg, #fff4cc 0%, #f0c45e 55%, #b87c24 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.55));
+}
+
+.general-card {
+  position: relative;
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.general-card:hover {
+  transform: translateY(-2px);
+}
+
+.general-card.selected::after {
+  content: '已选';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #e0a63a, #a86416);
+  color: #fff8de;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.stage-chip {
+  transition: transform 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.stage-chip.selected {
+  box-shadow: 0 0 14px rgba(245, 198, 86, 0.42), inset 0 0 10px rgba(255, 224, 130, 0.14);
+}
+
+@keyframes redDotBreathe {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(235, 58, 46, 0.65); }
+  50% { transform: scale(1.1); box-shadow: 0 0 0 5px rgba(235, 58, 46, 0); }
+}
+
+.red-dot:not(.hidden) {
+  animation: redDotBreathe 1.9s ease-in-out infinite;
+}
+
+#manual-command-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: transform 90ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+#manual-command-bar button[aria-pressed="true"] {
+  border-color: #ffe284;
+  background: linear-gradient(135deg, rgba(168, 96, 22, 0.92), rgba(102, 52, 16, 0.94));
+  color: #fff6d6;
+  box-shadow: 0 0 10px rgba(255, 198, 72, 0.42);
+}
+
+@keyframes drawerPopIn {
+  0% { opacity: 0; transform: translateY(8px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+#expand-drawer:not(.hidden),
+#armory-popover:not(.hidden),
+#pad-drawer:not(.hidden) {
+  animation: drawerPopIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes toastSlideIn {
+  0% { opacity: 0; transform: translateY(-6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+#battle-toast:not(.hidden) {
+  border-left: 3px solid #f0be58;
+  animation: toastSlideIn 0.22s ease-out;
+}
+
+#dialogue-banner:not(.hidden) {
+  animation: drawerPopIn 0.22s ease-out;
+}
+
+#dialogue-portrait {
+  border: 2px solid #e6ba62;
+  box-shadow: 0 0 0 2px rgba(32, 22, 12, 0.85), 0 3px 10px rgba(0, 0, 0, 0.48);
+}
+
+.cutin-banner {
+  box-shadow: 0 0 28px rgba(255, 178, 56, 0.32);
+}
+
+.cutin-title {
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.72), 0 0 14px rgba(255, 204, 82, 0.45);
+}
+
+@keyframes modalFadeIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes modalCardPop {
+  0% { opacity: 0; transform: translateY(10px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.modal-overlay:not(.hidden) {
+  backdrop-filter: blur(4px);
+  animation: modalFadeIn 0.16s ease-out;
+}
+
+.modal-overlay:not(.hidden) .modal-card {
+  animation: modalCardPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.draft-card {
+  position: relative;
+  overflow: hidden;
+  animation: statBoxFadeUp 0.28s ease-out var(--card-delay, 0s) both;
+}
+
+.draft-card[data-rarity="传说"] {
+  border-color: rgba(255, 214, 102, 0.84);
+  box-shadow: 0 6px 24px rgba(235, 168, 38, 0.26);
+}
+
+.draft-card[data-rarity="史诗"] {
+  border-color: rgba(212, 148, 255, 0.72);
+  box-shadow: 0 6px 22px rgba(154, 72, 224, 0.22);
+}
+
+.draft-card:is([data-rarity="传说"], [data-rarity="史诗"], .recommended)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 46%;
+  background: linear-gradient(90deg, transparent, rgba(255, 244, 200, 0.24), transparent);
+  pointer-events: none;
+  animation: cardSheenSweep 3.5s ease-in-out infinite;
+}

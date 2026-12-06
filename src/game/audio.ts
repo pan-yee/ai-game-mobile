@@ -351,6 +351,12 @@ export class AudioSystem {
       case 'ui':
         this.tone(ctx, 640, 860, 0.045, 'triangle', 0.06);
         break;
+      case 'draft_pick':
+        // Warm Warring States bronze chime pentatonic triad on roguelike card selection
+        this.tone(ctx, 523.25, 523.25, 0.14, 'triangle', 0.10);
+        this.tone(ctx, 659.25, 659.25, 0.16, 'triangle', 0.11, 0.055);
+        this.tone(ctx, 783.99, 1046.5, 0.24, 'sine', 0.12, 0.11);
+        break;
       case 'bolt':
         this.tone(ctx, 880, 320, 0.075, 'triangle', 0.06);
         break;

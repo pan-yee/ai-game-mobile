@@ -2813,6 +2813,9 @@ export class War3DScene {
       }
     }
     this.slashArcMesh.visible = swing > 0.15 && !['qin_crossbow', 'thunder_scroll', 'mohist_flame'].includes(this.engine.heroWeaponId);
+    if (this.slashArcMesh.visible && swing > 0.82 && this.frameNo % 2 === 0 && this.dustPuffs.length < 36) {
+      this.spawnHitSparks(hx + Math.sin(this.heroVisYaw) * 1.45, footing + 1.05, hz + Math.cos(this.heroVisYaw) * 1.45, 0xffe484, 2);
+    }
     this.slashArcMesh.position.set(0, 1.75, 0.25);
     const comboScale = 1 + Math.min(0.38, this.engine.killCombo * 0.025);
     this.slashArcMesh.scale.setScalar(comboScale);
@@ -3131,6 +3134,8 @@ export class War3DScene {
       vis.intactGroup.scale.y = camp.captured ? 1 : 1 + camp.hitFlash * 0.018;
       if (!camp.destroyed && !camp.captured && camp.hitFlash > 0.78 && this.frameNo % 3 === 0) {
         this.spawnHitSparks(camp.x, 1.4, camp.z, 0xff9a38, 3);
+      } else if (!camp.destroyed && !camp.captured && camp.hp / Math.max(1, camp.maxHp) < 0.45 && this.frameNo % 15 === 0 && this.dustPuffs.length < 34) {
+        this.spawnHitSparks(camp.x + (Math.random() - 0.5) * 1.6, 2.1, camp.z + (Math.random() - 0.5) * 1.6, 0xff7028, 1);
       }
       if (vis.occupation.visible !== camp.captured) {
         vis.occupation.visible = camp.captured;
@@ -3468,6 +3473,9 @@ export class War3DScene {
       rig.pennant.rotation.set(0, Math.sin(t * 17 + caravan.id) * 0.42, Math.cos(t * 13 + caravan.id) * 0.09);
       for (const wheel of rig.wheels) wheel.rotation.z = caravan.progress * -95;
       rig.horseLegs.forEach((leg, i) => { leg.rotation.x = Math.sin(t * 15 + i * 1.8) * 0.43; });
+      if ((this.frameNo + caravan.id) % 14 === 0 && this.dustPuffs.length < 34) {
+        this.spawnHitSparks(caravan.x, 0.55, caravan.z, 0xffe078, 1);
+      }
     }
     for (const [id, rig] of this.caravanVisuals) {
       if (present.has(id)) continue;
@@ -3999,9 +4007,25 @@ export class War3DScene {
       }
       g.position.set(ch.x, Math.sin(t * 4.5 + ch.id) * 0.14, ch.z);
       g.rotation.y = t * 1.4;
+      if ((this.frameNo + ch.id) % 22 === 0 && this.dustPuffs.length < 34) {
+        this.spawnHitSparks(ch.x, 0.9, ch.z, 0xffe478, 1);
+      }
     }
     for (const [id, m] of this.chestMeshes) {
       if (!alive.has(id)) {
+        const cx = m.position.x;
+        const cz = m.position.z;
+        this.spawnHitSparks(cx, 1.1, cz, 0xffe46b, 10);
+        const chestBeam = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.45, 0.95, 5.2, 14, 1, true),
+          new THREE.MeshBasicMaterial({
+            color: 0xffe478, transparent: true, opacity: 0.58,
+            depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+          })
+        );
+        chestBeam.position.set(cx, 2.6, cz);
+        this.scene.add(chestBeam);
+        this.ascensionBeams.push({ mesh: chestBeam, life: 0, maxLife: 0.62 });
         this.scene.remove(m);
         clearScenePropGroup(m);
         this.chestMeshes.delete(id);

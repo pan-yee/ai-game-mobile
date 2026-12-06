@@ -33,11 +33,11 @@
             <div class="meta-bar meta-primary">
               <button id="btn-lobby-leaderboard" class="meta-chip" type="button" aria-haspopup="dialog">🏆 全服榜</button>
               <button id="btn-open-ranks" class="meta-chip rank-plaque" type="button" aria-controls="modal-ranks">🎖️ 公士</button>
-              <div class="meta-chip power">⚔️ 战力 <strong id="meta-power">1060</strong></div>
-              <div class="meta-chip">🪙 和氏璧 <strong id="meta-jade">150</strong></div>
+              <div class="meta-chip power"><svg class="meta-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 14.5L13.5 4.5M10.5 4H14V7.5M14.5 14.5L4.5 4.5M7.5 4H4V7.5"/></svg> 战力 <strong id="meta-power">1060</strong></div>
+              <div class="meta-chip"><svg class="coin-svg-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="#eab338" stroke="#fff0b0" stroke-width="1.3"/><rect x="6.5" y="6.5" width="5" height="5" rx="0.6" fill="#2c2214" stroke="#ffe58f" stroke-width="0.9"/></svg> 和氏璧 <strong id="meta-jade">150</strong></div>
               <div class="meta-chip">🐅 虎符 <strong id="meta-tickets">5</strong></div>
-              <button id="btn-open-settings" class="meta-chip meta-icon" type="button" aria-controls="modal-settings" aria-label="设置" title="设置">⚙️</button>
-              <button id="btn-open-save" class="meta-chip meta-icon" type="button" aria-controls="modal-save-transfer" aria-label="存档" title="存档">💾</button>
+              <button id="btn-open-settings" class="meta-chip meta-icon" type="button" aria-controls="modal-settings" aria-label="设置" title="设置"><svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="3"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"/></svg></button>
+              <button id="btn-open-save" class="meta-chip meta-icon" type="button" aria-controls="modal-save-transfer" aria-label="存档" title="存档"><svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h9.5L16.5 6.5V16.5H4V3.5Z"/><path d="M7 3.5v4.5h5.5V3.5M6.5 16.5v-5h7v5"/></svg></button>
             </div>
             <div class="meta-bar meta-utility">
               <button id="btn-open-quests" class="meta-chip has-dot" aria-haspopup="dialog" aria-controls="quests-modal" type="button">
@@ -350,10 +350,10 @@
             </div>
           </section>
           <div id="manual-command-bar" class="hidden" role="group" aria-label="手动指挥">
-            <button type="button" data-manual-stance="follow" aria-pressed="true">🚩 随我冲锋</button>
-            <button type="button" data-manual-stance="defend" aria-pressed="false">🛡️ 固守本城</button>
-            <button type="button" data-manual-stance="assault" aria-pressed="false">⚔️ 全军破城</button>
-            <button type="button" id="btn-return-auto">⚑ 切回自动</button>
+            <button type="button" data-manual-stance="follow" aria-pressed="true"><svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15V3.5h9.5L11.5 7l2 3.5H4"/></svg> 随我冲锋</button>
+            <button type="button" data-manual-stance="defend" aria-pressed="false"><svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5L14.5 5v4.5c0 3.3-2.2 5.6-5.5 6.5-3.3-.9-5.5-3.2-5.5-6.5V5L9 2.5Z"/></svg> 固守本城</button>
+            <button type="button" data-manual-stance="assault" aria-pressed="false"><svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 14.5L13.5 4.5M10.5 4H14V7.5M14.5 14.5L4.5 4.5M7.5 4H4V7.5"/></svg> 全军破城</button>
+            <button type="button" id="btn-return-auto"><svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9a5.5 5.5 0 0 1 9.5-3.7L14.5 7M14.5 9a5.5 5.5 0 0 1-9.5 3.7L3.5 11"/></svg> 切回自动</button>
           </div>
           <div id="armory-popover" class="hidden" role="group" aria-label="军备">
             <div class="armory-actions">
@@ -369,14 +369,14 @@
               </button>
               <button id="btn-battle-weapon" type="button" class="guide-link battle-weapon-badge" aria-label="切换主公神兵">神兵</button>
               <button id="btn-toggle-grid" class="hud-icon-btn" type="button" title="显示战场高程网格">
-                ⛰️ 高程
+                <svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 14L7 6l3.5 5 2.5-3.5L15.5 14H2.5Z"/></svg> 高程
               </button>
               <button id="btn-quality" class="hud-icon-btn" type="button" title="切换高清/省电画质">
-                ✨高清
+                <svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 2.5L10.8 7.2L15.5 9L10.8 10.8L9 15.5L7.2 10.8L2.5 9L7.2 7.2L9 2.5Z"/></svg> 高清
               </button>
-              <button id="btn-camera-mode" class="hud-icon-btn" type="button" aria-pressed="false" title="切换透视与等距视角">📽️ 透视</button>
-              <button id="btn-mute" class="hud-icon-btn" type="button" title="开关声音">🔊</button>
-              <button id="btn-back-lobby" class="hud-icon-btn" type="button" title="返回主营" aria-label="返回主营">🏠</button>
+              <button id="btn-camera-mode" class="hud-icon-btn" type="button" aria-pressed="false" title="切换透视与等距视角"><svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5" width="9" height="8" rx="1.5"/><path d="M11.5 7.5L15.5 5.5v7l-4-2"/></svg> 透视</button>
+              <button id="btn-mute" class="hud-icon-btn" type="button" title="开关声音" aria-label="开关声音"><svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l4-3v10l-4-3H3V7Z"/><path d="M13 6.5a3.5 3.5 0 0 1 0 5"/></svg></button>
+              <button id="btn-back-lobby" class="hud-icon-btn" type="button" title="返回主营" aria-label="返回主营"><svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5L9 3.5l6 5M4.5 7.5V15h9V7.5"/></svg></button>
             </div>
             <nav class="tactic-tabs" aria-label="计策类别">
               <button class="tactic-tab" type="button" data-tactic-tab="siege">⚔️ 攻城计</button>

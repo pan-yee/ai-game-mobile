@@ -1341,7 +1341,10 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
   sc.setRank(getPlayerRank(meta).current);
   sc.setGraphicsQuality(meta.graphicsQuality);
   sc.applyKeepSkin(meta.keepSkin ?? 'qin_imperial');
-  btnArmoryQuality.textContent = btnQualityEl.textContent = meta.graphicsQuality === 'high' ? '✨高清' : '🔋省电';
+  const qualityHtml = meta.graphicsQuality === 'high'
+    ? `<svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 2.5L10.8 7.2L15.5 9L10.8 10.8L9 15.5L7.2 10.8L2.5 9L7.2 7.2L9 2.5Z"/></svg> 高清`
+    : `<svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5.5" width="10" height="7" rx="1.2"/><path d="M13 8v2M6.5 9h3"/></svg> 省电`;
+  btnArmoryQuality.innerHTML = btnQualityEl.innerHTML = qualityHtml;
   if (needsRebuild) sc.rebuildWorldHooks();
   sc.resize();
   if (level === 1 && activeMode === 'campaign') sc.startIntroSweep();
@@ -2284,6 +2287,8 @@ function openDraftModal(choices: WarringAllusion[]): void {
 
   const choose = (a: WarringAllusion) => {
     clearDraftAutoTimer();
+    audio.play('draft_pick');
+    vibrateTap(14);
     engine.pickAllusion(a.id);
     saveMeta(meta);
     modalDraft.classList.add('hidden');
@@ -2298,6 +2303,8 @@ function openDraftModal(choices: WarringAllusion[]): void {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `draft-card${isRec ? ' recommended' : ''}`;
+    btn.dataset.rarity = a.rarity;
+    btn.style.setProperty('--card-delay', `${(idx * 0.08).toFixed(2)}s`);
     const nextCount = curCount + 1;
     const unlockHint = nextCount === 2 ? `🔥 激活小羁绊：${bi.synergy2}` : nextCount === 3 ? `🔥 激活羁绊：${bi.synergy3}` : nextCount === 6 ? `👑 激活终极羁绊：${bi.synergy6}` : '';
     btn.innerHTML = `
@@ -2970,6 +2977,13 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (e.code === 'Escape') {
+    const openClosableModal = document.querySelector<HTMLElement>('.modal-overlay:not(.hidden) .modal-close');
+    if (openClosableModal) {
+      openClosableModal.click();
+      return;
+    }
+  }
   const target = e.target instanceof HTMLElement ? e.target : undefined;
   if (!inBattle || engine.ended || fieldGuide.open || edictModal.open ||
       isBattleTypingTarget(target?.tagName, target?.isContentEditable) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -3364,7 +3378,10 @@ btnHeroUlt.addEventListener('click', () => {
 btnQualityEl.addEventListener('click', () => {
   meta.graphicsQuality = meta.graphicsQuality === 'high' ? 'eco' : 'high';
   saveMeta(meta);
-  btnArmoryQuality.textContent = btnQualityEl.textContent = meta.graphicsQuality === 'high' ? '✨高清' : '🔋省电';
+  const qualityHtml = meta.graphicsQuality === 'high'
+    ? `<svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 2.5L10.8 7.2L15.5 9L10.8 10.8L9 15.5L7.2 10.8L2.5 9L7.2 7.2L9 2.5Z"/></svg> 高清`
+    : `<svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5.5" width="10" height="7" rx="1.2"/><path d="M13 8v2M6.5 9h3"/></svg> 省电`;
+  btnArmoryQuality.innerHTML = btnQualityEl.innerHTML = qualityHtml;
   scene3d?.setGraphicsQuality(meta.graphicsQuality);
   audio.play('ui');
   showToast('画质切换', meta.graphicsQuality === 'high' ? '已切换至【高清画质 + 3D 天气粒子】' : '已切换至【省电流畅模式】');
@@ -3495,7 +3512,11 @@ for (const key of flagKeys) {
 
 $<HTMLButtonElement>('btn-mute').addEventListener('click', (e) => {
   const muted = audio.toggleMute();
-  (e.currentTarget as HTMLButtonElement).textContent = muted ? '🔇' : '🔊';
+  const btn = e.currentTarget as HTMLButtonElement;
+  btn.innerHTML = muted
+    ? `<svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l4-3v10l-4-3H3V7Z"/><path d="M12.5 7l3 4m0-4l-3 4"/></svg>`
+    : `<svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l4-3v10l-4-3H3V7Z"/><path d="M13 6.5a3.5 3.5 0 0 1 0 5"/></svg>`;
+  btn.setAttribute('aria-pressed', String(muted));
 });
 
 $<HTMLButtonElement>('btn-back-lobby').addEventListener('click', returnToLobby);
@@ -3571,7 +3592,9 @@ function forgeWeapons(): boolean {
 
 function toggleCameraMode(): ReturnType<War3DScene['toggleCameraMode']> {
   const mode = scene3d?.toggleCameraMode() ?? 'ortho';
-  cameraModeButton.textContent = mode === 'perspective' ? '📐 等距' : '📽️ 透视';
+  cameraModeButton.innerHTML = mode === 'perspective'
+    ? `<svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 13.5L9 4.5l6 9H3Z"/></svg> 等距`
+    : `<svg class="cmd-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5" width="9" height="8" rx="1.5"/><path d="M11.5 7.5L15.5 5.5v7l-4-2"/></svg> 透视`;
   cameraModeButton.setAttribute('aria-pressed', String(mode === 'perspective'));
   return mode;
 }
