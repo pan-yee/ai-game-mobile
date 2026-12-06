@@ -97,15 +97,17 @@ export class SoldierBatcher {
     geo.applyMatrix4(m);
 
     const mat = sourceMat.clone();
-    mat.envMapIntensity = 1.25;
-    mat.roughness = Math.min(mat.roughness ?? 0.8, 0.72);
+    mat.color.setHex(0xffffff);
+    mat.envMapIntensity = 1.45;
+    mat.metalness = Math.min(mat.metalness ?? 0.35, 0.28);
+    mat.roughness = Math.min(mat.roughness ?? 0.75, 0.65);
     mat.onBeforeCompile = shader => {
       shader.vertexShader = shader.vertexShader
         .replace('#include <color_pars_vertex>', `#include <color_pars_vertex>
           attribute vec2 soldierEffect;
           varying vec2 vSoldierEffect;
           varying vec3 vFactionTint;`)
-        .replace('#include <color_vertex>', `#include <color_vertex>
+        .replace('#include <color_vertex>', `
           vSoldierEffect = soldierEffect;
           #ifdef USE_INSTANCING_COLOR
             vFactionTint = instanceColor;
@@ -117,10 +119,10 @@ export class SoldierBatcher {
           varying vec2 vSoldierEffect;
           varying vec3 vFactionTint;`)
         .replace('#include <color_fragment>', `
-          #include <color_fragment>
           float dither = fract(dot(floor(gl_FragCoord.xy), vec2(0.75487766, 0.56984029)));
           if (dither > vSoldierEffect.y) discard;
-          diffuseColor.rgb *= mix(vec3(1.0), vFactionTint * 1.18, 0.36);
+          vec3 liftTint = clamp(vFactionTint * 1.45 + vec3(0.28), 0.35, 1.35);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * liftTint, 0.34);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vSoldierEffect.x);`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           totalEmissiveRadiance += vec3(0.85) * vSoldierEffect.x;`);
