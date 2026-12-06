@@ -138,7 +138,55 @@ function renderStratagemIconHtml(id: string, fallback: string): string {
       <circle cx="14" cy="14.5" r="2.2" fill="#e04632" stroke="#ffe082" stroke-width="1.1"/>
     </svg>`;
   }
+  if (id === 'siege_fire_oxen') {
+    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path d="M5.5 8.5C6.5 13 9.5 14.5 14 14.5C18.5 14.5 21.5 13 22.5 8.5C21 10.6 18.8 11.4 14 11.4C9.2 11.4 7 10.6 5.5 8.5Z" fill="#ffe07a" stroke="#fff2b8" stroke-width="1.1" stroke-linejoin="round"/>
+      <path d="M9.5 14.2L11 22.2L14 23.8L17 22.2L18.5 14.2H9.5Z" fill="#d94524" stroke="#ffb84d" stroke-width="1.2" stroke-linejoin="round"/>
+      <circle cx="11.6" cy="17.2" r="1.2" fill="#fff5b8"/><circle cx="16.4" cy="17.2" r="1.2" fill="#fff5b8"/>
+    </svg>`;
+  }
+  if (id === 'siege_ladders') {
+    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path d="M9.5 23.5L13.5 4.5M18.5 23.5L19.5 4.5" stroke="#e4b668" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M10.4 19.5H18.7M11.3 15H19M12.2 10.5H19.2M13 6.5H19.4" stroke="#ffe599" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (id === 'siege_fire_rain') {
+    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path d="M8.5 14.5L15 5.5M14.5 19.5L22.5 8.5M5.5 19.5L10.5 12.5" stroke="#ff9640" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="8" cy="15.2" r="2.6" fill="#ff5a24" stroke="#ffe07a" stroke-width="1.1"/>
+      <circle cx="14.2" cy="20.2" r="3.1" fill="#ff5a24" stroke="#ffe07a" stroke-width="1.2"/>
+      <circle cx="20" cy="16.5" r="2.2" fill="#ff7828" stroke="#ffe07a" stroke-width="1"/>
+    </svg>`;
+  }
+  if (id === 'siege_flood') {
+    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path d="M4.5 16.5C8 10 13.5 7 18.5 10.5C15.8 11.2 14.8 13.2 16.4 15.2C18.5 17.5 22 16 23.5 14.5C22.2 19.8 17.8 22.5 12.5 22.5C8.2 22.5 5.5 20 4.5 16.5Z" fill="#46b8e8" stroke="#c8f2ff" stroke-width="1.2" stroke-linejoin="round"/>
+    </svg>`;
+  }
   return fallback;
+}
+
+function renderHeroUltIconHtml(generalId: GeneralId): string {
+  if (generalId === 'sunbin') {
+    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <rect x="6" y="6.5" width="16" height="15" rx="2.5" fill="#2c5e72" stroke="#8be4ff" stroke-width="1.4"/>
+      <path d="M15.5 8.5L10.8 15H14.5L12.5 20.5L17.8 13.5H14.2L15.5 8.5Z" fill="#ffe678"/>
+    </svg>`;
+  }
+  if (generalId === 'limu') {
+    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path d="M6 22L21.5 6.5" stroke="#ffe07a" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M17.5 5.5L23.5 4.5L22.5 10.5L19.5 8.5Z" fill="#fff3c4" stroke="#ffd05c" stroke-width="1.1"/>
+      <path d="M7.5 13C11.5 11.5 15.5 13 18.5 16.5" stroke="#7de0f5" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>`;
+  }
+  // Bai Qi: blazing crimson-gold Qin crescent halberd (replaces plain blood drop emoji!)
+  return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+    <path d="M7 22.5L20 9.5" stroke="#ffd878" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M13 6C18.5 5.5 22.5 9.5 22 15C20 12.2 17.2 10.2 13 10.5V6Z" fill="#fff2c2" stroke="#ffb84d" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M18.5 5.5L23 4.5L22 9" stroke="#ff5c38" stroke-width="1.6" stroke-linecap="round"/>
+  </svg>`;
 }
 
 function spawnHudCoinFly(count = 3): void {
@@ -1193,7 +1241,7 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
     : activeMode === 'endless' ? '无尽烽火' : '第' + engine.stage.id + '关';
   hudStagePill.title = engine.stage.name + ' · ' + BATTLE_ROLE_LABELS[engine.stage.battleRole];
   const gProf = GENERAL_PROFILES[selectedGeneral];
-  ultIconEl.textContent = gProf.ultimateIcon;
+  ultIconEl.innerHTML = renderHeroUltIconHtml(selectedGeneral);
   ultNameEl.textContent = gProf.ultimateName;
   ultCutinPortrait.src = gProf.portrait;
   const needsRebuild = scene3d !== null;
@@ -1953,7 +2001,7 @@ function renderStratagemsModal(): void {
     card.className = `codex-card${eqIdx >= 0 ? ' equipped' : ''}`;
     card.innerHTML = `
       <div class="cc-head">
-        <span class="cc-title">${String(s.index).padStart(2, '0')} ${s.icon} ${s.name}</span>
+        <span class="cc-title">${String(s.index).padStart(2, '0')} <span class="sb-svg-inline">${renderStratagemIconHtml(s.id, s.icon)}</span> ${s.name}</span>
         <span class="cc-tag">${s.category}</span>
       </div>
       <div class="cc-quote">“${s.quote}”</div>

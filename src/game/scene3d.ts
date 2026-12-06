@@ -256,6 +256,7 @@ interface PadVisual {
   frame: THREE.Mesh;
   progressFill: THREE.Mesh;
   upgradeBeacon: THREE.Mesh;
+  auraRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   structure: THREE.Group;
   turretHead: THREE.Object3D | null;
   beaconLight?: THREE.PointLight;
@@ -2137,6 +2138,18 @@ export class War3DScene {
       upgradeBeacon.visible = false;
       group.add(upgradeBeacon);
 
+      const auraRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.90, 1.0, 32),
+        new THREE.MeshBasicMaterial({
+          color: 0xffa63d, transparent: true, opacity: 0.22,
+          depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+        })
+      );
+      auraRing.rotation.x = -Math.PI / 2;
+      auraRing.position.y = 0.06;
+      auraRing.visible = false;
+      group.add(auraRing);
+
       // Clickable world-space pad tag!
       const labelEl = document.createElement('div');
       labelEl.className = 'world-pad-tag';
@@ -2158,6 +2171,7 @@ export class War3DScene {
         frame,
         progressFill,
         upgradeBeacon,
+        auraRing,
         structure,
         turretHead: null,
         animatedProps: [],
@@ -2991,6 +3005,24 @@ export class War3DScene {
         const baseY = vis.hillH + (pad.kind === 'farm' ? 2.2 : 3.45 + pad.level * 0.35);
         vis.upgradeBeacon.position.y = baseY + Math.sin(t * 5.2 + pad.gy) * 0.22;
         vis.upgradeBeacon.rotation.y = t * 2.8;
+      }
+      // Subtle 3D support aura rings: Beacon burn/slow field when enemies enter, Farm golden harvest ring on tax ticks
+      if (pad.kind === 'beacon' && !isSelected) {
+        const beaconActive = this.engine.enemies.some(e => e.hp > 0 && Math.hypot(e.x - pad.x, e.z - pad.z) <= 7.8);
+        vis.auraRing.visible = beaconActive;
+        if (beaconActive) {
+          vis.auraRing.material.color.setHex(0xff7838);
+          vis.auraRing.scale.setScalar(6.8 + Math.sin(t * 4.5 + pad.gx) * 0.22);
+          vis.auraRing.material.opacity = 0.14 + 0.06 * (0.5 + 0.5 * Math.sin(t * 5.2));
+        }
+      } else if (pad.kind === 'farm' && this.keepPopTimer > 0 && !isSelected) {
+        vis.auraRing.visible = true;
+        const u = 1 - this.keepPopTimer / 0.28;
+        vis.auraRing.material.color.setHex(0xffe066);
+        vis.auraRing.scale.setScalar(1.6 + u * 1.4);
+        vis.auraRing.material.opacity = 0.38 * (1 - u);
+      } else {
+        vis.auraRing.visible = false;
       }
 
       vis.progressFill.visible = pad.standProgress > 0.02;

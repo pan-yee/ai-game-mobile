@@ -4109,6 +4109,7 @@ body,
   background: linear-gradient(145deg, rgba(176, 32, 22, 0.92), rgba(112, 18, 14, 0.94));
   color: #ffebd2;
   font-size: 14px;
+  animation: victorySealStamp 0.42s cubic-bezier(0.22, 1.28, 0.4, 1) forwards;
   font-weight: 900;
   letter-spacing: 1px;
   box-shadow: 0 4px 14px rgba(192, 42, 28, 0.5), inset 0 0 0 1px rgba(255, 214, 160, 0.35);
@@ -4353,6 +4354,17 @@ body,
   display: block;
   margin: 0 auto;
   filter: drop-shadow(0 1px 4px rgba(100, 212, 245, 0.45));
+}
+
+.sb-svg-inline {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.sb-svg-inline .sb-svg-icon {
+  width: 18px;
+  height: 18px;
+  margin: 0 2px;
 }
 
 .stat-hl {
