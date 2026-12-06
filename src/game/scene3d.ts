@@ -8,13 +8,18 @@ import {
   gridToWorld,
   PAD_CONFIGS,
   VICTORY_HOLD_SECONDS,
+  DEATH_TOPPLE_SECONDS,
+  ENEMY_CORPSE_CAPACITY,
+  type AllyUnitClass,
+  type EnemyArchetype,
   type BuildPad,
   type GeneralId,
   type ShoutEvent,
   type EnemyUnit,
   type War3DEngine
 } from './war3dEngine.ts';
-import { getBridgeSurfaceHeight, isPointInWater } from './waterNav.ts';
+import { SoldierBatcher, isRegularSoldier } from './soldierBatch3d';
+import { getBridgeSurfaceHeight, isPointInWater, resolveWaterStep } from './waterNav.ts';
 import type { GraphicsQuality } from './storage.ts';
 import { hasGoldenRankInsignia } from './ranks20';
 import {
@@ -37,6 +42,49 @@ export interface Scene3DHandlers {
   onGroundTap: (worldX: number, worldZ: number) => void;
   onSelectCamp: (campId: string) => void;
   onCoinCombo: (count: number) => void;
+}
+
+type SculptedModel = `hero-${GeneralId}` | 'boss-general' | 'keep-qin';
+const modelCache = new Map<SculptedModel, Promise<THREE.Group>>();
+
+async function cloneModel(id: SculptedModel): Promise<THREE.Group> {
+  let pending = modelCache.get(id);
+  if (!pending) {
+    pending = import('three/addons/loaders/GLTFLoader.js')
+      .then(({ GLTFLoader }) => new GLTFLoader().loadAsync(`./assets/models/${id}.glb?v=3.2.0`))
+      .then(({ scene }) => {
+        scene.traverse(node => {
+          if (!(node instanceof THREE.Mesh)) return;
+          node.castShadow = node.receiveShadow = true;
+          node.userData.sharedResources = true;
+        });
+        return scene;
+      })
+      .catch(error => {
+        modelCache.delete(id);
+        throw error;
+      });
+    modelCache.set(id, pending);
+  }
+  const clone = (await pending).clone();
+  clone.name = `${id}-glb`;
+  return clone;
+}
+
+function bindMount(model: THREE.Group) {
+  const legs = ['LegFL', 'LegFR', 'LegBL', 'LegBR'].map(name => model.getObjectByName(name));
+  const cloak = model.getObjectByName('HeroCloak');
+  const arm = model.getObjectByName('WeaponArm');
+  const horse = model.getObjectByName('HorseBody');
+  if (!cloak || !arm || !horse || !legs.every(leg => leg !== undefined)) return;
+  const pivot = new THREE.Group();
+  const bounds = new THREE.Box3().setFromObject(cloak, true);
+  pivot.position.copy(cloak.parent!.worldToLocal(new THREE.Vector3(
+    (bounds.min.x + bounds.max.x) / 2, bounds.max.y, bounds.max.z
+  )));
+  cloak.parent!.add(pivot);
+  pivot.attach(cloak);
+  return { legs, cloak: pivot, arm, horse };
 }
 
 const CAM_OFFSET = new THREE.Vector3(16, 19, 16);
@@ -133,6 +181,7 @@ const bossCrimson = new THREE.Color(0xd4273e);
 const bossGold = new THREE.Color(0xffc458);
 
 interface EnemyVisual {
+  model?: ReturnType<typeof bindMount>;
   rig: UnitRig;
   meter: THREE.Group;
   hpBar: THREE.Mesh;
@@ -336,6 +385,14 @@ export class War3DScene {
   private targetUserZoom = 1;
   private siegeZoomMult = 1.0;
   private camYaw = HOME_CAM_YAW;
+  private readonly reducedMotion = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
+  private cinematicZoomTimer = 0;
+  private cinematicBlend = 0;
+  private readonly cinematicFocus = new THREE.Vector2();
+  private readonly corpseTimes = new Float64Array(ENEMY_CORPSE_CAPACITY).fill(-Infinity);
+  private readonly corpseAges = new Float32Array(ENEMY_CORPSE_CAPACITY);
+  private readonly troopShadow = new THREE.Object3D();
+  private readonly soldiers: SoldierBatcher;
   private camLookTarget = new THREE.Vector3(0, 0, 1.5);
   private lastRenderTime = performance.now();
 
@@ -343,7 +400,7 @@ export class War3DScene {
   private keepGroup = new THREE.Group();
   private animatedSceneProps: AnimatedSceneProp[] = [];
   private stageTrapBeacon?: THREE.Group;
-  private baiqiModel?: {
+  private heroModel?: {
     legs: THREE.Object3D[];
     cloak: THREE.Object3D;
     arm: THREE.Object3D;
@@ -437,6 +494,7 @@ export class War3DScene {
     this.handlers = handlers;
 
     this.scene = new THREE.Scene();
+    this.soldiers = new SoldierBatcher(this.scene);
     this.scene.background = new THREE.Color('#346a2e');
 
     this.siegeVfx = new SiegeVfxSystem(this.scene);
@@ -764,11 +822,11 @@ export class War3DScene {
       this.mountedHero.root.removeFromParent();
       clearScenePropGroup(this.mountedHero.root);
     }
-    this.baiqiModel = undefined;
+    this.heroModel = undefined;
     const hero = buildMountedWarringGeneral(this.engine.generalId);
     const fallback = hero.root.children.filter(child => child !== hero.flag.parent && child !== hero.auraRing);
-    if (this.engine.generalId === 'baiqi' && typeof window !== 'undefined') {
-      void this.loadBaiqiModel(hero, fallback).catch(() => {});
+    if (typeof window !== 'undefined') {
+      void this.loadHeroModel(this.engine.generalId, hero, fallback).catch(() => {});
     }
     this.mountedHero = hero;
     this.rankCrest = undefined;
@@ -833,34 +891,53 @@ export class War3DScene {
     this.scene.add(hero.root);
   }
 
-  private async loadBaiqiModel(hero: NonNullable<War3DScene['mountedHero']>, fallback: THREE.Object3D[]): Promise<void> {
-    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-    const { scene: model } = await new GLTFLoader().loadAsync('./assets/models/hero-baiqi.glb?v=3.1.0');
-    const legs = ['LegFL', 'LegFR', 'LegBL', 'LegBR'].map(name => model.getObjectByName(name));
-    const cloak = model.getObjectByName('HeroCloak');
-    const arm = model.getObjectByName('WeaponArm');
-    if (this.mountedHero !== hero || !cloak || !arm || !legs.every(leg => leg !== undefined)) {
-      clearScenePropGroup(model);
-      return;
-    }
+  private async loadHeroModel(general: GeneralId, hero: NonNullable<War3DScene['mountedHero']>, fallback: THREE.Object3D[]): Promise<void> {
+    const model = await cloneModel(`hero-${general}`);
+    if (this.mountedHero !== hero) return;
+    const rig = bindMount(model);
+    if (!rig) return;
     const fallbackBounds = new THREE.Box3().setFromObject(fallback[0], true);
-    const mount = model.getObjectByName('HorseBody')!;
-    const modelBounds = new THREE.Box3().setFromObject(mount, true);
-    const scale = (fallbackBounds.max.y - fallbackBounds.min.y) / modelBounds.max.y;
-    model.scale.setScalar(scale);
+    const horseBounds = new THREE.Box3().setFromObject(rig.horse, true);
+    model.scale.setScalar((fallbackBounds.max.y - fallbackBounds.min.y) / horseBounds.max.y);
     model.position.y = -new THREE.Box3().setFromObject(model, true).min.y;
-    model.name = 'hero-baiqi-glb';
-    model.traverse(node => {
-      if (node instanceof THREE.Mesh) node.castShadow = node.receiveShadow = true;
-    });
-    const cloakPivot = new THREE.Group();
-    cloakPivot.position.set(0, 1.66, -0.14);
-    model.add(cloakPivot);
-    cloak.position.sub(cloakPivot.position);
-    cloakPivot.add(cloak);
     for (const object of fallback) object.visible = false;
     hero.root.add(model);
-    this.baiqiModel = { legs, cloak: cloakPivot, arm };
+    this.heroModel = rig;
+  }
+
+  private async loadBossModel(id: number, visual: EnemyVisual): Promise<void> {
+    const model = await cloneModel('boss-general');
+    if (this.enemyVisuals.get(id) !== visual) return;
+    const rig = bindMount(model);
+    if (!rig) return;
+    const bounds = new THREE.Box3().setFromObject(model, true);
+    model.scale.setScalar(2.95 / (bounds.max.y - bounds.min.y));
+    model.position.y = -bounds.min.y * model.scale.y;
+    for (const child of visual.rig.root.children) {
+      if (child !== visual.aura && child !== visual.meter) child.visible = false;
+    }
+    visual.rig.root.add(model);
+    visual.model = rig;
+  }
+
+  private async loadKeepModel(keep: THREE.Group): Promise<void> {
+    const model = await cloneModel('keep-qin');
+    const bounds = new THREE.Box3().setFromObject(model, true);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    const scale = Math.min(4.95 / size.x, 3.75 / size.z);
+    model.scale.setScalar(scale);
+    model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale - 0.25);
+    const fallback = keep.getObjectByName('procedural-keep');
+    if (!fallback) return;
+    fallback.visible = false;
+    keep.add(model);
+  }
+
+  focusCinematic(x: number, z: number): void {
+    if (!this.engine.meta.settings.screenShake || this.reducedMotion?.matches) return;
+    this.cinematicFocus.set(x, z);
+    this.cinematicZoomTimer = 0.55;
   }
 
   setRank(rank: { tier: number; name: string }): void {
@@ -1304,7 +1381,11 @@ export class War3DScene {
       labels: this.labelRenderer.domElement.querySelectorAll('*').length,
       chapter: this.engine.stage.chapter,
       weather: this.weatherMode,
-      baiqiGlbLoaded: !!this.baiqiModel
+      baiqiGlbLoaded: this.renderedGeneral === 'baiqi' && !!this.heroModel,
+      heroGlbLoaded: this.heroModel ? this.renderedGeneral : null,
+      bossGlbLoaded: [...this.enemyVisuals.values()].some(visual => !!visual.model),
+      keepGlbLoaded: !!this.keepGroup.getObjectByName('keep-qin-glb'),
+      instancedSoldiers: this.soldiers.count
     };
   }
 
@@ -1385,6 +1466,8 @@ export class War3DScene {
     this.camLookTarget.set(0, 0, 1.5);
     this.camYaw = HOME_CAM_YAW;
     this.siegeZoomMult = 1;
+    this.cinematicZoomTimer = this.cinematicBlend = 0;
+    this.corpseTimes.fill(-Infinity);
     this.keepGroup.removeFromParent();
     this.animatedSceneProps.length = 0;
     const { theme } = this.engine.stage;
@@ -1397,6 +1480,7 @@ export class War3DScene {
       const props: AnimatedSceneProp[] = [];
       keep = { group: buildWarringRoyalKeep(sceneArchetype, [], props, winter, rankTier), props };
       this.keepCache.set(keepKey, keep);
+      if (typeof window !== 'undefined') void this.loadKeepModel(keep.group).catch(() => {});
     }
     this.keepGroup = keep.group;
     for (const { hearth } of keep.props) if (hearth) hearth.nextPuff = 0;
@@ -1968,8 +2052,8 @@ export class War3DScene {
     const sweep = 1 - swing;
     hero.swingPivot.rotation.set(-0.7 * Math.sin(Math.PI * sweep) * (swing > 0 ? 1 : 0),
       swing > 0 ? -1.4 + 2.8 * sweep : 0, 0.12);
-    if (this.baiqiModel) {
-      const { legs, cloak, arm } = this.baiqiModel;
+    if (this.heroModel) {
+      const { legs, cloak, arm } = this.heroModel;
       legs.forEach((leg, i) => {
         const phase = t * 19 + (i % 2 ? 2.3 : 0) + (i < 2 ? 0 : 0.68);
         leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, moving ? Math.sin(phase) * 0.52 : 0, ease);
@@ -2035,6 +2119,15 @@ export class War3DScene {
       const side = Math.sign(Math.sin(HOME_CAM_YAW - gateYaw)) || 1;
       targetYaw = gateYaw + side * Math.PI / 7;
     }
+    if (!this.engine.meta.settings.screenShake || this.reducedMotion?.matches) {
+      this.cinematicZoomTimer = this.cinematicBlend = 0;
+    }
+    this.cinematicBlend = THREE.MathUtils.lerp(this.cinematicBlend, this.cinematicZoomTimer > 0 ? 1 : 0,
+      1 - Math.exp(-realDt * 12));
+    this.cinematicZoomTimer = Math.max(0, this.cinematicZoomTimer - realDt);
+    if (this.cinematicBlend < 0.001) this.cinematicBlend = 0;
+    targetX = THREE.MathUtils.lerp(targetX, this.cinematicFocus.x, this.cinematicBlend * 0.6);
+    targetZ = THREE.MathUtils.lerp(targetZ, this.cinematicFocus.y, this.cinematicBlend * 0.6);
     const cameraLerp = focusCamp ? 0.14 : 0.1;
     this.camLookTarget.x += (targetX - this.camLookTarget.x) * cameraLerp;
     this.camLookTarget.z += (targetZ - this.camLookTarget.z) * cameraLerp;
@@ -2045,7 +2138,7 @@ export class War3DScene {
     this.siegeZoomMult = Math.abs(zoomDelta) < 0.001 ? targetZoom : this.siegeZoomMult + zoomDelta * cameraLerp;
     this.userZoom = THREE.MathUtils.lerp(this.userZoom, this.targetUserZoom, 1 - Math.exp(-realDt * 12));
     const activeCamera = this.activeCamera;
-    const zoom = this.siegeZoomMult * this.userZoom;
+    const zoom = this.siegeZoomMult * this.userZoom * (1 + this.cinematicBlend * 0.16);
     if (activeCamera.zoom !== zoom) {
       activeCamera.zoom = zoom;
       activeCamera.updateProjectionMatrix();
@@ -2198,8 +2291,24 @@ export class War3DScene {
     }
 
     // 6. Dynamic Units, Coins, Projectiles, Fire Oxen, VFX, Dust, Weather & Popups
+    this.soldiers.begin();
     this.syncEnemies();
     this.syncAllies();
+    for (let i = 0; i < this.engine.enemyCorpses.length; i++) {
+      const corpse = this.engine.enemyCorpses[i];
+      if (!Number.isFinite(corpse.diedAt)) continue;
+      if (this.corpseTimes[i] !== corpse.diedAt) {
+        this.corpseTimes[i] = corpse.diedAt;
+        this.corpseAges[i] = 0;
+      }
+      const progress = this.corpseAges[i] / DEATH_TOPPLE_SECONDS;
+      if (progress >= 1) continue;
+      this.corpseAges[i] += realDt;
+      const ground = getBridgeSurfaceHeight(this.engine.waterNav, corpse.x, corpse.z);
+      this.soldiers.add(corpse.archetype, corpse.color, corpse.x, ground - 0.36 * progress ** 2, corpse.z,
+        corpse.yaw, 0, 1 - progress ** 2, THREE.MathUtils.degToRad(-85) * (1 - (1 - progress) ** 2));
+    }
+    this.soldiers.finish();
     if (this.unitBlobShadows.count) {
       const matrices = this.unitBlobShadows.instanceMatrix;
       matrices.addUpdateRange(0, this.unitBlobShadows.count * 16);
@@ -2496,13 +2605,17 @@ export class War3DScene {
     for (const e of this.engine.enemies) {
       if (e.hp <= 0) continue;
       const boss = e.archetype === 'boss' || e.isBoss === true;
+      if (!boss && !e.supplyConvoy && isRegularSoldier(e.archetype)) {
+        this.addRegularSoldier(e.archetype, e.charmTimer > 0 ? 0xa36bc3 : e.color, e);
+        continue;
+      }
       alive.add(e.id);
       let vis = this.enemyVisuals.get(e.id);
       if (!vis) {
         const convoy = e.supplyConvoy ? buildTaxCaravan3D('粮', 0xa25727) : undefined;
         const rig = convoy
           ? { root: convoy.root, body: convoy.root, flags: [convoy.pennant], wheels: convoy.wheels, legs: convoy.horseLegs }
-          : buildWarringUnit(e.archetype, e.color, factionGlyph(e.factionShort));
+          : buildWarringUnit(boss ? 'boss' : e.archetype, e.color, factionGlyph(e.factionShort));
         const meter = new THREE.Group();
         meter.position.y = boss ? 2.95 : e.archetype === 'chariot' || e.archetype === 'cavalry' ? 2.25 : 1.87;
         const width = boss ? 1.55 : 0.94;
@@ -2537,8 +2650,15 @@ export class War3DScene {
         this.scene.add(rig.root);
         vis = { rig, meter, hpBar, aura, lastX: e.x, lastZ: e.z, stride: e.id, damageCount: 0, flashUntil: 0 };
         this.enemyVisuals.set(e.id, vis);
+        if (boss && typeof window !== 'undefined') void this.loadBossModel(e.id, vis).catch(() => {});
       }
       this.animateCrowdedUnit(vis, e);
+      if (vis.model) {
+        const { legs, cloak, arm } = vis.model;
+        legs.forEach((leg, i) => { leg.rotation.x = Math.sin(vis.stride) * (i % 3 ? -0.5 : 0.5); });
+        cloak.rotation.x = 0.19 + Math.sin(this.engine.time * 11) * 0.09;
+        arm.rotation.x = Math.sin(this.engine.time * 5 + e.id) * 0.35 - e.hitFlash * 0.5;
+      }
       this.addUnitBlob(vis.rig.root, e.archetype);
       const damageCount = e.damageCount ?? 0;
       if (damageCount !== vis.damageCount) {
@@ -2574,6 +2694,13 @@ export class War3DScene {
   private syncAllies(): void {
     const alive = new Set<number>();
     for (const a of this.engine.allies) {
+      if (isRegularSoldier(a.unitClass)) {
+        const feasting = this.engine.armyFeastTimer > 0;
+        const liMuAura = this.engine.generalId === 'limu' && a.unitClass === 'cavalry' &&
+          Math.hypot(a.x - this.engine.hero.x, a.z - this.engine.hero.z) <= 9.5;
+        this.addRegularSoldier(a.unitClass, feasting || a.isElite ? 0xa17c42 : liMuAura ? 0x5598aa : 0x456871, a);
+        continue;
+      }
       alive.add(a.id);
       let vis = this.allyVisuals.get(a.id);
       if (!vis) {
@@ -2611,15 +2738,36 @@ export class War3DScene {
     }
   }
 
-  private animateCrowdedUnit(
-    visual: Parameters<War3DScene['animateUnit']>[0],
-    unit: { x: number; z: number; yaw: number; crowdSlot?: number }
-  ): void {
-    // Spread overlapping models while keeping road progress and combat hit points at their simulation positions.
+  private crowdedPosition(unit: { x: number; z: number; yaw: number; crowdSlot?: number; recoil?: number }) {
     const slot = unit.crowdSlot ?? 0;
     const radius = Math.min(2.4, Math.sqrt(slot) * 0.48);
     const angle = slot * Math.PI * (3 - Math.sqrt(5));
-    this.animateUnit(visual, unit.x + Math.cos(angle) * radius, unit.z + Math.sin(angle) * radius, unit.yaw);
+    const recoil = unit.recoil ?? 0;
+    const x = unit.x + Math.cos(angle) * radius - Math.sin(unit.yaw) * recoil;
+    const z = unit.z + Math.sin(angle) * radius - Math.cos(unit.yaw) * recoil;
+    const nav = this.engine.waterNav;
+    return nav.regions.length ? resolveWaterStep(nav, unit.x, unit.z, x, z) : { x, z };
+  }
+
+  private animateCrowdedUnit(
+    visual: Parameters<War3DScene['animateUnit']>[0],
+    unit: Parameters<War3DScene['crowdedPosition']>[0]
+  ): void {
+    const { x, z } = this.crowdedPosition(unit);
+    this.animateUnit(visual, x, z, unit.yaw);
+  }
+
+  private addRegularSoldier(
+    kind: EnemyArchetype | AllyUnitClass, color: number,
+    unit: Parameters<War3DScene['crowdedPosition']>[0] & { id: number; hitFlash: number }
+  ): void {
+    const { x, z } = this.crowdedPosition(unit);
+    const ground = getBridgeSurfaceHeight(this.engine.waterNav, x, z);
+    const bob = Math.abs(Math.sin(this.engine.time * 17 + unit.id)) * (kind === 'cavalry' ? 0.10 : 0.055);
+    this.soldiers.add(kind, color, x, ground + bob, z, unit.yaw, THREE.MathUtils.smoothstep(unit.hitFlash, 0.63, 0.9));
+    this.troopShadow.position.set(x, ground, z);
+    this.troopShadow.rotation.y = unit.yaw;
+    this.addUnitBlob(this.troopShadow, kind);
   }
 
   private syncCoins(t: number): void {

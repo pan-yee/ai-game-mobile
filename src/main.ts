@@ -1,3 +1,4 @@
+import { fetchLeaderboard, initializeCloudProfile, pullCloudSave, sendTelemetry, submitLeaderboardScore, syncCloudSave, type LeaderboardBoard } from './game/cloudApi';
 import './style.css';
 import type { ReplayLog } from '@wardspire/core';
 import {
@@ -63,6 +64,8 @@ import { GENERAL_DEFAULT_WEAPONS, HERO_WEAPON_MAP, HERO_WEAPONS } from './game/w
 import { ALLIED_CLASSES, ENEMY_ARCHETYPES, PAD_KIND_LIST } from './game/war3dEngine';
 
 let meta: MetaProgress = loadMeta();
+initializeCloudProfile(meta);
+saveMeta(meta);
 let lobbyFullExpanded = false;
 let victoryPoster: VictoryPosterData | null = null;
 let selectedGeneral: GeneralId = 'baiqi';
@@ -187,7 +190,7 @@ const cutinTagEl = $<HTMLElement>('cutin-tag');
 const cutinTitleEl = $<HTMLElement>('cutin-title');
 const cutinSubEl = $<HTMLElement>('cutin-sub');
 const hudComboEl = $<HTMLElement>('hud-combo');
-const btnHeroUlt = $<HTMLButtonElement>('btn-hero-ult');
+const btnHeroUlt = $<HTMLButtonElement>('btn-ult');
 const ultIconEl = $<HTMLElement>('ult-icon');
 const ultNameEl = $<HTMLElement>('ult-name');
 const ultBarFillEl = $<HTMLElement>('ult-bar-fill');
@@ -261,7 +264,7 @@ screenBattle.addEventListener('click', event => {
   const target = event.target as HTMLElement;
   if (target.closest([
     '#btn-next-wave', '#btn-quick-build', '#btn-grand-siege', '#btn-lead-siege',
-    '#btn-counter-attack', '#btn-hero-ult', '#btn-city-prosperity', '#btn-feast-army',
+    '#btn-counter-attack', '#btn-ult', '#btn-city-prosperity', '#btn-feast-army',
     '#btn-forge-weapons', '.strat-btn', '.pad-build-btn', '[data-recruit-squad]', '[data-manual-stance]'
   ].join(','))) dismissBriefing();
 }, true);
@@ -271,6 +274,41 @@ for (const control of [threeStage, $('joystick-zone'), minimapCanvas]) {
 
 const edictModal = $<HTMLDialogElement>('edict-modal');
 const trapButton = $<HTMLButtonElement>('btn-stage-trap');
+const spotlight = $('action-spotlight');
+const spotlightSteps = [
+  ['btn-quick-build', '① 建首座防塔（点亮金按钮或走近高台）'],
+  ['btn-stage-trap', '② 点击【🪨 放滚石】粉碎敌军先头部队！'],
+  ['btn-ult', '③ 怒气满后，点【Q 无双大招】清屏破阵！']
+] as const;
+let spotlightActive = false;
+let spotlightStep = -1;
+let spotlightTrapUsed = false;
+let spotlightHoldsAutoBuild = false;
+let spotlightInitialTowerCount = 0;
+
+function defensivePadCount(): number {
+  return engine.pads.filter(pad => pad.kind !== null && pad.kind !== 'farm' && pad.kind !== 'barracks').length;
+}
+
+function syncSpotlight(): void {
+  const builtTower = spotlightActive && defensivePadCount() > spotlightInitialTowerCount;
+  if (spotlightHoldsAutoBuild && (!spotlightActive || !inBattle || builtTower || engine.stats.elapsed >= 30)) {
+    engine.autoUpgrade = true;
+    spotlightHoldsAutoBuild = false;
+  }
+  const step = !spotlightActive || !inBattle || engine.ended || engine.preBattleBriefingHold ? -1
+    : !builtTower ? 0 : !spotlightTrapUsed ? 1 : 2;
+  if (step === spotlightStep) return;
+  if (spotlightStep >= 0) $(spotlightSteps[spotlightStep][0]).classList.remove('spotlight-target');
+  spotlightStep = step;
+  spotlight.classList.toggle('hidden', step < 0);
+  if (step === -1) return;
+  const [target, message] = spotlightSteps[step];
+  $('action-spotlight-text').textContent = step === 2 && engine.generalId === 'baiqi'
+    ? '③ 怒气满后，点【Q 长平杀阵】清屏破阵！' : message;
+  $(target).classList.add('spotlight-target');
+}
+
 const engine = new War3DEngine(meta, {
   onEdictOffer: choices => {
     $('edict-choices').replaceChildren(...choices.map(choice => {
@@ -289,6 +327,7 @@ const engine = new War3DEngine(meta, {
       button.append(name, rarity, summary);
       button.onclick = () => {
         if (!engine.chooseEdict(choice.id)) return;
+        sendTelemetry(meta, 'edict_chosen', engine.stage.id, { edict: choice.id });
         edictModal.close();
         syncBattleHud();
       };
@@ -297,13 +336,19 @@ const engine = new War3DEngine(meta, {
     if (!edictModal.open) edictModal.showModal();
   },
   onVoice: id => audio.playVoice(id),
+  onStageTrap: () => {
+    spotlightTrapUsed = true;
+    syncSpotlight();
+    sendTelemetry(meta, 'stage_trap', engine.stage.id, { trap: engine.stageTrap?.id });
+  },
+  onCampCollapse: (x, z) => scene3d?.focusCinematic(x, z),
   onCombatFeedback: (x, z, label) => scene3d?.spawnCombatFeedback(x, z, label),
   onDialogue: (trigger, lines) => {
     if (!inBattle) return;
     if (trigger !== 'wave_alert') dialogue.clear();
     if (trigger === 'pre_battle' && lines.length) {
       engine.setPreBattleBriefingHold(true);
-      if (engine.stage.id === 1) audio.playVoice('baiqi_briefing');
+      audio.playVoice(`${engine.generalId}_briefing`);
       dialogue.enqueue(lines.map(line => ({ ...line, durationSec: 2.8 })));
     } else {
       dialogue.enqueue(lines);
@@ -323,6 +368,10 @@ const engine = new War3DEngine(meta, {
       showCutIn('主公无双觉醒', `🔥 ${genName} · 【${ultName}】`, desc);
       return;
     }
+    spotlightActive = false;
+    syncSpotlight();
+    scene3d?.focusCinematic(engine.hero.x, engine.hero.z);
+    sendTelemetry(meta, 'hero_ultimate', engine.stage.id, { generalId: engine.generalId });
     ultCutinPortrait.src = GENERAL_PROFILES[engine.generalId].portrait;
     ultCutinTitle.textContent = ultName;
     ultCutin.classList.remove('playing');
@@ -334,6 +383,8 @@ const engine = new War3DEngine(meta, {
   },
   onAllusionDraft: (choices) => openDraftModal(choices),
   onBattleEnd: (victory, stats, rewardJade, replayLog, stars) => {
+    spotlightActive = false;
+    syncSpotlight();
     lastReplayLog = replayLog;
     ensureDailyReset(meta);
     meta.dailyProgress.battles += 1;
@@ -365,7 +416,22 @@ const engine = new War3DEngine(meta, {
     meta.jade += totalJade;
     if (stats.wave > meta.bestWave) meta.bestWave = stats.wave;
     saveMeta(meta);
+    const clearSec = Math.round(stats.elapsed * 10) / 10;
+    const campaignBoard = victory && engine.mode === 'campaign' && engine.levelId <= 3;
+    if (campaignBoard || engine.mode === 'endless') {
+      const keepBonus = Math.round(Math.max(0, engine.keepHp / engine.keepMaxHp) * 1_000);
+      const speedBonus = Math.max(0, 1_000 - Math.round(clearSec * 5));
+      const totalStars = [1, 2, 3].reduce((sum, stage) => sum + (meta.levelStars[stage] ?? 0), 0);
+      const score = campaignBoard ? totalStars * 1_000 + keepBonus + speedBonus
+        : stats.wave * 1_000 + stats.enemiesSlain * 10 + stats.campsDestroyed * 100;
+      void submitLeaderboardScore(meta, {
+        board: campaignBoard ? 'stages1to3' : 'endless',
+        generalId: engine.generalId, score, stars: campaignBoard ? totalStars : 0, clearSec
+      });
+    }
+    sendTelemetry(meta, 'battle_end', engine.stage.id, { mode: engine.mode, victory, stars, clearSec });
     if (victory) {
+      void syncCloudSave(meta);
       pendingBattleResult = window.setTimeout(() => {
         pendingBattleResult = undefined;
         openResultModal(victory, stats, totalJade, stars);
@@ -850,7 +916,14 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
   pendingBattleResult = undefined;
   dialogue.clear();
   renderDialogue();
+  spotlightActive = activeMode === 'campaign' && selectedLevel === 1 && meta.wins === 0 && !meta.stageOneSpotlightSkipped;
+  spotlightTrapUsed = false;
+  spotlightHoldsAutoBuild = spotlightActive;
+  engine.autoUpgrade = !spotlightHoldsAutoBuild;
   engine.startNewRun(selectedGeneral, meta, selectedLevel, activeMode, activeDailyMutators);
+  spotlightInitialTowerCount = defensivePadCount();
+  if (activeMode !== 'campaign') audio.playVoice(`${selectedGeneral}_briefing`);
+  sendTelemetry(meta, 'battle_start', engine.stage.id, { mode: activeMode, generalId: selectedGeneral });
   engine.setAutoBattle(!meta.settings.rememberBattleMode || meta.settings.preferredAutoBattle);
   keysDown.clear();
   resetJoystick();
@@ -895,6 +968,7 @@ function returnToLobby(): void {
   audio.stopVoice();
   clearDraftAutoTimer();
   inBattle = false;
+  syncSpotlight();
   scene3d?.clearOilBarrelVisuals();
   dialogue.clear();
   renderDialogue();
@@ -1145,6 +1219,7 @@ function padDrawerKey(pad: (typeof engine.pads)[number]): string {
 }
 
 function syncBattleHud(): void {
+  syncSpotlight();
   const trap = engine.stageTrap;
   trapButton.classList.toggle('hidden', !trap || engine.wave < 1);
   if (trap) {
@@ -1234,7 +1309,7 @@ function syncBattleHud(): void {
     ? `🤖 自动升级中 · ${engine.autoIntentText}`
     : engine.autoIntentText;
 
-  const rec = engine.getBestBuildRecommendation();
+  const rec = engine.getBestBuildRecommendation(spotlightStep === 0);
   if (rec) {
     const canAfford = engine.gold >= rec.cost && !engine.ended && !engine.paused && !engine.awaitingDraft;
     btnQuickBuildEl.disabled = !canAfford;
@@ -2024,6 +2099,7 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
   } : null;
   posterPreview.removeAttribute('src');
   posterPreview.classList.add('hidden');
+  $('btn-result-leaderboard').classList.toggle('hidden', !victory && engine.mode !== 'endless');
   posterButton.classList.toggle('hidden', !victoryPoster);
   copyPosterButton.classList.toggle('hidden', !victoryPoster);
   setArmoryPopover(false);
@@ -2031,6 +2107,7 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
 }
 
 function closeAllModals(): void {
+  leaderboardModal.close();
   edictModal.close();
   modalSettings.classList.add('hidden');
   settingsTrigger = null;
@@ -2189,7 +2266,7 @@ $<HTMLButtonElement>('btn-replay-guide').addEventListener('click', () => {
   showGuideStep(1);
 });
 btnQuickBuildEl.addEventListener('click', () => purchaseClick('quick-build', () => {
-  if (engine.quickBestBuildOrUpgrade()) {
+  if (engine.quickBestBuildOrUpgrade(spotlightStep === 0)) {
     syncBattleHud();
     if (guideStep === 3) showGuideStep(4);
   }
@@ -2231,7 +2308,112 @@ $('btn-expand-lobby-modes').addEventListener('click', () => {
   if (guideStep === 1) showGuideStep(1);
 });
 $('btn-open-ranks').addEventListener('click', openRanksModal);
+$('action-spotlight-dismiss').addEventListener('click', () => {
+  meta.stageOneSpotlightSkipped = true;
+  spotlightActive = false;
+  saveMeta(meta);
+  syncSpotlight();
+});
+
+const leaderboardModal = $<HTMLDialogElement>('leaderboard-modal');
+const nicknameInput = $<HTMLInputElement>('leaderboard-nickname');
+const leaderboardButtons = [...leaderboardModal.querySelectorAll<HTMLButtonElement>('[data-board]')];
+let activeBoard: LeaderboardBoard = 'stages1to3';
+let leaderboardRequest = 0;
+
+async function refreshLeaderboard(): Promise<void> {
+  const request = ++leaderboardRequest;
+  const status = $('leaderboard-status');
+  const table = $('leaderboard-entries');
+  status.textContent = '正在读取榜单…';
+  table.replaceChildren();
+  for (const button of leaderboardButtons) button.setAttribute('aria-pressed', String(button.dataset.board === activeBoard));
+  const entries = await fetchLeaderboard(activeBoard);
+  if (request !== leaderboardRequest || !leaderboardModal.open) return;
+  status.textContent = entries === null ? '暂时无法连接榜单，请刷新重试。' : entries.length ? '' : '暂无上榜战绩';
+  entries?.forEach((entry, index) => {
+    const row = document.createElement('tr');
+    const values = [String(index + 1), entry.nickname, Number(entry.score).toLocaleString(),
+      String(entry.stars), `${entry.clear_sec}s`];
+    for (const value of values) row.insertCell().textContent = value;
+    table.append(row);
+  });
+}
+
+function openLeaderboard(board: LeaderboardBoard): void {
+  activeBoard = board;
+  nicknameInput.value = meta.nickname;
+  if (!leaderboardModal.open) leaderboardModal.showModal();
+  void refreshLeaderboard();
+}
+
+$('btn-lobby-leaderboard').addEventListener('click', () => openLeaderboard('stages1to3'));
+$('btn-result-leaderboard').addEventListener('click', () => openLeaderboard(engine.mode === 'endless' ? 'endless' : 'stages1to3'));
+$('btn-leaderboard-refresh').addEventListener('click', () => void refreshLeaderboard());
+for (const button of leaderboardButtons) button.addEventListener('click', () => {
+  activeBoard = button.dataset.board === 'endless' ? 'endless' : 'stages1to3';
+  void refreshLeaderboard();
+});
+nicknameInput.addEventListener('change', () => {
+  meta.nickname = nicknameInput.value.trim().slice(0, 20);
+  initializeCloudProfile(meta);
+  nicknameInput.value = meta.nickname;
+  saveMeta(meta);
+});
+
+const cloudPlayerId = $<HTMLInputElement>('cloud-player-id');
+const cloudSaveStatus = $('cloud-save-status');
+const cloudBackup = $<HTMLButtonElement>('btn-cloud-backup');
+const cloudRestore = $<HTMLButtonElement>('btn-cloud-restore');
+
+function setCloudArchiveBusy(busy: boolean): void {
+  cloudBackup.disabled = cloudRestore.disabled = cloudPlayerId.disabled = busy;
+}
+
+function applyRestoredProgress(restored: MetaProgress): void {
+  if (!restored.playerId) restored.playerId = meta.playerId;
+  initializeCloudProfile(restored);
+  meta = engine.meta = restored;
+  audio.applySettings(meta.settings);
+  selectedLevel = meta.unlockedLevel;
+  activeChapter = getCampaignStage(selectedLevel).chapter;
+  lobbyFullExpanded = false;
+  renderLobby();
+  saveMeta(meta);
+}
+
+cloudBackup.addEventListener('click', async () => {
+  setCloudArchiveBusy(true);
+  cloudSaveStatus.textContent = '正在备份…';
+  const saved = await syncCloudSave(meta);
+  setCloudArchiveBusy(false);
+  cloudPlayerId.value = meta.playerId;
+  cloudSaveStatus.textContent = saved ? '云端备份完成。请保留云存档编号。' : '备份失败，请检查网络后重试。';
+});
+
+cloudRestore.addEventListener('click', async () => {
+  const playerId = cloudPlayerId.value.trim();
+  if (!/^[a-f0-9-]{32,36}$/i.test(playerId)) {
+    cloudSaveStatus.textContent = '请输入有效的云存档编号。';
+    return;
+  }
+  setCloudArchiveBusy(true);
+  cloudSaveStatus.textContent = '正在读取云存档…';
+  const restored = await pullCloudSave(playerId);
+  setCloudArchiveBusy(false);
+  if (!restored) {
+    cloudSaveStatus.textContent = '未能读取云存档，请检查编号和网络。';
+    return;
+  }
+  if (modalSaveTransfer.classList.contains('hidden') || inBattle) return;
+  applyRestoredProgress(restored);
+  saveCodeField.value = exportSaveCode(meta);
+  cloudSaveStatus.textContent = '云存档已恢复。';
+});
+
 $('btn-open-save').addEventListener('click', () => {
+  cloudPlayerId.value = meta.playerId;
+  cloudSaveStatus.textContent = '';
   saveCodeField.value = exportSaveCode(meta);
   modalSaveTransfer.classList.remove('hidden');
 });
@@ -2253,13 +2435,7 @@ $('btn-import-save-code').addEventListener('click', () => {
     showAppNotice('存档码无效', '请重新复制完整的 ZG3D1 存档码。');
     return;
   }
-  meta = engine.meta = restored;
-  audio.applySettings(meta.settings);
-  selectedLevel = meta.unlockedLevel;
-  activeChapter = getCampaignStage(selectedLevel).chapter;
-  lobbyFullExpanded = false;
-  renderLobby();
-  saveMeta(meta);
+  applyRestoredProgress(restored);
   modalSaveTransfer.classList.add('hidden');
   showAppNotice('📥 存档已恢复', `已解锁至第 ${selectedLevel} 关。`);
 });
@@ -2595,7 +2771,7 @@ $<HTMLButtonElement>('btn-export-replay').addEventListener('click', () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `zhanguo-3d-v3.1.0-replay-w${engine.wave}.json`;
+  a.download = `zhanguo-3d-v3.2.0-replay-w${engine.wave}.json`;
   a.click();
   URL.revokeObjectURL(url);
 });

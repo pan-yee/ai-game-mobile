@@ -1,6 +1,8 @@
 import { DEFAULT_SETTINGS, type GameSettings } from './storage';
 
-export type VoiceId = 'baiqi_briefing' | 'baiqi_ult' | 'stage2_supply' | 'stage3_water' | 'boss_arrive' | 'victory_cheer';
+export type VoiceLineId = `${'baiqi' | 'sunbin' | 'limu'}_${'briefing' | 'ult'}`
+  | 'stage1_boulders' | 'stage2_supply' | 'stage3_water' | 'edict_chosen' | 'boss_arrive' | 'victory_cheer';
+export type VoiceId = VoiceLineId;
 
 const MAX_VOICES = 16;
 // Maximum voice gain is 0.30. Keep the voice bus below 0.44 even at full volume,
@@ -62,7 +64,7 @@ export class AudioSystem {
   playVoice(id: VoiceId): void {
     this.stopVoice();
     if (this.muted || typeof Audio === 'undefined') return;
-    const voice = new Audio(`./assets/voice/${id}.mp3?v=3.1.0`);
+    const voice = new Audio(`./assets/voice/${id}.mp3?v=3.2.0`);
     this.voiceEl = voice;
     voice.volume = this.settings.masterVolume * this.settings.sfxVolume;
     voice.play().catch(() => {});
@@ -85,7 +87,7 @@ export class AudioSystem {
   unlockAndStartBgm(): void {
     this.ensureContext();
     if (!this.bgmEl && typeof Audio !== 'undefined') {
-      this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=3.1.0');
+      this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=3.2.0');
       this.bgmEl.loop = true;
       this.applySettings(this.settings);
     }

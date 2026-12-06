@@ -171,7 +171,7 @@ describe('Golden stage encounters', () => {
     for (const id of ['baiqi_briefing', 'baiqi_ult', 'stage2_supply', 'stage3_water', 'boss_arrive', 'victory_cheer']) {
       const path = `assets/voice/${id}.mp3`;
       expect(readFileSync(`public/${path}`).length).toBeGreaterThan(10_000);
-      expect(worker).toContain(`'./${path}?v=3.1.0'`);
+      expect(worker).toContain(`'./${path}?v=3.2.0'`);
     }
     const glb = readFileSync('public/assets/models/hero-baiqi.glb');
     expect(glb.toString('ascii', 0, 4)).toBe('glTF');
@@ -179,6 +179,6 @@ describe('Golden stage encounters', () => {
     expect(model.nodes.map((node: { name: string }) => node.name)).toEqual(expect.arrayContaining(
       ['LegFL', 'LegFR', 'LegBL', 'LegBR', 'WeaponArm', 'HeroCloak', 'HorseBody', 'HeroRider']));
     for (const mesh of model.meshes) for (const primitive of mesh.primitives) expect(primitive.attributes.COLOR_0).toBeTypeOf('number');
-    expect(worker).toContain("'./assets/models/hero-baiqi.glb?v=3.1.0'");
+    expect(worker).toContain("'./assets/models/hero-baiqi.glb?v=3.2.0'");
   });
 });

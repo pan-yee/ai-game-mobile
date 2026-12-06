@@ -544,7 +544,10 @@ function bellRack(g: THREE.Group, x: number, y: number, z: number, count: number
 export function buildWarringRoyalKeep(
   a: VisualArchetype, flags: THREE.Object3D[], items: AnimatedSceneProp[], winter = a === 'snow_pass', rankTier = 0
 ): THREE.Group {
+  const keep = new THREE.Group();
   const g = new THREE.Group();
+  g.name = 'procedural-keep';
+  keep.add(g);
   const s = styles[a];
   const imperial = a === 'xianyang';
   const coast = a === 'coast';
@@ -618,14 +621,14 @@ export function buildWarringRoyalKeep(
     drum(g, -1.78, top + 0.13, -0.76, 0.57);
   }
   for (const sign of [-1, 1]) {
-    flag(g, flags, winter ? 0xa02838 : s.banner, sign * 1.94, imperial ? 0.65 : coast ? 1 : 1.4, 0.69, 0.92,
+    flag(keep, flags, winter ? 0xa02838 : s.banner, sign * 1.94, imperial ? 0.65 : coast ? 1 : 1.4, 0.69, 0.92,
       winter ? '秦' : qi || coast ? '齊' : a === 'changping' ? '趙' : '秦');
     masonry(g, imperial ? plaster : s.base, sign * 2.26, 0, -1.59, 0.55, 0.69, 0.77);
     pavilionAt(g, a, sign * 2.26, 0.69, -1.59, 0.55);
     box(g, texturedStone(imperial ? plaster : s.wall, imperial ? 'marbleTileTex' : 'rammedEarthTex'),
       sign * 2.27, 0.29, -0.78, 0.39, 0.58, 1.25);
-    brazier(g, sign * 0.94, imperial ? 0.32 : 0, imperial ? 2.38 : 1.7, imperial ? 0.62 : 0.49, items);
-    lantern(g, sign * 1.2, imperial ? 1.72 : 1.94, imperial ? 1.28 : 0.94, 0.20);
+    brazier(keep, sign * 0.94, imperial ? 0.32 : 0, imperial ? 2.38 : 1.7, imperial ? 0.62 : 0.49, items);
+    lantern(keep, sign * 1.2, imperial ? 1.72 : 1.94, imperial ? 1.28 : 0.94, 0.20);
   }
   const crownHeight = imperial ? 3.85 : coast || qi ? 2.56 : 3.69;
   for (let rank = 1; rank <= Math.min(rankTier, 3); rank++) {
@@ -633,12 +636,13 @@ export function buildWarringRoyalKeep(
       const x = side * (0.38 + rank * 0.2);
       beam(g, gild, [x, crownHeight - 0.09, -0.18], [x + side * 0.16, crownHeight + rank * 0.11, -0.18], 0.07, true);
       box(g, gild, side * 1.48, 1.4 + rank * 0.19, 0.73, 0.40, 0.04, 0.08);
-      flag(g, flags, 0xa12834, side * (1.22 + rank * 0.31), 0.69 + (rank % 2) * 0.34, -0.86 + rank * 0.36, 0.57, '秦');
+      flag(keep, flags, 0xa12834, side * (1.22 + rank * 0.31), 0.69 + (rank % 2) * 0.34, -0.86 + rank * 0.36, 0.57, '秦');
     }
   }
-  g.add(contactShadow(6, 4.6));
+  keep.add(contactShadow(6, 4.6));
   batch(g, matte, undefined, true);
-  return g;
+  batch(keep, matte, undefined, true);
+  return keep;
 }
 
 function pavilionAt(g: THREE.Group, a: VisualArchetype, x: number, y: number, z: number, size: number) {
@@ -1297,7 +1301,7 @@ export function buildFireOx(color: number): UnitRig {
   return { root, body, legs, wheels: [], flags: [] };
 }
 
-export function buildWarringUnit(kind: UnitModel, color: number, faction: string): UnitRig {
+export function buildWarringUnit(kind: UnitModel, color: number, faction: string, decorations = true): UnitRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   const flags: THREE.Object3D[] = [];
@@ -1335,7 +1339,8 @@ export function buildWarringUnit(kind: UnitModel, color: number, faction: string
     return { root, body, flags, wheels, legs };
   }
   const mounted = kind === 'cavalry' || kind === 'boss';
-  root.add(body, contactShadow(kind === 'chariot' || kind === 'ram' ? 2.7 : mounted ? 1.9 : 1.25,
+  root.add(body);
+  if (decorations) root.add(contactShadow(kind === 'chariot' || kind === 'ram' ? 2.7 : mounted ? 1.9 : 1.25,
     kind === 'chariot' ? 3.45 : mounted ? 2.3 : 1.34));
   if (kind === 'chariot' || kind === 'ram') {
     for (const sign of [-1, 1]) {
@@ -1395,7 +1400,7 @@ export function buildWarringUnit(kind: UnitModel, color: number, faction: string
     infantry(soldier, kind, color, mounted);
     batch(soldier);
     body.add(soldier);
-    if (kind === 'bannerman' || mounted) {
+    if (decorations && (kind === 'bannerman' || mounted)) {
       flag(body, flags, color, 0.42, mounted ? 0.9 : 0.37, -0.2, kind === 'cavalry' ? 1.1 : 2.15, faction);
       if (kind === 'boss') flag(body, flags, 0x534026, -0.73, 0.9, -0.36, 2.0, faction);
       if (kind === 'bannerman') drum(body, -0.49, 0.31, -0.22, 0.54);

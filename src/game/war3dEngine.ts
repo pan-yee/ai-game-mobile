@@ -125,7 +125,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'baiqi',
     name: '白起',
     title: '大秦武安君 · 杀神',
-    portrait: './assets/general-baiqi.webp?v=3.1.0',
+    portrait: './assets/general-baiqi.webp?v=3.2.0',
     color: 0xd93829,
     heroAtkMult: 1.25,
     heroSpeedMult: 1.05,
@@ -140,7 +140,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'sunbin',
     name: '孙膑',
     title: '齐国军师 · 兵圣',
-    portrait: './assets/general-sunbin.webp?v=3.1.0',
+    portrait: './assets/general-sunbin.webp?v=3.2.0',
     color: 0x3c8ce7,
     heroAtkMult: 1.08,
     heroSpeedMult: 1.1,
@@ -155,7 +155,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'limu',
     name: '李牧',
     title: '大赵武安君 · 军神',
-    portrait: './assets/general-limu.webp?v=3.1.0',
+    portrait: './assets/general-limu.webp?v=3.2.0',
     color: 0x2fa4b8,
     heroAtkMult: 1.14,
     heroSpeedMult: 1.24,
@@ -292,7 +292,20 @@ export interface EnemyCamp {
   gateBreached: boolean;
 }
 
+export const DEATH_TOPPLE_SECONDS = 0.55;
+export const ENEMY_CORPSE_CAPACITY = 24;
+
+export interface EnemyCorpse {
+  archetype: EnemyArchetype;
+  x: number;
+  z: number;
+  yaw: number;
+  color: number;
+  diedAt: number;
+}
+
 export interface EnemyUnit {
+  recoil?: number;
   isBoss?: boolean;
   crowdSlot?: number;
   heavyHitCount?: number;
@@ -457,6 +470,8 @@ export interface War3DCallbacks {
   onBossSpawn?: (bossName: string, maxHp: number) => void;
   onUltimateCast?: (generalName: string, ultName: string, desc: string, heroUltimate?: boolean) => void;
   onEdictOffer?: (choices: WarEdict[]) => void;
+  onCampCollapse?: (x: number, z: number) => void;
+  onStageTrap?: () => void;
   onVoice?: (id: VoiceId) => void;
   onCombatFeedback?: (x: number, z: number, text: string) => void;
   onDamageFloat?: (x: number, z: number, amount: number, isCrit: boolean) => void;
@@ -494,6 +509,10 @@ export class War3DEngine {
   interactiveEdicts = false;
   enemySupplyConvoy: EnemyUnit | null = null;
   stageTrapCooldown = 0;
+  readonly enemyCorpses: EnemyCorpse[] = Array.from({ length: ENEMY_CORPSE_CAPACITY }, () => ({
+    archetype: 'infantry', x: 0, z: 0, yaw: 0, color: 0, diedAt: -Infinity
+  }));
+  private nextCorpse = 0;
   coinPickups = 0;
   private stageWaterVoiceAt = -Infinity;
 
@@ -520,6 +539,7 @@ export class War3DEngine {
     }
     this.spawnVfx(this.hero.x, 0.4, this.hero.z, 0xffd783, 5, 0.8, 'ring');
     this.callbacks.onToast?.('军令已下', choice.name);
+    this.callbacks.onVoice?.('edict_chosen');
     this.callbacks.onSfx?.('capture');
     return true;
   }
@@ -569,6 +589,8 @@ export class War3DEngine {
     this.emitSiege({ kind, from: road[0], road, burningBoulders: kind === 'logs' });
     this.callbacks.onSfx?.(kind === 'logs' ? 'boom' : 'fire');
     if (kind === 'flood') this.playWaterVoice();
+    else this.callbacks.onVoice?.('stage1_boulders');
+    this.callbacks.onStageTrap?.();
     return true;
   }
 
@@ -1062,6 +1084,8 @@ export class War3DEngine {
     this.lastWaveAlert = 0;
 
     this.enemies = [];
+    for (const corpse of this.enemyCorpses) corpse.diedAt = -Infinity;
+    this.nextCorpse = 0;
     this.enemyByEntityId.clear();
     this.enemyGrid.clear();
     this.enemyGridPopulated = false;
@@ -2310,7 +2334,7 @@ export class War3DEngine {
 
     this.shake = Math.max(this.shake, 0.95);
     this.hitstopTimer = 0.055;
-    if (this.generalId === 'baiqi') this.callbacks.onVoice?.('baiqi_ult');
+    this.callbacks.onVoice?.(`${this.generalId}_ult`);
     this.callbacks.onSfx?.('ultimate');
     this.callbacks.onUltimateCast?.(g.name, g.ultimateName, g.ultimateDesc, true);
     this.callbacks.onToast?.('主公无双', `🔥 ${g.name}施展【${g.ultimateName}】！${g.ultimateDesc}`);
@@ -2595,6 +2619,9 @@ export class War3DEngine {
       amount: dmg
     });
     e.hitFlash = 1;
+    if (heavyHit || heroHit || source === 'catapult') {
+      e.recoil = Math.max(e.recoil ?? 0, e.isBoss || e.archetype === 'boss' ? 0.26 : heavyHit ? 0.72 : 0.42);
+    }
     if (heavyHit) e.heavyHitCount = (e.heavyHitCount ?? 0) + 1;
   }
 
@@ -2638,6 +2665,7 @@ export class War3DEngine {
       this.gold += 35;
       this.queueTaxTick({ x: camp.x, z: camp.z, amount: 35, kind: 'capture' });
       this.emitSiege({ kind: 'collapse', from: camp });
+      this.callbacks.onCampCollapse?.(camp.x, camp.z);
       this.stats.campsDestroyed += 1;
       if (this.stage.id === 2 && !this.enemySupplyConvoy) this.cutSupply();
       this.meta.totalCampsDestroyed = (this.meta.totalCampsDestroyed ?? 0) + 1;
@@ -3337,7 +3365,7 @@ export class War3DEngine {
   }
 
   /** Public foolproof 1-tap helper: returns the single best next build/upgrade recommendation */
-  getBestBuildRecommendation(): {
+  getBestBuildRecommendation(newDefense = false): {
     pad: BuildPad;
     kind: PadBuildingKind;
     cost: number;
@@ -3353,9 +3381,10 @@ export class War3DEngine {
     const candidates: Array<{ pad: BuildPad; kind: PadBuildingKind; cost: number; score: number }> = [];
 
     for (const pad of this.pads) {
-      if (pad.level >= 3) continue;
+      if (pad.level >= 3 || (newDefense && pad.kind !== null)) continue;
       if (!pad.kind) {
         for (const k of pad.allowedKinds) {
+          if (newDefense && (k === 'farm' || k === 'barracks')) continue;
           const cost = this.getPadCost(pad, k);
           if (cost === null) continue;
           let score = 10;
@@ -3396,8 +3425,8 @@ export class War3DEngine {
     };
   }
 
-  quickBestBuildOrUpgrade(): boolean {
-    const rec = this.getBestBuildRecommendation();
+  quickBestBuildOrUpgrade(newDefense = false): boolean {
+    const rec = this.getBestBuildRecommendation(newDefense);
     if (!rec || this.gold < rec.cost) return false;
     return this.buildOrUpgradePad(rec.pad.id, rec.kind);
   }
@@ -3699,6 +3728,14 @@ export class War3DEngine {
         const u = this.enemyByEntityId.get(ev.enemyId);
         this.stats.enemiesSlain += 1;
         if (u) {
+          const corpse = this.enemyCorpses[this.nextCorpse];
+          this.nextCorpse = (this.nextCorpse + 1) % ENEMY_CORPSE_CAPACITY;
+          corpse.archetype = u.archetype;
+          corpse.x = u.x;
+          corpse.z = u.z;
+          corpse.yaw = u.yaw;
+          corpse.color = u.color;
+          corpse.diedAt = this.time;
           if (u === this.enemySupplyConvoy) {
             this.enemySupplyConvoy = null;
             this.gold += 30;
@@ -3792,6 +3829,7 @@ export class War3DEngine {
       u.elevation = ws.position.z;
       u.hp = ws.hitPoints;
       u.hitFlash = Math.max(0, u.hitFlash - dt * 4);
+      if (u.recoil) u.recoil = Math.max(0, u.recoil - dt * 4.8);
       u.stunTimer = Math.max(0, u.stunTimer - dt);
       u.sunderTimer = Math.max(0, u.sunderTimer - dt);
       u.slowTimer = Math.max(0, u.slowTimer - dt);
