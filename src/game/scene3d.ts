@@ -512,6 +512,12 @@ export class War3DScene {
   private readonly corpseAges = new Float32Array(ENEMY_CORPSE_CAPACITY);
   private readonly troopShadow = new THREE.Object3D();
   private readonly soldiers: SoldierBatcher;
+  private readonly soldierMotion = new Map<number, {
+    x: number; z: number; yaw: number;
+    walkPhase: number; moveIntensity: number; lastFrame: number;
+  }>();
+  private lastRenderRealDt = 1 / 60;
+  private lastRenderAnimDt = 1 / 60;
   private camLookTarget = new THREE.Vector3(0, 0, 1.5);
   private lastRenderTime = performance.now();
 
@@ -529,6 +535,10 @@ export class War3DScene {
   private heroStackMesh!: THREE.InstancedMesh;
   private heroLastX = 0;
   private heroLastZ = 5;
+  private heroVisX = 0;
+  private heroVisZ = 5;
+  private heroVisYaw = 0;
+  private heroVisReady = false;
   private lastCoinsCollected = 0;
   private lastCoinPickups = 0;
   private dustCooldown = 0;
@@ -1790,6 +1800,8 @@ export class War3DScene {
     }
     this.siegeVfx.reset();
     this.unitBlobShadows.count = 0;
+    this.soldierMotion.clear();
+    this.heroVisReady = false;
     this.clearOilBarrelVisuals();
     for (const barrel of this.engine.oilBarrels) {
       if (barrel.detonated) continue;
@@ -2492,6 +2504,8 @@ export class War3DScene {
     const hitstopped = this.hitstopTimer > 0 || this.engine.hitstopTimer > 0;
     const realDt = hitstopped ? rawDt * 0.14 : rawDt;
     const animDt = realDt * (this.engine.slowMoTimer > 0 ? 0.42 : 1);
+    this.lastRenderRealDt = realDt;
+    this.lastRenderAnimDt = animDt;
     const t = this.engine.time;
     this.frameNo++;
     if (this.engine.waterNav.surfaces.length) animateWaterTexture(now * 0.001);
@@ -2507,15 +2521,30 @@ export class War3DScene {
     updateAnimatedSceneProps(this.animatedSceneProps, t);
     this.keepGroup.scale.setScalar(this.engine.keepHitFlash > 0.1 ? 1.45 : 1.42);
 
-    // 2. Rigged Animated Hero + Dust Puffs + Back Gold Stack
-    const hx = this.engine.hero.x;
-    const hz = this.engine.hero.z;
+    // 2. Rigged Animated Hero + Dust Puffs + Back Gold Stack (smooth 60fps interpolation over 20Hz sim)
+    const rawHx = this.engine.hero.x;
+    const rawHz = this.engine.hero.z;
+    const rawYaw = this.engine.hero.yaw;
+    if (!this.heroVisReady || Math.hypot(rawHx - this.heroVisX, rawHz - this.heroVisZ) > 8) {
+      this.heroVisX = rawHx;
+      this.heroVisZ = rawHz;
+      this.heroVisYaw = rawYaw;
+      this.heroVisReady = true;
+    } else {
+      const heroFollow = 1 - Math.exp(-realDt * 18);
+      this.heroVisX += (rawHx - this.heroVisX) * heroFollow;
+      this.heroVisZ += (rawHz - this.heroVisZ) * heroFollow;
+      const dHeroYaw = Math.atan2(Math.sin(rawYaw - this.heroVisYaw), Math.cos(rawYaw - this.heroVisYaw));
+      this.heroVisYaw += dHeroYaw * heroFollow;
+    }
+    const hx = this.heroVisX;
+    const hz = this.heroVisZ;
     const moved = Math.hypot(hx - this.heroLastX, hz - this.heroLastZ);
     this.heroLastX = hx;
     this.heroLastZ = hz;
 
     const hero = this.mountedHero!;
-    const moving = moved > 0.03 || Math.hypot(this.engine.inputMoveX, this.engine.inputMoveZ) > 0.12;
+    const moving = moved / Math.max(0.004, realDt) > 0.35 || Math.hypot(this.engine.inputMoveX, this.engine.inputMoveZ) > 0.12;
     const ease = 1 - Math.exp(-realDt * 16);
     let footing = 0.024;
     for (const pad of this.engine.pads) {
@@ -2527,10 +2556,10 @@ export class War3DScene {
     footing = Math.max(footing, getBridgeSurfaceHeight(this.engine.waterNav, hx, hz));
     this.commandRing.position.set(hx, THREE.MathUtils.lerp(this.commandRing.position.y, footing + 0.07, ease), hz);
     hero.root.position.set(hx, this.commandRing.position.y - 0.07 + (moving ? 0.035 * (1 + Math.sin(t * 23)) : 0), hz);
-    hero.root.rotation.y = this.engine.hero.yaw;
+    hero.root.rotation.y = this.heroVisYaw;
     this.commandRing.rotation.y = t * 0.62;
     this.heroContact.position.set(hx, footing + 0.009, hz);
-    this.heroContact.rotation.z = this.engine.hero.yaw;
+    this.heroContact.rotation.z = this.heroVisYaw;
     this.updateBrazierLights(hx, hz, t);
     hero.legPivots.forEach(({ hip, knee }, i) => {
       const phase = t * 19 + (i % 2 === 0 ? 0 : 2.3) + (i < 2 ? 0 : 0.68);
@@ -2824,6 +2853,9 @@ export class War3DScene {
     this.soldiers.begin();
     this.syncEnemies(animDt, realDt);
     this.syncAllies();
+    for (const [id, motion] of this.soldierMotion) {
+      if (motion.lastFrame !== this.frameNo) this.soldierMotion.delete(id);
+    }
     for (let i = 0; i < this.engine.enemyCorpses.length; i++) {
       const corpse = this.engine.enemyCorpses[i];
       if (!Number.isFinite(corpse.diedAt)) continue;
@@ -3118,18 +3150,24 @@ export class War3DScene {
   }
 
   private animateUnit(vis: MovingUnitVisual, x: number, z: number, yaw: number) {
-    const distance = Math.hypot(x - vis.lastX, z - vis.lastZ);
-    vis.lastX = x;
-    vis.lastZ = z;
-    vis.stride += distance * 5;
+    const rawDist = Math.hypot(x - vis.lastX, z - vis.lastZ);
+    const follow = rawDist > 6 ? 1 : 1 - Math.exp(-this.lastRenderRealDt * 14);
+    const prevX = vis.lastX;
+    const prevZ = vis.lastZ;
+    vis.lastX += (x - vis.lastX) * follow;
+    vis.lastZ += (z - vis.lastZ) * follow;
+    const distance = Math.hypot(vis.lastX - prevX, vis.lastZ - prevZ);
+    vis.stride += distance * 5.2;
     const { root, body, legs, wheels, flags } = vis.rig;
-    root.position.set(x, getBridgeSurfaceHeight(this.engine.waterNav, x, z), z);
-    root.rotation.y = yaw;
-    const moving = distance > 0.0001;
-    body.position.y = moving && wheels.length === 0 ? Math.abs(Math.sin(vis.stride)) * 0.055 : 0;
+    root.position.set(vis.lastX, getBridgeSurfaceHeight(this.engine.waterNav, vis.lastX, vis.lastZ), vis.lastZ);
+    const dYaw = Math.atan2(Math.sin(yaw - root.rotation.y), Math.cos(yaw - root.rotation.y));
+    root.rotation.y += dYaw * follow;
+    const speed = distance / Math.max(0.004, this.lastRenderRealDt);
+    const moveBlend = THREE.MathUtils.clamp((speed - 0.12) / 1.4, 0, 1);
+    body.position.y = wheels.length === 0 ? Math.abs(Math.sin(vis.stride)) * 0.06 * moveBlend : 0;
     for (let i = 0; i < legs.length; i++) {
       const phase = (i % 2 === Math.floor(i / 2) % 2) ? 1 : -1;
-      legs[i].rotation.x = moving ? Math.sin(vis.stride) * phase * 0.49 : 0;
+      legs[i].rotation.x = Math.sin(vis.stride) * phase * 0.52 * moveBlend;
     }
     for (const wheel of wheels) wheel.rotation.z -= distance * 2.05;
     for (let i = 0; i < flags.length; i++) flags[i].rotation.y = Math.sin(this.lastRenderTime * 0.006 + i) * 0.28;
@@ -3285,10 +3323,12 @@ export class War3DScene {
     }
   }
 
-  private crowdedPosition(unit: { x: number; z: number; yaw: number; crowdSlot?: number; recoil?: number }) {
+  private crowdedPosition(unit: { id?: number; x: number; z: number; yaw: number; crowdSlot?: number; recoil?: number }) {
     const slot = unit.crowdSlot ?? 0;
-    const radius = Math.min(2.6, Math.sqrt(slot) * 0.62);
-    const angle = slot * Math.PI * (3 - Math.sqrt(5));
+    // Use stable unit.id for radial angle so dynamic crowdSlot churn NEVER teleports soldiers 137.5° across the ground!
+    const radius = slot <= 0 ? 0 : Math.min(1.85, 0.42 + Math.sqrt(slot) * 0.36);
+    const stableId = unit.id ?? slot;
+    const angle = (stableId * 2.3999632) % (Math.PI * 2);
     const recoil = unit.recoil ?? 0;
     let x = unit.x + Math.cos(angle) * radius - Math.sin(unit.yaw) * recoil;
     let z = unit.z + Math.sin(angle) * radius - Math.cos(unit.yaw) * recoil;
@@ -3327,12 +3367,48 @@ export class War3DScene {
     kind: EnemyArchetype | AllyUnitClass, color: number,
     unit: Parameters<War3DScene['crowdedPosition']>[0] & { id: number; hitFlash: number }
   ): void {
-    const { x, z } = this.crowdedPosition(unit);
-    const ground = getBridgeSurfaceHeight(this.engine.waterNav, x, z);
-    const bob = Math.abs(Math.sin(this.engine.time * 17 + unit.id)) * (kind === 'cavalry' ? 0.10 : 0.055);
-    this.soldiers.add(kind, color, x, ground + bob, z, unit.yaw, THREE.MathUtils.smoothstep(unit.hitFlash, 0.63, 0.9));
-    this.troopShadow.position.set(x, ground, z);
-    this.troopShadow.rotation.y = unit.yaw;
+    const { x: tx, z: tz } = this.crowdedPosition(unit);
+    let motion = this.soldierMotion.get(unit.id);
+    if (!motion) {
+      motion = {
+        x: tx, z: tz, yaw: unit.yaw,
+        walkPhase: (unit.id * 1.73) % (Math.PI * 2),
+        moveIntensity: 0,
+        lastFrame: this.frameNo
+      };
+      this.soldierMotion.set(unit.id, motion);
+    } else {
+      const prevX = motion.x;
+      const prevZ = motion.z;
+      const dist = Math.hypot(tx - prevX, tz - prevZ);
+      if (dist > 6.5) {
+        motion.x = tx;
+        motion.z = tz;
+        motion.yaw = unit.yaw;
+      } else {
+        const posFollow = 1 - Math.exp(-this.lastRenderRealDt * 13);
+        const yawFollow = 1 - Math.exp(-this.lastRenderRealDt * 15);
+        motion.x += (tx - motion.x) * posFollow;
+        motion.z += (tz - motion.z) * posFollow;
+        const dYaw = Math.atan2(Math.sin(unit.yaw - motion.yaw), Math.cos(unit.yaw - motion.yaw));
+        motion.yaw += dYaw * yawFollow;
+      }
+      const speed = Math.hypot(motion.x - prevX, motion.z - prevZ) / Math.max(0.004, this.lastRenderRealDt);
+      const targetMove = THREE.MathUtils.clamp((speed - 0.12) / 1.35, 0, 1);
+      const moveFollow = 1 - Math.exp(-this.lastRenderRealDt * 10);
+      motion.moveIntensity += (targetMove - motion.moveIntensity) * moveFollow;
+      const cadence = THREE.MathUtils.lerp(1.9, 9.8 + Math.min(4.2, speed * 0.85), motion.moveIntensity);
+      motion.walkPhase += this.lastRenderAnimDt * cadence;
+      motion.lastFrame = this.frameNo;
+    }
+    const ground = getBridgeSurfaceHeight(this.engine.waterNav, motion.x, motion.z);
+    this.soldiers.add(
+      kind, color, motion.x, ground, motion.z, motion.yaw,
+      THREE.MathUtils.smoothstep(unit.hitFlash, 0.63, 0.9), 1, 0,
+      motion.walkPhase, motion.moveIntensity
+    );
+    this.troopShadow.position.set(motion.x, ground, motion.z);
+    this.troopShadow.rotation.y = motion.yaw;
     this.addUnitBlob(this.troopShadow, kind);
   }
 

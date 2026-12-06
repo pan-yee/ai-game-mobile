@@ -53,13 +53,24 @@ function createMaterial(): THREE.MeshStandardMaterial {
     shader.vertexShader = shader.vertexShader
       .replace('#include <color_pars_vertex>', `#include <color_pars_vertex>
         attribute float factionMask;
-        attribute vec2 soldierEffect;
-        varying vec2 vSoldierEffect;`)
+        attribute vec4 soldierEffect;
+        varying vec4 vSoldierEffect;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          float walkPhase = soldierEffect.z;
+          float moveAmt = clamp(soldierEffect.w, 0.0, 1.0);
+          float sideSign = smoothstep(-0.06, 0.06, position.x) * 2.0 - 1.0;
+          float legDist = max(0.0, 0.64 - position.y);
+          float stepWave = sin(walkPhase) * sideSign * moveAmt;
+          transformed.z += stepWave * legDist * 0.50;
+          transformed.y += max(0.0, stepWave) * legDist * 0.22;
+          transformed.y += abs(sin(walkPhase)) * 0.06 * moveAmt;
+        }`)
       .replace('#include <color_vertex>', `vColor = mix(color, instanceColor, factionMask);
         vSoldierEffect = soldierEffect;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>
-        varying vec2 vSoldierEffect;`)
+        varying vec4 vSoldierEffect;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float dither = fract(dot(floor(gl_FragCoord.xy), vec2(0.75487766, 0.56984029)));
         if (dither > vSoldierEffect.y) discard;
@@ -85,15 +96,17 @@ export class SoldierBatcher {
   setSculptedPrototype(sourceGeo: THREE.BufferGeometry, sourceMat: THREE.MeshStandardMaterial): void {
     if (this.sculptedGeo) return;
     const geo = sourceGeo.clone();
+    // Rotate -90 deg FIRST so Tripo +X front faces +Z, then center X/Z and ground feet cleanly at Y=0
+    geo.rotateY(-Math.PI / 2);
     geo.computeBoundingBox();
     const box = geo.boundingBox!;
     const h = Math.max(0.1, box.max.y - box.min.y);
     const scale = 1.72 / h;
-    // Rotate -90 deg so Tripo +X front faces +Z, scale to crisp 1.72u mobile-readable height, ground Y=0
+    const cx = (box.min.x + box.max.x) * 0.5;
+    const cz = (box.min.z + box.max.z) * 0.5;
     const m = new THREE.Matrix4()
       .makeScale(scale, scale, scale)
-      .multiply(new THREE.Matrix4().makeTranslation(0, -box.min.y, 0))
-      .multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
+      .multiply(new THREE.Matrix4().makeTranslation(-cx, -box.min.y, -cz));
     geo.applyMatrix4(m);
 
     const mat = sourceMat.clone();
@@ -104,10 +117,34 @@ export class SoldierBatcher {
     mat.onBeforeCompile = shader => {
       shader.vertexShader = shader.vertexShader
         .replace('#include <color_pars_vertex>', `#include <color_pars_vertex>
-          attribute vec2 soldierEffect;
-          varying vec2 vSoldierEffect;
+          attribute vec4 soldierEffect;
+          varying vec4 vSoldierEffect;
           varying vec3 vFactionTint;
           varying float vArmorHeight;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          {
+            // Kinematic GPU walking gait: left/right leg stride, foot lift, opposite arm swing, torso lean & calm idle breath
+            float walkPhase = soldierEffect.z;
+            float moveAmt = clamp(soldierEffect.w, 0.0, 1.0);
+            float sideSign = smoothstep(-0.07, 0.07, position.x) * 2.0 - 1.0;
+            float legDist = max(0.0, 0.80 - position.y);
+            float stepWave = sin(walkPhase) * sideSign * moveAmt;
+            transformed.z += stepWave * legDist * 0.62;
+            transformed.y += max(0.0, stepWave) * legDist * 0.26;
+            // Opposite arm/weapon counter-swing
+            float armMask = smoothstep(0.14, 0.26, abs(position.x))
+              * smoothstep(0.58, 0.82, position.y)
+              * (1.0 - smoothstep(1.26, 1.46, position.y));
+            transformed.z -= stepWave * armMask * 0.36;
+            transformed.y += abs(stepWave) * armMask * 0.06;
+            // Rhythmic march bounce, forward charge lean & shoulder weight shift
+            float upperMask = smoothstep(0.70, 1.45, position.y);
+            transformed.y += abs(sin(walkPhase)) * 0.085 * moveAmt;
+            transformed.z += upperMask * 0.15 * moveAmt;
+            transformed.x += sin(walkPhase) * 0.05 * upperMask * moveAmt;
+            // Calm subtle chest breathing when standing guard (feet planted solidly on ground)
+            transformed.y += sin(walkPhase) * 0.018 * upperMask * (1.0 - moveAmt);
+          }`)
         .replace('#include <color_vertex>', `
           vSoldierEffect = soldierEffect;
           vArmorHeight = clamp(position.y / 1.72, 0.0, 1.0);
@@ -118,7 +155,7 @@ export class SoldierBatcher {
           #endif`);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>
-          varying vec2 vSoldierEffect;
+          varying vec4 vSoldierEffect;
           varying vec3 vFactionTint;
           varying float vArmorHeight;`)
         .replace('#include <color_fragment>', `
@@ -159,7 +196,10 @@ export class SoldierBatcher {
     for (const mesh of this.batches.values()) mesh.count = 0;
   }
 
-  add(kind: UnitKind, color: number, x: number, y: number, z: number, yaw: number, flash: number, fade = 1, topple = 0): void {
+  add(
+    kind: UnitKind, color: number, x: number, y: number, z: number, yaw: number,
+    flash: number, fade = 1, topple = 0, walkPhase = 0, moveIntensity = 0
+  ): void {
     let mesh = this.batches.get(kind);
     if (!mesh || mesh.count === mesh.instanceMatrix.count) {
       const useSculpted = !!this.sculptedGeo && !!this.sculptedMat && kind !== 'cavalry';
@@ -167,7 +207,7 @@ export class SoldierBatcher {
       const material = useSculpted ? this.sculptedMat! : this.material;
       const capacity = mesh ? mesh.instanceMatrix.count * 2 : 32;
       const larger = new THREE.InstancedMesh(geometry, material, capacity);
-      const effect = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(THREE.DynamicDrawUsage);
+      const effect = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
       larger.setColorAt(0, this.tint);
       larger.instanceColor!.setUsage(THREE.DynamicDrawUsage);
       if (mesh) {
@@ -198,7 +238,7 @@ export class SoldierBatcher {
     const index = mesh.count++;
     mesh.setMatrixAt(index, this.root.matrix);
     mesh.setColorAt(index, this.tint.setHex(color));
-    mesh.geometry.getAttribute('soldierEffect').setXY(index, flash, fade);
+    mesh.geometry.getAttribute('soldierEffect').setXYZW(index, flash, fade, walkPhase, moveIntensity);
     this.count++;
   }
 
