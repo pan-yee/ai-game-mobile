@@ -100,6 +100,55 @@ let activeBondFilter: 'ALL' | AllusionBond = 'ALL';
 let toastTimer = 0;
 let minimapTapFx: { x: number; y: number; at: number } | null = null;
 let ultFlashTimer = 0;
+let lastShownKillCombo = 0;
+
+function highlightStatNumbers(text: string): string {
+  const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return escaped.replace(/([+-]?\d+(?:\.\d+)?%|[+-]\d+(?:\.\d+)?|\d+(?:\.\d+)?秒)/g, '<strong class="stat-hl">$1</strong>');
+}
+
+function renderStratagemIconHtml(id: string, fallback: string): string {
+  if (id === 'mantian_guohai') {
+    // Crisp Warring States misty-wave sailboat emblem (replaces dull white/grey fog square on mobile!)
+    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path d="M14 4L21.5 16.5H14V4Z" fill="#ffd97a" stroke="#fff3c4" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M12.5 7.5L7 16.5H12.5V7.5Z" fill="#8ad8f0" stroke="#d9f5ff" stroke-width="1.1" stroke-linejoin="round"/>
+      <path d="M4.5 19.2C7.2 17.5 10.2 21 13.8 19.2C17.2 17.5 20.4 21 23.5 19.2" stroke="#7de0f5" stroke-width="2" stroke-linecap="round"/>
+      <path d="M6.5 23C9.2 21.6 11.8 24.4 14.8 23C17.6 21.6 20 24.2 22 23" stroke="rgba(160,232,250,0.68)" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>`;
+  }
+  return fallback;
+}
+
+function spawnHudCoinFly(count = 3): void {
+  if (!inBattle || typeof document === 'undefined') return;
+  const target = hudGoldEl.getBoundingClientRect();
+  if (!target.width && !target.height) return;
+  const startX = window.innerWidth * 0.5;
+  const startY = window.innerHeight * 0.44;
+  const dx = target.left + target.width * 0.5 - startX;
+  const dy = target.top + target.height * 0.5 - startY;
+  for (let i = 0; i < count; i++) {
+    const coin = document.createElement('span');
+    coin.className = 'hud-fly-coin';
+    const spreadX = (Math.random() - 0.5) * 44;
+    const spreadY = (Math.random() - 0.5) * 26;
+    coin.style.left = `${Math.round(startX + spreadX)}px`;
+    coin.style.top = `${Math.round(startY + spreadY)}px`;
+    coin.style.setProperty('--fly-dx', `${Math.round(dx - spreadX)}px`);
+    coin.style.setProperty('--fly-dy', `${Math.round(dy - spreadY)}px`);
+    coin.style.animationDelay = `${i * 55}ms`;
+    document.body.appendChild(coin);
+    coin.addEventListener('animationend', () => coin.remove(), { once: true });
+    window.setTimeout(() => coin.remove(), 800);
+  }
+  const pill = hudGoldEl.parentElement;
+  if (pill) {
+    pill.classList.remove('hud-gold-pop');
+    void pill.offsetWidth;
+    pill.classList.add('hud-gold-pop');
+  }
+}
 let pendingPowerWarning: number | undefined;
 let appToastTimer: number | undefined;
 let siegeBannerShownAt = 0;
@@ -355,7 +404,7 @@ const engine = new War3DEngine(meta, {
       rarity.className = 'edict-tag';
       rarity.textContent = `${{ rare: '稀有', epic: '史诗', legendary: '传说' }[choice.rarity]} · ${choice.tag}`;
       const summary = document.createElement('span');
-      summary.textContent = choice.summary;
+      summary.innerHTML = highlightStatNumbers(choice.summary);
       button.append(name, rarity, summary);
       const fusion = previewWarSynergy(engine.activeEdicts, choice.id);
       if (fusion) {
@@ -535,6 +584,7 @@ function ensureScene3D(Scene: typeof War3DScene): War3DScene {
   if (!scene3d) {
     scene3d = new Scene(threeStage, engine, {
       onCoinCombo: count => audio.playCoinCombo(count),
+      onTaxTick: amount => spawnHudCoinFly(Math.min(5, Math.max(2, Math.ceil(amount / 45)))),
       onSelectPad: (padId) => {
         standingSelection = false;
         engine.selectedPadId = padId;
@@ -1190,7 +1240,7 @@ function renderBattleStratagemDock(): void {
     if ('description' in s && typeof s.description === 'string') btn.title = s.description;
     btn.innerHTML = `
       <span class="sb-key">${idx + 1}</span>
-      <span class="sb-icon">${s.icon}</span>
+      <span class="sb-icon">${renderStratagemIconHtml(s.id, s.icon)}</span>
       <span class="sb-name">${s.name}</span>
       <span class="sb-cost">🪙 ${s.cost}</span>
       <span class="sb-cd-overlay hidden"></span>
@@ -1694,8 +1744,15 @@ function syncBattleHud(): void {
   if (engine.killCombo >= 3) {
     hudComboEl.classList.remove('hidden');
     hudComboEl.textContent = `🔥 ${engine.killCombo} 连斩`;
+    if (engine.killCombo > lastShownKillCombo) {
+      hudComboEl.classList.remove('combo-pop');
+      void hudComboEl.offsetWidth;
+      hudComboEl.classList.add('combo-pop');
+    }
+    lastShownKillCombo = engine.killCombo;
   } else {
     hudComboEl.classList.add('hidden');
+    lastShownKillCombo = 0;
   }
 
   if (engine.feverTimer > 0) {
@@ -1767,6 +1824,7 @@ function syncBattleHud(): void {
       cdOverlay.classList.add('hidden');
       const disabled = engine.gold < s.cost || engine.ended || engine.paused || engine.awaitingDraft;
       btn.disabled = disabled;
+      btn.classList.toggle('insufficient-gold', engine.gold < s.cost);
       btn.classList.toggle('tactical-pulse', !disabled && liveEnemyPressure);
     }
   });
@@ -2024,7 +2082,7 @@ function openDraftModal(choices: WarringAllusion[]): void {
       </div>
       <h3>#${String(a.id).padStart(3, '0')} ${a.name}</h3>
       <div class="draft-story">${a.story}</div>
-      <div class="draft-effect">✨ ${a.effectDesc}${unlockHint ? `<div class="draft-bond-unlock">${unlockHint}</div>` : ''}</div>
+      <div class="draft-effect">✨ ${highlightStatNumbers(a.effectDesc)}${unlockHint ? `<div class="draft-bond-unlock">${unlockHint}</div>` : ''}</div>
     `;
     btn.addEventListener('click', () => choose(a));
     container.appendChild(btn);

@@ -48,6 +48,7 @@ export interface Scene3DHandlers {
   onGroundTap: (worldX: number, worldZ: number) => void;
   onSelectCamp: (campId: string) => void;
   onCoinCombo: (count: number) => void;
+  onTaxTick?: (amount: number) => void;
 }
 
 type SculptedModel =
@@ -254,6 +255,7 @@ interface PadVisual {
   group: THREE.Group;
   frame: THREE.Mesh;
   progressFill: THREE.Mesh;
+  upgradeBeacon: THREE.Mesh;
   structure: THREE.Group;
   turretHead: THREE.Object3D | null;
   beaconLight?: THREE.PointLight;
@@ -465,6 +467,9 @@ export class War3DScene {
   }
   private siegeVfx: SiegeVfxSystem;
   private unitBlobShadows: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private unitFactionRings: THREE.InstancedMesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private readonly factionRingColor = new THREE.Color();
+  private keepPopTimer = 0;
   private readonly hearthPosition = new THREE.Vector3();
   private hemi!: THREE.HemisphereLight;
   private sun!: THREE.DirectionalLight;
@@ -644,6 +649,19 @@ export class War3DScene {
     this.unitBlobShadows.frustumCulled = false;
     this.unitBlobShadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.scene.add(this.unitBlobShadows);
+    // Crisp zero-flicker per-unit faction foot rings (warm gold allies vs cobalt-indigo enemies)
+    const ringGeo = new THREE.RingGeometry(0.45, 0.61, 20).rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.48, depthWrite: false
+    });
+    this.unitFactionRings = new THREE.InstancedMesh(ringGeo, ringMat, 320);
+    this.unitFactionRings.count = 0;
+    this.unitFactionRings.frustumCulled = false;
+    this.unitFactionRings.renderOrder = 1;
+    this.unitFactionRings.setColorAt(0, this.factionRingColor.setHex(0xffcf5c));
+    this.unitFactionRings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.unitFactionRings.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+    this.scene.add(this.unitFactionRings);
     this.camera = new THREE.OrthographicCamera(-18, 18, 12, -12, 0.5, 160);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -1939,6 +1957,8 @@ export class War3DScene {
     }
     this.siegeVfx.reset();
     this.unitBlobShadows.count = 0;
+    this.unitFactionRings.count = 0;
+    this.keepPopTimer = 0;
     this.soldierMotion.clear();
     this.heroVisReady = false;
     this.clearOilBarrelVisuals();
@@ -2107,6 +2127,16 @@ export class War3DScene {
       structure.position.y = hillH + 0.12;
       group.add(structure);
 
+      // Sleek golden upgrade beacon diamond hovering gently beside upgradeable towers
+      const upgradeBeacon = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.24, 0),
+        new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.92 })
+      );
+      upgradeBeacon.scale.set(0.75, 1.35, 0.75);
+      upgradeBeacon.position.set(0, hillH + 3.45, 0);
+      upgradeBeacon.visible = false;
+      group.add(upgradeBeacon);
+
       // Clickable world-space pad tag!
       const labelEl = document.createElement('div');
       labelEl.className = 'world-pad-tag';
@@ -2127,6 +2157,7 @@ export class War3DScene {
         group,
         frame,
         progressFill,
+        upgradeBeacon,
         structure,
         turretHead: null,
         animatedProps: [],
@@ -2658,8 +2689,11 @@ export class War3DScene {
 
     uWindTime.value = t;
     this.unitBlobShadows.count = 0;
+    this.unitFactionRings.count = 0;
     updateAnimatedSceneProps(this.animatedSceneProps, t);
-    this.keepGroup.scale.setScalar(this.engine.keepHitFlash > 0.1 ? 1.57 : 1.54);
+    if (this.keepPopTimer > 0) this.keepPopTimer = Math.max(0, this.keepPopTimer - realDt);
+    const keepPop = this.keepPopTimer > 0 ? Math.sin((this.keepPopTimer / 0.28) * Math.PI) * 0.08 : 0;
+    this.keepGroup.scale.setScalar((this.engine.keepHitFlash > 0.1 ? 1.57 : 1.54) + keepPop);
 
     // 2. Rigged Animated Hero + Dust Puffs + Back Gold Stack (smooth 60fps interpolation over 20Hz sim)
     const rawHx = this.engine.hero.x;
@@ -2784,6 +2818,9 @@ export class War3DScene {
       const caravan = tick.kind === 'caravan';
       const label = tick.kind === 'capture' ? '占城战利品' : tick.kind === 'tax' ? '赋税' : '城贡';
       if (caravan) this.siegeVfx.spawnCaravanBurst({ x: tick.x, z: tick.z, y: 0.25 });
+      this.keepPopTimer = 0.28;
+      this.spawnHitSparks(tick.x, 3.4, tick.z, 0xffe066, 5);
+      this.handlers.onTaxTick?.(tick.amount);
       this.spawnPopup(tick.x, tick.kind === 'tax' ? 4.6 : 5.1, tick.z, `+${tick.amount}🪙 ${label}`, caravan ? 'gold caravan' : 'gold');
     }
 
@@ -2936,8 +2973,18 @@ export class War3DScene {
         const cost = this.engine.getPadCost(pad, kind);
         return cost !== null && this.engine.gold >= cost;
       });
-      frameMat.opacity = isSelected ? 0.9 : affordable ? 0.72 : 0.22;
+      const upgradeCost = pad.kind && pad.level < 3 ? this.engine.getPadCost(pad, pad.kind) : null;
+      const canUpgrade = upgradeCost !== null && this.engine.gold >= upgradeCost;
+      const breathe = 0.5 + 0.5 * Math.sin(t * 4.2 + pad.gx);
+      frameMat.opacity = isSelected ? 0.92 : affordable ? 0.48 + breathe * 0.40 : 0.20;
+      vis.frame.scale.setScalar(affordable && !isSelected ? 0.96 + breathe * 0.06 : 1);
       vis.frame.visible = !pad.kind || isSelected;
+      vis.upgradeBeacon.visible = canUpgrade && !isSelected;
+      if (vis.upgradeBeacon.visible) {
+        const baseY = vis.hillH + (pad.kind === 'farm' ? 2.2 : 3.45 + pad.level * 0.35);
+        vis.upgradeBeacon.position.y = baseY + Math.sin(t * 5.2 + pad.gy) * 0.22;
+        vis.upgradeBeacon.rotation.y = t * 2.8;
+      }
 
       vis.progressFill.visible = pad.standProgress > 0.02;
       if (vis.progressFill.visible) {
@@ -3055,6 +3102,15 @@ export class War3DScene {
       const matrices = this.unitBlobShadows.instanceMatrix;
       matrices.addUpdateRange(0, this.unitBlobShadows.count * 16);
       matrices.needsUpdate = true;
+    }
+    this.unitFactionRings.visible = this.unitFactionRings.count > 0;
+    if (this.unitFactionRings.count) {
+      const rMat = this.unitFactionRings.instanceMatrix;
+      rMat.addUpdateRange(0, this.unitFactionRings.count * 16);
+      rMat.needsUpdate = true;
+      const rCol = this.unitFactionRings.instanceColor!;
+      rCol.addUpdateRange(0, this.unitFactionRings.count * 3);
+      rCol.needsUpdate = true;
     }
     this.emitHearths(this.animatedSceneProps, t);
     this.syncCoins(t);
@@ -3255,6 +3311,32 @@ export class War3DScene {
     mesh.setMatrixAt(mesh.count++, this.tmpMat);
   }
 
+  private addUnitFactionRing(x: number, ground: number, z: number, radius: number, hexColor: number): void {
+    let mesh = this.unitFactionRings;
+    if (mesh.count === mesh.instanceMatrix.count) {
+      const larger = new THREE.InstancedMesh(mesh.geometry, mesh.material, mesh.instanceMatrix.count * 2);
+      (larger.instanceMatrix.array as Float32Array).set(mesh.instanceMatrix.array);
+      larger.setColorAt(0, this.factionRingColor);
+      (larger.instanceColor!.array as Float32Array).set(mesh.instanceColor!.array);
+      larger.count = mesh.count;
+      larger.frustumCulled = false;
+      larger.renderOrder = 1;
+      larger.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      larger.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+      mesh.removeFromParent();
+      mesh.dispose();
+      this.scene.add(larger);
+      this.unitFactionRings = mesh = larger;
+    }
+    this.tmpPos.set(x, ground + 0.046, z);
+    this.tmpQuat.identity();
+    this.tmpScale.set(radius, 1, radius);
+    this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+    const idx = mesh.count++;
+    mesh.setMatrixAt(idx, this.tmpMat);
+    mesh.setColorAt(idx, this.factionRingColor.setHex(hexColor));
+  }
+
   private syncCaravans(t: number): void {
     const present = new Set<number>();
     for (const caravan of this.engine.taxCaravans) {
@@ -3401,7 +3483,7 @@ export class War3DScene {
       if (!boss && !e.supplyConvoy && isRegularSoldier(e.archetype)) {
         // Lock enemies into cool cobalt/teal/slate spectrum so they never collide with Imperial Qin crimson-gold allies
         const enemyColor = e.charmTimer > 0 ? 0xa36bc3 : (e.color === 0xd9a13b || e.color === 0xc84a36 ? 0x2b6cb0 : e.color);
-        this.addRegularSoldier(e.archetype, enemyColor, e);
+        this.addRegularSoldier(e.archetype, enemyColor, e, e.charmTimer > 0 ? 0xc874ff : 0x4ca8ff);
         continue;
       }
       alive.add(e.id);
@@ -3520,7 +3602,7 @@ export class War3DScene {
         const liMuAura = this.engine.generalId === 'limu' && a.unitClass === 'cavalry' &&
           Math.hypot(a.x - this.engine.hero.x, a.z - this.engine.hero.z) <= 9.5;
         // Lock Imperial Qin allies into crisp vivid Crimson (never tan/beige which blends into the stone plaza!)
-        this.addRegularSoldier(a.unitClass, feasting || a.isElite ? 0xd92626 : liMuAura ? 0xc23622 : 0xb51f1f, a);
+        this.addRegularSoldier(a.unitClass, feasting || a.isElite ? 0xd92626 : liMuAura ? 0xc23622 : 0xb51f1f, a, 0xffd05c);
         continue;
       }
       alive.add(a.id);
@@ -3602,7 +3684,8 @@ export class War3DScene {
 
   private addRegularSoldier(
     kind: EnemyArchetype | AllyUnitClass, color: number,
-    unit: Parameters<War3DScene['crowdedPosition']>[0] & { id: number; hitFlash: number; attackCd?: number }
+    unit: Parameters<War3DScene['crowdedPosition']>[0] & { id: number; hitFlash: number; attackCd?: number },
+    ringColor = 0xffd05c
   ): void {
     const { x: tx, z: tz } = this.crowdedPosition(unit);
     const atkCd = unit.attackCd ?? 0;
@@ -3659,6 +3742,7 @@ export class War3DScene {
     this.troopShadow.position.set(motion.x, ground, motion.z);
     this.troopShadow.rotation.y = motion.yaw;
     this.addUnitBlob(this.troopShadow, kind);
+    this.addUnitFactionRing(motion.x, ground, motion.z, kind === 'cavalry' ? 1.35 : 0.95, ringColor);
   }
 
   private syncCoins(t: number): void {
