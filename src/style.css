@@ -5160,3 +5160,149 @@ body,
   background: linear-gradient(90deg, #d89424, #ffe47a);
   transition: width 0.25s ease;
 }
+
+/* Wave 17 (1,000-Item Tactical Matrix & 390px Relics/Modal Polish) */
+#modal-relics .modal-card,
+#modal-stratagems .modal-card,
+#modal-allusions .modal-card,
+#modal-campaigns .modal-card,
+#modal-achievements .modal-card {
+  background: linear-gradient(180deg, #1b1713f7, #12100ef9);
+}
+
+#modal-relics .gacha-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+@media (min-width: 560px) {
+  #modal-relics .gacha-actions {
+    grid-template-columns: auto 1fr;
+  }
+}
+
+#modal-relics .gacha-5-btn,
+#modal-relics #btn-pull-1 {
+  font-size: 13px;
+  line-height: 1.3;
+  padding: 10px 12px;
+  white-space: normal;
+}
+
+.vault-summary-bar {
+  grid-column: 1 / -1;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(28, 24, 18, 0.92);
+  border: 1px solid rgba(226, 188, 108, 0.36);
+  font-size: 12px;
+  color: #efe2c0;
+}
+
+.mut-svg-inline {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+
+.mut-svg-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.gen-fit-tag {
+  display: inline-block;
+  white-space: nowrap;
+  font-style: normal;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-left: 3px;
+  font-size: 10.5px;
+}
+
+.strat-role-tag {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.codex-grid {
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+
+.codex-card .cc-head {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.gen-fit-tag[data-grade="S"] {
+  background: linear-gradient(135deg, rgba(224, 58, 32, 0.32), rgba(242, 178, 42, 0.32));
+  border: 1px solid rgba(255, 214, 102, 0.72);
+  color: #ffe88a;
+}
+
+.gen-fit-tag[data-grade="A"] {
+  background: rgba(82, 184, 140, 0.22);
+  border: 1px solid rgba(132, 232, 184, 0.48);
+  color: #b8ffe0;
+}
+
+.gen-fit-tag[data-grade="B"] {
+  background: rgba(160, 168, 178, 0.16);
+  color: #cdd4dc;
+}
+
+.allusion-arch-chip {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(108, 52, 22, 0.88);
+  border: 1px solid rgba(255, 198, 92, 0.56);
+  color: #fff0c2;
+}
+
+.camp-dossier-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.camp-dossier-chip {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(54, 24, 20, 0.78);
+  border: 1px solid rgba(235, 128, 96, 0.38);
+  font-size: 10.5px;
+  color: #ffd8cc;
+}
+
+.relic-star-detail {
+  font-size: 11px;
+  color: #e6d8b4;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
+.relic-next-star {
+  color: #ffe27a;
+  font-weight: 700;
+}
+
+.modal-card::-webkit-scrollbar {
+  width: 5px;
+}
+
+.modal-card::-webkit-scrollbar-thumb {
+  background: rgba(226, 188, 108, 0.42);
+  border-radius: 999px;
+}
+
+:is(.codex-card, .draft-card, .edict-card, .stage-chip, .general-card):focus-visible {
+  outline: 2px solid #ffe284;
+  outline-offset: 2px;
+}

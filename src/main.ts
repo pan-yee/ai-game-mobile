@@ -96,6 +96,15 @@ import {
   getStratagemRoleBadge,
   getTechSvg
 } from './game/warringCatalogMeta';
+import {
+  getAllusionArchetypeProfile,
+  getCampSiegeIntel,
+  getGeneralStratagemFit,
+  getMutatorSvg,
+  getPadTacticalAdvice,
+  getRelicStarSummary,
+  getTowerLevelProfile
+} from './game/warringTacticalMatrix';
 import { ALLIED_CLASSES, ENEMY_ARCHETYPES, PAD_KIND_LIST } from './game/war3dEngine';
 
 let meta: MetaProgress = loadMeta();
@@ -1046,16 +1055,16 @@ function renderLobby(): void {
   const dc = getDailyChallenge(today);
   const dailyCleared = meta.dailyChallengeClearedDate === today;
   $<HTMLElement>('daily-title').textContent = dc.title;
-  $<HTMLElement>('daily-desc').textContent = dailyCleared
-    ? `✅ 今日已首通！词条：${dc.mutators[0].icon}${dc.mutators[0].name} · ${dc.mutators[1].icon}${dc.mutators[1].name}`
-    : `${dc.mutators[0].icon}${dc.mutators[0].desc} ｜ 首通赏 +${dc.rewardJade}🪙 +${dc.rewardTickets}🐅`;
+  $<HTMLElement>('daily-desc').innerHTML = dailyCleared
+    ? `✓ 今日已首通！词条：<span class="mut-svg-inline">${getMutatorSvg(dc.mutators[0].id)}</span>${dc.mutators[0].name} · <span class="mut-svg-inline">${getMutatorSvg(dc.mutators[1].id)}</span>${dc.mutators[1].name}`
+    : `<span class="mut-svg-inline">${getMutatorSvg(dc.mutators[0].id)}</span>${dc.mutators[0].desc} ｜ 首通赏 +${dc.rewardJade}璧 +${dc.rewardTickets}虎符`;
   $<HTMLElement>('endless-desc').textContent =
     `最高记录：第 ${meta.bestEndlessWave} 波 · 敌营再生冲榜，每 3 波送虎符！`;
 
   // Weekly Seeded Trial card
   const weekly = getWeeklyTrial();
   const weeklyClearedThisWeek = meta.weeklyClearedWeek === weekly.weekKey;
-  $<HTMLElement>('weekly-title').textContent = `${weekly.mutator.icon} ${weekly.title}`;
+  $<HTMLElement>('weekly-title').innerHTML = `<span class="mut-svg-inline">${getMutatorSvg(weekly.mutator.id)}</span>${weekly.title}`;
   $<HTMLElement>('weekly-desc').textContent = weeklyClearedThisWeek
     ? `✅ 本周已首通（最高 ${meta.weeklyBestScore ?? 0} 分）· 第 ${weekly.levelId} 关同种子竞速`
     : `${weekly.mutator.desc} ｜ 首通赏 +${weekly.mutator.rewardJade}🪙 + 2🐅 + 解锁「玄黑霸府」`;
@@ -1553,14 +1562,12 @@ function renderPadDrawer(): void {
     barracks: '步卒阻敌 · 延缓推进',
     farm: '屯田生金 · 持续增税'
   };
+  const padAdvice = getPadTacticalAdvice(engine.stage, pad);
   if (pad.kind) {
-    padDrawerElev.textContent = `${elevShort} · ${roleTags[pad.kind]}`;
-  } else if (pad.elevation >= 3) {
-    padDrawerElev.textContent = `⛰️ 高地 · 射程+28% 伤害+30%`;
-  } else if (pad.elevation === 2) {
-    padDrawerElev.textContent = `🧱 高台 · 射程+14% 伤害+15%`;
+    const lvProfile = getTowerLevelProfile(pad.kind, Math.max(1, Math.min(3, pad.level)) as 1 | 2 | 3);
+    padDrawerElev.textContent = `${elevShort} · ${lvProfile.tierName} · ${roleTags[pad.kind]}`;
   } else {
-    padDrawerElev.textContent = `🌾 平原 · 适合屯田与兵营`;
+    padDrawerElev.textContent = `${padAdvice.bonusLabel} · ${padAdvice.tip}`;
   }
 
   // Real per-building Before >> After stat comparison for built towers
@@ -2117,15 +2124,17 @@ function renderStratagemsModal(): void {
       ? STRATAGEMS_36
       : STRATAGEMS_36.filter((s) => s.category === activeStratFilter);
 
+  const activeGen = inBattle ? engine.generalId : selectedGeneral;
   for (const s of list) {
     const eqIdx = meta.equippedStratagems.indexOf(s.id);
     const role = getStratagemRoleBadge(s.effectKind);
+    const fit = getGeneralStratagemFit(activeGen, s);
     const card = document.createElement('div');
     card.className = `codex-card${eqIdx >= 0 ? ' equipped' : ''}`;
     card.innerHTML = `
       <div class="cc-head">
         <span class="cc-title">${String(s.index).padStart(2, '0')} <span class="sb-svg-inline">${renderStratagemIconHtml(s.id, s.icon)}</span> ${s.name}</span>
-        <span class="cc-tag">${s.category} · <em class="strat-role-tag" data-tone="${role.tone}">${role.label}</em></span>
+        <span class="cc-tag">${s.category} · <em class="strat-role-tag" data-tone="${role.tone}">${role.label}</em> <em class="gen-fit-tag" data-grade="${fit.grade}" title="${fit.reason}">${fit.label}</em></span>
       </div>
       <div class="cc-quote">“${s.quote}”</div>
       <div class="cc-desc">${highlightStatNumbers(s.desc)}</div>
@@ -2166,8 +2175,9 @@ function renderAllusionsModal(): void {
   const discovered = new Set(meta.discoveredAllusions);
   const activeRunIds = new Set(engine.activeAllusions.map((a) => a.id));
 
-  $<HTMLElement>('codex-progress-text').textContent =
-    `已永久点亮 ${discovered.size} / 100 典故 · 本局已激活 ${activeRunIds.size} 项典故`;
+  const codexPct = Math.round((discovered.size / 100) * 100);
+  $<HTMLElement>('codex-progress-text').innerHTML =
+    `已永久点亮 <strong>${discovered.size} / 100</strong> 典故（${codexPct}%） · 本局已激活 <strong>${activeRunIds.size}</strong> 项<div class="ach-prog-track"><div class="ach-prog-fill" style="width:${codexPct}%"></div></div>`;
 
   const bonds: Array<'ALL' | AllusionBond> = [
     'ALL',
@@ -2225,6 +2235,7 @@ function renderAllusionsModal(): void {
     card.dataset.rarity = a.rarity;
     card.dataset.rarityTier = getAllusionRarityTier(a.rarity);
     const statChips = getAllusionStatChips(a.mod).map(c => `<span class="allusion-stat-chip">${c}</span>`).join('');
+    const arch = getAllusionArchetypeProfile(a);
     card.innerHTML = `
       <div class="cc-head">
         <span class="cc-title">#${String(a.id).padStart(3, '0')} ${a.name}</span>
@@ -2232,7 +2243,7 @@ function renderAllusionsModal(): void {
       </div>
       <div class="cc-quote">${a.story}</div>
       <div class="cc-desc">${highlightStatNumbers(a.effectDesc)}</div>
-      ${statChips ? `<div class="allusion-chip-row">${statChips}</div>` : ''}
+      <div class="allusion-chip-row"><span class="allusion-arch-chip">${arch.archetype} · 战力+${arch.powerScore}</span>${statChips}</div>
       <div class="cc-foot">
         <span>${bi.name}</span>
         <span>${isActive ? '✦ 本局生效' : isUnlocked ? '✓ 已收录' : '待局内抽取'}</span>
@@ -2392,6 +2403,9 @@ function openCampaignsModal(): void {
     card.className = `codex-card${selectedLevel === st.id ? ' equipped' : ''}${locked ? ' locked' : ''}`;
     const intel = getStageTacticalIntel(st);
     const telem = getStageTelemetryPills(st);
+    const campListHtml = st.camps
+      .map(c => `<span class="camp-dossier-chip">${getCampSiegeIntel(st, c).breachTip}</span>`)
+      .join('');
     card.innerHTML = `
       <div class="cc-head">
         <span class="cc-title"><span class="biome-svg-inline">${intel.biomeSvg}</span>第${String(st.id).padStart(2, '0')}关 · ${st.name}</span>
@@ -2405,6 +2419,7 @@ function openCampaignsModal(): void {
         <span class="stage-telem-pill">${telem.highGroundLabel}</span>
         <span class="stage-telem-pill">${telem.garrisonLabel}</span>
       </div>
+      <div class="camp-dossier-row">${campListHtml}</div>
       <div class="stage-intel-tip"><span>军情：${intel.tacticalTip}</span><span class="stage-intel-counter">推荐计策：${intel.counterStratagem}</span></div>
       <div class="cc-foot">
         <span>⛺ ${st.camps.length}敌营 · 🪙 赏${st.rewardJade} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>
@@ -2581,8 +2596,16 @@ function openRelicsModal(lastPulls?: PullResult[]): void {
 
   const grid = $<HTMLElement>('relics-grid');
   grid.innerHTML = '';
+  const ownedRelicCount = WARRING_RELICS.filter(r => (meta.relicLevels[r.id] || 0) > 0).length;
+  const totalRelicStars = WARRING_RELICS.reduce((sum, r) => sum + (meta.relicLevels[r.id] || 0), 0);
+  const vaultSummary = document.createElement('div');
+  vaultSummary.className = 'vault-summary-bar';
+  vaultSummary.innerHTML = `<span>藏宝进度：<strong>${ownedRelicCount} / ${WARRING_RELICS.length}</strong> 件 · 总星级 <strong>${totalRelicStars} / ${WARRING_RELICS.length * 5}</strong> ★</span><div class="ach-prog-track"><div class="ach-prog-fill" style="width:${Math.round((totalRelicStars / (WARRING_RELICS.length * 5)) * 100)}%"></div></div>`;
+  grid.appendChild(vaultSummary);
   for (const r of WARRING_RELICS) {
     const lv = meta.relicLevels[r.id] || 0;
+    const starInfo = getRelicStarSummary(r, Math.max(1, lv));
+    const nextStarInfo = lv > 0 && lv < 5 ? getRelicStarSummary(r, lv + 1) : null;
     const card = document.createElement('div');
     card.className = `codex-card${lv > 0 ? ' unlocked' : ' locked'}${r.rarity === '传国' || r.rarity === '绝世' ? ' relic-high-tier' : ''}`;
     if (lv > 0) card.style.borderColor = r.color;
@@ -2592,6 +2615,7 @@ function openRelicsModal(lastPulls?: PullResult[]): void {
         <span class="cc-tag" style="color:${r.color}">${r.rarity}</span>
       </div>
       <div class="cc-desc">${highlightStatNumbers(r.desc)}</div>
+      <div class="relic-star-detail">${starInfo.summary}${nextStarInfo ? ` <span class="relic-next-star">→ ${nextStarInfo.summary}</span>` : ''}</div>
       <div class="cc-foot">
         <span>${lv > 0 ? '★'.repeat(lv) + '☆'.repeat(5 - lv) : '未收集'}</span>
         <span>${lv > 0 ? `当前生效 ×${lv}` : '寻宝获取'}</span>
@@ -2680,6 +2704,11 @@ function openAchievementsModal(): void {
   modalAchievements.classList.remove('hidden');
   const grid = $<HTMLElement>('achievements-grid');
   grid.innerHTML = '';
+  const doneCount = ACHIEVEMENTS.filter(a => a.check(meta).current >= a.check(meta).target).length;
+  const achSummary = document.createElement('div');
+  achSummary.className = 'vault-summary-bar';
+  achSummary.innerHTML = `<span>勋章达成：<strong>${doneCount} / ${ACHIEVEMENTS.length}</strong> 项 · 已领 <strong>${meta.claimedAchievements.length}</strong> 项</span><div class="ach-prog-track"><div class="ach-prog-fill" style="width:${Math.round((doneCount / ACHIEVEMENTS.length) * 100)}%"></div></div>`;
+  grid.appendChild(achSummary);
   for (const ach of ACHIEVEMENTS) {
     const claimed = meta.claimedAchievements.includes(ach.id);
     const { current, target } = ach.check(meta);
