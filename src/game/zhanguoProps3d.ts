@@ -269,6 +269,10 @@ function instanceStatic(group: THREE.Group) {
   }
 }
 
+export function disposeOwnedPropGeometry(mesh: THREE.Mesh): void {
+  if (!mesh.userData.sharedResources && !shared.has(mesh.geometry)) mesh.geometry.dispose();
+}
+
 export function clearScenePropGroup(group: THREE.Object3D) {
   const geometries = new Set<THREE.BufferGeometry>();
   const localMaterials = new Set<THREE.Material>();
@@ -458,6 +462,7 @@ function flag(g: THREE.Group, flags: THREE.Object3D[], color: number, x: number,
 function lantern(g: THREE.Group, x: number, y: number, z: number, s: number) {
   part(g, postGeo, glow, x, y, z, s, s * 1.24, s);
   const halo = glowHalo(s * 4.8);
+  halo.userData.sceneryHalo = true;
   halo.position.set(x, y, z);
   g.add(halo);
   for (const dy of [-0.66, 0.66]) part(g, postGeo, gild, x, y + s * dy, z, s * 1.12, s * 0.11, s * 1.12);
@@ -474,9 +479,10 @@ function brazier(g: THREE.Group, x: number, y: number, z: number, s: number, ite
   const fire = new THREE.Group();
   fire.name = 'brazier-fire';
   fire.position.set(x, y + s * 0.65, z);
-  part(fire, flameGeometry, glow, 0, 0, 0, s, s, s);
+  part(fire, flameGeometry, glow, 0, 0, 0, s, s, s).userData.sceneryFlame = true;
   const halo = fireGlowHalo(s * 3.3);
   halo.position.y = s * 0.37;
+  halo.userData.sceneryHalo = true;
   fire.add(halo);
   g.add(fire);
   items?.push({
@@ -1843,12 +1849,12 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
   const color = new THREE.Color();
   const normalMat = new THREE.Matrix3();
   const worldNormal = new THREE.Vector3();
-  // Split into sectors so offscreen mountains can be culled as a group.
+  const cliffFoliage = new THREE.Group();
+  cliffFoliage.name = 'outer-cliff-foliage';
+  // Build the rock faces in sectors for ray-cast decoration placement.
   for (let sector = 0; sector < 6; sector++) {
     const rocks = new THREE.Group();
     rocks.name = 'outer-cliff-sector';
-    const cliffFoliage = new THREE.Group();
-    cliffFoliage.name = 'outer-cliff-foliage';
     const faces = new Set<THREE.BufferGeometry>();
     for (let i = 0; i < 7; i++) {
       const angle = (sector + i / 7) * Math.PI / 3;
@@ -1956,13 +1962,12 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
       }
     }
     batch(rocks, cliffMaterial(ctx.storm), faces);
-    if (cliffFoliage.children.length > 0) {
-      batch(cliffFoliage);
-      freeze(cliffFoliage);
-      rocks.add(cliffFoliage);
-    }
     freeze(rocks);
     g.add(rocks);
+  }
+  if (cliffFoliage.children.length) {
+    batch(cliffFoliage);
+    g.add(cliffFoliage);
   }
 }
 
