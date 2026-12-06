@@ -3656,24 +3656,25 @@ body,
   .btn-primary-hero, .cc-equip-btn, .tech-buy-btn { transition: none; }
 }
 
-/* ==================== v6.0.0 WHITEOUT-INSPIRED HUD, RADIAL WHEEL & WEEKLY TRIAL ==================== */
+/* ==================== v6.0.0 WARRING STATES LIGHTWEIGHT HUD, RADIAL WHEEL & WEEKLY TRIAL ==================== */
+/* Native Imperial Jade & Gilded Bronze Quest Pill (Rule 6: 85% open viewport, season-authentic) */
 .quest-guide-pill {
   position: fixed;
   left: 14px;
-  bottom: 136px;
+  bottom: 118px;
   z-index: 34;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 16px 6px 7px;
+  padding: 5px 15px 5px 6px;
   border-radius: 999px;
-  border: 1.5px solid rgba(154, 232, 255, 0.85);
-  background: linear-gradient(90deg, rgba(16, 40, 62, 0.92), rgba(28, 76, 108, 0.78) 65%, rgba(86, 198, 240, 0.35));
-  color: #f4fbff;
+  border: 1.5px solid rgba(236, 198, 114, 0.85);
+  background: linear-gradient(90deg, rgba(24, 34, 28, 0.84), rgba(44, 58, 42, 0.72) 70%, rgba(196, 152, 72, 0.28));
+  color: #fff6e0;
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.02em;
-  box-shadow: 0 6px 22px rgba(8, 22, 38, 0.42), 0 0 18px rgba(102, 214, 255, 0.45);
+  box-shadow: 0 6px 20px rgba(14, 20, 16, 0.34), 0 0 14px rgba(232, 186, 86, 0.28);
   backdrop-filter: blur(8px);
   cursor: pointer;
   transition: transform 0.16s ease, box-shadow 0.16s ease;
@@ -3681,20 +3682,59 @@ body,
 
 .quest-guide-pill:hover {
   transform: translateY(-2px);
-  box-shadow: 0 10px 26px rgba(8, 22, 38, 0.48), 0 0 24px rgba(132, 226, 255, 0.65);
+  box-shadow: 0 10px 24px rgba(14, 20, 16, 0.42), 0 0 20px rgba(244, 204, 108, 0.48);
 }
 
 .qgp-badge {
   position: relative;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: linear-gradient(145deg, #2d5c84, #173049);
+  background: linear-gradient(145deg, #6d3a24, #351d14);
   border: 1.5px solid #ffd573;
-  font-size: 15px;
+  font-size: 14px;
   flex: none;
+}
+
+/* Lighter translucent frosted top HUD & streamlined dock (85% open 3D world) */
+#screen-battle .battle-hud-top {
+  background: transparent;
+  box-shadow: none;
+  border-bottom: none;
+  padding-top: 8px;
+}
+
+#screen-battle .hud-left,
+#screen-battle .hud-right {
+  gap: 6px;
+}
+
+#screen-battle .hud-stage-pill,
+#screen-battle .hud-wave-pill,
+#screen-battle .keep-hp-box,
+#screen-battle .gold-pill {
+  background: rgba(24, 28, 24, 0.64);
+  border-color: rgba(236, 198, 122, 0.42);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(12, 18, 14, 0.22);
+}
+
+#screen-battle .strat-btn {
+  background: linear-gradient(180deg, rgba(30, 36, 28, 0.80), rgba(18, 22, 18, 0.86));
+  border-color: rgba(226, 188, 112, 0.52);
+  backdrop-filter: blur(8px);
+  width: 82px;
+  padding: 6px 5px;
+}
+
+#screen-battle .battle-dock {
+  gap: 6px;
+}
+
+#screen-battle #hud-controls-hint {
+  display: none;
 }
 
 .qgp-dot {

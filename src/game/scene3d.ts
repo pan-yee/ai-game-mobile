@@ -27,7 +27,7 @@ import {
   buildFireOx, buildHeroWeapon, buildMountedWarringGeneral, buildTaxCaravan3D, buildHillBastion, buildWarringUnit, factionGlyph,
   buildCourtyardTerrace, buildEnemyCampPlinth, buildTreasureChest, buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep, buildStageTrapBeacon,
   buildWarringSceneTerrain, buildOilBarrel3D, clearScenePropGroup, texturedStone, updateAnimatedSceneProps,
-  disposeOwnedPropGeometry, type AnimatedSceneProp, type UnitRig, type VisualArchetype
+  disposeOwnedPropGeometry, type AnimatedSceneProp, type SculptedTreePlacement, type UnitRig, type VisualArchetype
 } from './zhanguoProps3d.ts';
 
 import {
@@ -60,7 +60,9 @@ type SculptedModel =
   | 'tower-beacon'
   | 'enemy-camp'
   | 'soldier-qin'
-  | 'weapon-halberd';
+  | 'weapon-halberd'
+  | 'tree-pine'
+  | 'tree-cypress';
 
 const PAD_TOWER_MODEL: Partial<Record<PadBuildingKind, SculptedModel>> = {
   crossbow: 'tower-archer',
@@ -330,11 +332,16 @@ interface FloatPopup {
 }
 
 const CHAPTER_LOOKS = [
-  { fog: '#d2e2f2', sun: '#ffebd0', key: 2.55, sky: '#9ec5f2', fill: 1.48, ground: '#5a728c', meadow: '#a4b378', forest: '#6e7e56', plaza: '#eddcc0', road: '#ddd0b2', weather: 'motes', particle: '#ffe5a7', size: 0.17 },
-  { fog: '#ded0be', sun: '#fff0d8', key: 2.50, sky: '#a2c6ec', fill: 1.42, ground: '#5e6f84', meadow: '#b2a376', forest: '#846e56', plaza: '#e2cab0', road: '#d4bca2', weather: 'leaves', particle: '#ed9b42', size: 0.34 },
-  { fog: '#d9eaf8', sun: '#f2f8ff', key: 2.45, sky: '#a8d0f8', fill: 1.62, ground: '#6e89a8', meadow: '#dce9f4', forest: '#b4c8da', plaza: '#eaf2f8', road: '#c4d6e6', weather: 'snow', particle: '#f4fbff', size: 0.28 },
-  { fog: '#485f7c', sun: '#d4e6ff', key: 1.95, sky: '#8fb4dc', fill: 1.18, ground: '#374c64', meadow: '#506a62', forest: '#344e49', plaza: '#5c7182', road: '#627688', weather: 'rain', particle: '#c5dff5', size: 1.12 },
-  { fog: '#e3cfba', sun: '#ffe6be', key: 2.65, sky: '#a2c2e6', fill: 1.42, ground: '#5d6b7d', meadow: '#b4a178', forest: '#7a7059', plaza: '#eed4a2', road: '#dfc298', weather: 'embers', particle: '#ff9a55', size: 0.22 }
+  // Ch.1 Spring Valley (70/25/5 calm sunlit sage meadow + crisp translucent cool sky-jade shadows)
+  { fog: '#dceaf6', sun: '#fff1d8', key: 2.32, sky: '#a8d3f8', fill: 1.72, ground: '#6d8a96', meadow: '#a8be82', forest: '#7f9868', plaza: '#f1e4c9', road: '#e3d6bc', weather: 'motes', particle: '#ffe5a7', size: 0.16 },
+  // Ch.2 Autumn Harvest (warm ochre meadow + soft plum-indigo shadows)
+  { fog: '#e2d5c4', sun: '#fff0d8', key: 2.42, sky: '#a8c2e4', fill: 1.54, ground: '#6b6f84', meadow: '#b6a77c', forest: '#8c765d', plaza: '#e6cfb6', road: '#d8c2a8', weather: 'leaves', particle: '#ed9b42', size: 0.34 },
+  // Ch.3 Winter Pass (clean crisp snow + translucent lavender-blue shadows)
+  { fog: '#dcecf8', sun: '#f4f9ff', key: 2.38, sky: '#add4f8', fill: 1.74, ground: '#7894b4', meadow: '#e0ecf6', forest: '#bcd0e2', plaza: '#eef5fa', road: '#cadbe9', weather: 'snow', particle: '#f4fbff', size: 0.28 },
+  // Ch.4 Night Storm (moonlit cool indigo + warm fire lanterns)
+  { fog: '#485f7c', sun: '#d4e6ff', key: 1.95, sky: '#8fb4dc', fill: 1.24, ground: '#3b516a', meadow: '#506a62', forest: '#344e49', plaza: '#5c7182', road: '#627688', weather: 'rain', particle: '#c5dff5', size: 1.12 },
+  // Ch.5 Xianyang Golden Dusk (imperial warm sandstone + deep twilight slate shadows)
+  { fog: '#e6d3be', sun: '#ffe8c2', key: 2.55, sky: '#a6c4e6', fill: 1.52, ground: '#647284', meadow: '#b8a57e', forest: '#80765e', plaza: '#f0d8a8', road: '#e2c79d', weather: 'embers', particle: '#ff9a55', size: 0.22 }
 ] as const;
 
 const INFANTRY_SHADOW = [1.38, 1.26] as const;
@@ -611,7 +618,7 @@ export class War3DScene {
     this.siegeVfx = new SiegeVfxSystem(this.scene);
     const shadowGeometry = new THREE.PlaneGeometry().rotateX(-Math.PI / 2);
     const shadowMaterial = new THREE.MeshBasicMaterial({
-      map: createContactAOTexture(), transparent: true, depthWrite: false, opacity: 0.7
+      map: createContactAOTexture(), transparent: true, depthWrite: false, opacity: 0.44
     });
     this.unitBlobShadows = new THREE.InstancedMesh(shadowGeometry, shadowMaterial, 320);
     this.unitBlobShadows.count = 0;
@@ -699,11 +706,11 @@ export class War3DScene {
       this.sun.intensity = 0.66;
     }
     const snow = this.chapter === 3 || sceneArchetype === 'snow_pass' || this.engine.stageMechanic === 'frost_chill';
-    const meadow = groundMaterial('meadow', 0.18, true, snow);
-    const forest = groundMaterial('forest', 0.12, true, this.chapter === 3);
-    const courtRim = groundMaterial('court-rim', 0.12, true, this.chapter === 3);
-    const plaza = groundMaterial('plaza', 0.12, false);
-    const roadMat = groundMaterial('road', 0.12, false);
+    const meadow = groundMaterial('meadow', 0.055, true, snow);
+    const forest = groundMaterial('forest', 0.045, true, this.chapter === 3);
+    const courtRim = groundMaterial('court-rim', 0.05, true, this.chapter === 3);
+    const plaza = groundMaterial('plaza', 0.05, false);
+    const roadMat = groundMaterial('road', 0.05, false);
     const roadRimMat = roadRimMaterial;
     meadow.color.set(look.meadow);
     forest.color.set(look.forest);
@@ -865,8 +872,8 @@ export class War3DScene {
     bladeGeo.translate(0, 0.15, 0);
     const grassTint = new THREE.Color(look.meadow);
     const grassColors = (this.chapter === 4 ? [0x203e36, 0x345347, 0x28483e] : theme.grassColors)
-      .map(c => new THREE.Color(c).lerp(grassTint, 0.74));
-    const tufts = MOBILE ? 600 : 900;
+      .map(c => new THREE.Color(c).lerp(grassTint, 0.88));
+    const tufts = MOBILE ? 180 : 260;
     const perTuft = 3;
     const blades = new THREE.InstancedMesh(
       bladeGeo,
@@ -876,17 +883,17 @@ export class War3DScene {
     let bi = 0;
     for (let i = 0; i < tufts * 2 && bi < tufts * perTuft; i++) {
       const a = rand() * Math.PI * 2;
-      const r = 11.8 + Math.sqrt(rand()) * 14.5;
+      const r = 12.6 + Math.sqrt(rand()) * 14.0;
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
-      if (!isClearOfKeySpots(x, z, 2.2)) continue;
+      if (!isClearOfKeySpots(x, z, 2.4)) continue;
       const col = grassColors[Math.floor(rand() * grassColors.length)];
       for (let k = 0; k < perTuft; k++) {
         this.tmpPos.set(x + (rand() - 0.5) * 0.22, 0.01, z + (rand() - 0.5) * 0.22);
         this.tmpQuat.setFromEuler(
-          this.tmpEuler.set((rand() - 0.5) * 0.55, rand() * Math.PI, (rand() - 0.5) * 0.55)
+          this.tmpEuler.set((rand() - 0.5) * 0.42, rand() * Math.PI, (rand() - 0.5) * 0.42)
         );
-        const s = 0.8 + rand() * 0.7;
+        const s = 0.52 + rand() * 0.38;
         this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale.setScalar(s));
         blades.setMatrixAt(bi, this.tmpMat);
         blades.setColorAt(bi, col);
@@ -898,14 +905,85 @@ export class War3DScene {
     freezeStatic(blades);
     this.terrainGroup.add(blades);
 
+    const treePlacements: SculptedTreePlacement[] = [];
     buildWarringSceneTerrain(sceneArchetype, {
       waterNav: this.engine.waterNav,
       terrainGroup: this.terrainGroup, isClearOfKeySpots, rand,
       roads: Array.from(this.engine.pathsById.values(), path => path.waypoints.map(p => gridToWorld(p.x, p.y))),
-      pads: this.engine.pads, camps: this.engine.camps, animatedSceneProps: props, storm: this.chapter === 4, snow
+      pads: this.engine.pads, camps: this.engine.camps, animatedSceneProps: props,
+      treePlacements,
+      storm: this.chapter === 4, snow
     });
-    mergeStaticSceneByMaterial(this.terrainGroup, new Set(props.map(prop => prop.object)), disposeOwnedPropGeometry);
+    const fallbackGrove = this.terrainGroup.getObjectByName('procedural-pine-grove');
+    const keepUnmerged = new Set(props.map(prop => prop.object));
+    if (fallbackGrove) {
+      fallbackGrove.traverse(node => keepUnmerged.add(node));
+    }
+    mergeStaticSceneByMaterial(this.terrainGroup, keepUnmerged, disposeOwnedPropGeometry);
+    if (treePlacements.length > 0 && typeof window !== 'undefined') {
+      void this.upgradeTerrainTrees(this.terrainGroup, fallbackGrove ?? null, treePlacements).catch(() => {});
+    }
     this.animatedSceneProps.push(...props);
+  }
+
+  private async upgradeTerrainTrees(
+    terrainGroup: THREE.Group,
+    fallbackGrove: THREE.Object3D | null,
+    placements: readonly SculptedTreePlacement[]
+  ): Promise<void> {
+    const byVariant: Record<'pine' | 'cypress', SculptedTreePlacement[]> = { pine: [], cypress: [] };
+    for (const p of placements) byVariant[p.variant].push(p);
+
+    const loads = await Promise.all([
+      byVariant.pine.length ? cloneModel('tree-pine') : Promise.resolve(null),
+      byVariant.cypress.length ? cloneModel('tree-cypress') : Promise.resolve(null)
+    ]);
+    const specs: Array<{ loaded: LoadedModel | null; list: SculptedTreePlacement[]; targetH: number }> = [
+      { loaded: loads[0], list: byVariant.pine, targetH: 3.85 },
+      { loaded: loads[1], list: byVariant.cypress, targetH: 4.35 }
+    ];
+    let addedAny = false;
+    const pose = new THREE.Object3D();
+    for (const { loaded, list, targetH } of specs) {
+      if (!loaded || list.length === 0) continue;
+      let mesh: THREE.Mesh | undefined;
+      loaded.scene.traverse(n => {
+        if (!mesh && n instanceof THREE.Mesh && n.material instanceof THREE.MeshStandardMaterial) mesh = n;
+      });
+      if (!mesh) continue;
+      const geo = mesh.geometry.clone();
+      geo.computeBoundingBox();
+      const box = geo.boundingBox!;
+      const h = Math.max(0.1, box.max.y - box.min.y);
+      const cx = (box.min.x + box.max.x) * 0.5;
+      const cz = (box.min.z + box.max.z) * 0.5;
+      const baseScale = targetH / h;
+      geo.translate(-cx, -box.min.y - 0.04, -cz);
+      geo.scale(baseScale, baseScale, baseScale);
+
+      const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+      mat.envMapIntensity = 1.18;
+      mat.roughness = Math.max(0.72, mat.roughness ?? 0.85);
+      mat.metalness = 0.04;
+
+      const inst = new THREE.InstancedMesh(geo, mat, list.length);
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      list.forEach((p, idx) => {
+        pose.position.set(p.x, 0, p.z);
+        pose.rotation.set(0, p.yaw, 0);
+        pose.scale.setScalar(p.scale);
+        pose.updateMatrix();
+        inst.setMatrixAt(idx, pose.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      freezeStatic(inst);
+      terrainGroup.add(inst);
+      addedAny = true;
+    }
+    if (addedAny && fallbackGrove) {
+      fallbackGrove.visible = false;
+    }
   }
 
   private buildElevationGridOverlay(): void {

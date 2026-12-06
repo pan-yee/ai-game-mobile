@@ -44,6 +44,8 @@ const STAGED_MODELS = [
   './assets/models/enemy-camp.glb?v=6.0.0',
   './assets/models/soldier-qin.glb?v=6.0.0',
   './assets/models/weapon-halberd.glb?v=6.0.0',
+  './assets/models/tree-pine.glb?v=6.0.0',
+  './assets/models/tree-cypress.glb?v=6.0.0',
 ];
 
 self.addEventListener('install', event => {

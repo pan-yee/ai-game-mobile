@@ -19,6 +19,14 @@ export type VisualArchetype = SceneArchetype | 'storm_pass';
 type Point = { x: number; z: number };
 type XYZ = [number, number, number];
 
+export interface SculptedTreePlacement {
+  x: number;
+  z: number;
+  scale: number;
+  yaw: number;
+  variant: 'pine' | 'cypress';
+}
+
 export interface TerrainBuildContext {
   terrainGroup: THREE.Group;
   waterNav: WaterNav;
@@ -27,6 +35,7 @@ export interface TerrainBuildContext {
   pads: readonly Point[];
   camps: readonly Point[];
   animatedSceneProps: AnimatedSceneProp[];
+  treePlacements?: SculptedTreePlacement[];
   rand: () => number;
   storm: boolean;
   snow: boolean;
@@ -2214,15 +2223,27 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
     decorated++;
   }
   const treeKind = ctx.storm ? 'storm' : ctx.snow ? 'snow' : a === 'maling' ? 'maple' : 'pine';
-  for (let i = 0; i < 65; i++) {
+  const useSculptedPines = treeKind === 'pine' && !!ctx.treePlacements;
+  const pineCount = useSculptedPines ? 46 : 65;
+  for (let i = 0; i < pineCount; i++) {
     const angle = start + i * 2.39996;
-    const radius = (a === 'xianyang' ? 18.3 : 13.9) + ctx.rand() * (a === 'xianyang' ? 5 : 12);
+    const radius = (a === 'xianyang' ? 18.3 : 14.4) + ctx.rand() * (a === 'xianyang' ? 5 : 11.5);
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
-    if (!landmark(ctx, x, z, 1.2) || (a === 'coast' && x < -20)) continue;
+    if (!landmark(ctx, x, z, useSculptedPines ? 1.55 : 1.2) || (a === 'coast' && x < -20)) continue;
     if (a === 'xianyang' && Math.max(Math.abs(x), Math.abs(z)) < 16.9) continue;
     if (a === 'maling' && i % 3 !== 0) {
       bamboo(grove, x, z, ctx.rand);
+    } else if (useSculptedPines && !(a === 'xianyang' && i % 3 === 0)) {
+      // Multi-scale organic clusters (small / medium / hero tall) with soft grounded contact shadow
+      const tier = i % 3 === 0 ? 1.32 : i % 3 === 1 ? 1.04 : 0.78;
+      const scale = tier * (0.94 + ctx.rand() * 0.14);
+      const variant: 'pine' | 'cypress' = i % 5 < 3 ? 'pine' : 'cypress';
+      ctx.treePlacements!.push({ x, z, scale, yaw: angle + ctx.rand() * 1.4, variant });
+      const shadow = contactShadow(scale * 2.55, scale * 2.25);
+      shadow.position.set(x, 0.032, z);
+      g.add(shadow);
+      tree(g, grove, treeKind, x, z, 1.02 * scale, angle);
     } else {
       tree(g, grove, a === 'xianyang' && i % 3 === 0 ? 'plum' : treeKind, x, z, 1.1 + ctx.rand() * 0.57, angle);
     }
@@ -2283,6 +2304,7 @@ export function buildWarringSceneTerrain(a: VisualArchetype, ctx: TerrainBuildCo
     }
   }
   if (grove.children.length) {
+    grove.name = 'procedural-pine-grove';
     instanceStatic(grove);
     freeze(grove);
     g.add(grove);
