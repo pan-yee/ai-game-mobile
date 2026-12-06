@@ -529,6 +529,10 @@ export class War3DScene {
   private stageTrapKillRing?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly invasionChevrons: Array<{ campId: string; mesh: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>; phase: number }> = [];
   private readonly ascensionBeams: Array<{ mesh: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>; life: number; maxLife: number }> = [];
+  private scorchTexture?: THREE.CanvasTexture;
+  private readonly scorchGeo = new THREE.PlaneGeometry(1, 1);
+  private readonly scorchPool: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
+  private readonly scorchMarks: Array<{ mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; life: number; maxLife: number }> = [];
   private heroModel?: ReturnType<typeof bindMount>;
   private mountedHero?: ReturnType<typeof buildMountedWarringGeneral>;
   private renderedGeneral?: GeneralId;
@@ -1890,6 +1894,11 @@ export class War3DScene {
       beam.mesh.material.dispose();
     }
     this.ascensionBeams.length = 0;
+    for (const mark of this.scorchMarks) {
+      mark.mesh.removeFromParent();
+      this.scorchPool.push(mark.mesh);
+    }
+    this.scorchMarks.length = 0;
     // Build 3D directional crimson runway chevrons on every active enemy camp road entrance for wave-prep telegraphing!
     const chevronShape = new THREE.Shape([
       new THREE.Vector2(0, 0.58),
@@ -3099,6 +3108,18 @@ export class War3DScene {
       beam.mesh.scale.set(1 + u * 0.45, 1 + u * 0.25, 1 + u * 0.45);
       beam.mesh.material.opacity = 0.56 * (1 - u) * (1 - u);
     }
+    for (let i = this.scorchMarks.length - 1; i >= 0; i--) {
+      const mark = this.scorchMarks[i];
+      mark.life += realDt;
+      if (mark.life >= mark.maxLife) {
+        mark.mesh.removeFromParent();
+        this.scorchPool.push(mark.mesh);
+        this.scorchMarks.splice(i, 1);
+        continue;
+      }
+      const u = mark.life / mark.maxLife;
+      mark.mesh.material.opacity = 0.58 * Math.min(1, (1 - u) * 2.2);
+    }
     this.updateWeather(animDt, t);
 
     this.contactBatch?.update();
@@ -3812,6 +3833,9 @@ export class War3DScene {
         mesh.material.color.setHex(v.color);
         this.vfxMeshes.set(v.id, mesh);
         this.scene.add(mesh);
+        if (v.kind === 'explosion' && v.radius >= 2.2) {
+          this.spawnScorchMark(v.x, v.z, Math.min(3.8, v.radius * 0.95));
+        }
       }
       const remaining = 1 - Math.max(0, prog);
       const expansion = 1 - remaining * remaining;
@@ -3826,6 +3850,48 @@ export class War3DScene {
         this.vfxMeshes.delete(id);
       }
     }
+  }
+
+  private spawnScorchMark(x: number, z: number, radius: number): void {
+    if (typeof document === 'undefined') return;
+    if (!this.scorchTexture) {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d')!;
+      const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+      g.addColorStop(0, 'rgba(26, 16, 12, 0.92)');
+      g.addColorStop(0.32, 'rgba(64, 28, 14, 0.72)');
+      g.addColorStop(0.56, 'rgba(186, 78, 22, 0.34)');
+      g.addColorStop(1, 'rgba(20, 14, 10, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      this.scorchTexture = new THREE.CanvasTexture(c);
+      this.scorchTexture.colorSpace = THREE.SRGBColorSpace;
+    }
+    if (this.scorchMarks.length >= 12) {
+      const oldest = this.scorchMarks.shift();
+      if (oldest) {
+        oldest.mesh.removeFromParent();
+        this.scorchPool.push(oldest.mesh);
+      }
+    }
+    const mesh = this.scorchPool.pop() ?? new THREE.Mesh(
+      this.scorchGeo,
+      new THREE.MeshBasicMaterial({
+        map: this.scorchTexture,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.58
+      })
+    );
+    mesh.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI * 2);
+    const ground = getBridgeSurfaceHeight(this.engine.waterNav, x, z);
+    mesh.position.set(x, ground + 0.044, z);
+    mesh.scale.setScalar(radius * 1.45);
+    mesh.material.opacity = 0.58;
+    this.scene.add(mesh);
+    this.scorchMarks.push({ mesh, life: 0, maxLife: 4.2 });
   }
 
   private releaseVfxMesh(mesh: CombatVfx): void {

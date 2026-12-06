@@ -98,6 +98,8 @@ let targetSlotIndex = 0;
 let activeStratFilter: 'ALL' | StratagemCategory = 'ALL';
 let activeBondFilter: 'ALL' | AllusionBond = 'ALL';
 let toastTimer = 0;
+let minimapTapFx: { x: number; y: number; at: number } | null = null;
+let ultFlashTimer = 0;
 let pendingPowerWarning: number | undefined;
 let appToastTimer: number | undefined;
 let siegeBannerShownAt = 0;
@@ -736,7 +738,7 @@ function drawMinimap(): void {
     minimapCtx.stroke();
   }
 
-  // Hero position (bright white-gold ring)
+  // Hero position (bright white-gold ring) + interactive minimap tap ripple
   const hp = toMap(engine.hero.x, engine.hero.z);
   minimapCtx.fillStyle = '#ffffff';
   minimapCtx.beginPath();
@@ -745,6 +747,18 @@ function drawMinimap(): void {
   minimapCtx.strokeStyle = '#ff3828';
   minimapCtx.lineWidth = 1.4;
   minimapCtx.stroke();
+  if (minimapTapFx) {
+    const age = (performance.now() - minimapTapFx.at) / 700;
+    if (age >= 1) {
+      minimapTapFx = null;
+    } else {
+      minimapCtx.strokeStyle = `rgba(255, 224, 118, ${0.95 * (1 - age)})`;
+      minimapCtx.lineWidth = 1.6;
+      minimapCtx.beginPath();
+      minimapCtx.arc(minimapTapFx.x, minimapTapFx.y, 3 + age * 14, 0, Math.PI * 2);
+      minimapCtx.stroke();
+    }
+  }
 }
 
 // ==================== LOBBY RENDERING ====================
@@ -918,6 +932,8 @@ function renderLobby(): void {
   const questDot = $<HTMLElement>('quest-red-dot');
   questDot.textContent = String(claimableQuests);
   questDot.classList.toggle('hidden', claimableQuests === 0);
+  document.getElementById('btn-open-tech')?.classList.toggle('has-upgrade-dot', meta.jade >= 60);
+  relicDot.parentElement?.classList.toggle('has-upgrade-dot', meta.tickets > 0);
 
   const curStage = getCampaignStage(selectedLevel);
   $('start-battle-label').textContent = compact ? '⚔️ 开始征战' : `🥁 出征第 ${curStage.id} 关 · 【${curStage.name}】`;
@@ -1628,6 +1644,8 @@ function syncBattleHud(): void {
   const hpPct = Math.max(0, Math.min(100, (engine.keepHp / Math.max(1, engine.keepMaxHp)) * 100));
   hudKeepFill.style.width = `${hpPct}%`;
   hudKeepText.textContent = `${Math.round(engine.keepHp)} / ${engine.keepMaxHp}`;
+  screenBattle.toggleAttribute('data-keep-danger', !engine.ended && hpPct < 45);
+  hudKeepFill.parentElement?.classList.toggle('keep-hp-danger', !engine.ended && hpPct < 45);
   hudGoldEl.textContent = engine.gold.toLocaleString('zh-CN', { maximumFractionDigits: 1, useGrouping: false });
   mutatorHud.textContent = engine.endlessMutator ? `♾️ ${ENDLESS_MUTATORS[engine.endlessMutator]}` : '';
   mutatorHud.classList.toggle('hidden', !engine.endlessMutator);
@@ -3020,6 +3038,9 @@ btnHeroUlt.addEventListener('click', () => {
   if (engine.castHeroUltimate()) {
     vibrateTap([18, 22, 34]);
     scene3d?.triggerHitstop(0.085);
+    screenBattle.setAttribute('data-ult-flash', 'true');
+    window.clearTimeout(ultFlashTimer);
+    ultFlashTimer = window.setTimeout(() => screenBattle.removeAttribute('data-ult-flash'), 440);
     syncBattleHud();
   }
 });
@@ -3038,6 +3059,8 @@ minimapCanvas.addEventListener('pointerdown', (e) => {
   const rect = minimapCanvas.getBoundingClientRect();
   const nx = (e.clientX - rect.left) / rect.width;
   const nz = (e.clientY - rect.top) / rect.height;
+  minimapTapFx = { x: nx * minimapCanvas.width, y: nz * minimapCanvas.height, at: performance.now() };
+  vibrateTap(8);
   const worldX = nx * 48 - 24;
   const worldZ = nz * 48 - 24;
   if (Math.hypot(worldX, worldZ) < 11) {
