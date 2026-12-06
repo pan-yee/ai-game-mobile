@@ -79,6 +79,9 @@ export interface MetaProgress {
     stratagems: number;
     ultimates: number;
     battles: number;
+    clears: number;
+    traps: number;
+    synergies: number;
     claimedQuestIds: string[];
     claimedGrandChest: boolean;
   };
@@ -244,6 +247,9 @@ export const DEFAULT_META: MetaProgress = {
     stratagems: 0,
     ultimates: 0,
     battles: 0,
+    clears: 0,
+    traps: 0,
+    synergies: 0,
     claimedQuestIds: [],
     claimedGrandChest: false
   }
@@ -284,21 +290,27 @@ export const TECH_CONFIG = [
   }
 ];
 
-export function getTodayStr(): string {
-  const d = new Date();
+export function getTodayStr(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function canClaimDaily(meta: MetaProgress): boolean {
-  return meta.lastDailyDate !== getTodayStr();
+export function canClaimDaily(meta: MetaProgress, now = new Date()): boolean {
+  return meta.lastDailyDate < getTodayStr(now);
 }
 
-export function claimDailySupply(meta: MetaProgress): number {
-  if (!canClaimDaily(meta)) return 0;
-  meta.dailyStreak = Math.min(7, (meta.dailyStreak || 0) + 1);
-  meta.lastDailyDate = getTodayStr();
+export function nextCheckInDay(meta: MetaProgress, now = new Date()): number {
+  if (!canClaimDaily(meta, now)) return Math.max(1, meta.dailyStreak);
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  return meta.lastDailyDate === getTodayStr(yesterday) ? meta.dailyStreak % 7 + 1 : 1;
+}
+
+export function claimDailySupply(meta: MetaProgress, now = new Date()): number {
+  if (!canClaimDaily(meta, now)) return 0;
+  meta.dailyStreak = nextCheckInDay(meta, now);
+  meta.lastDailyDate = getTodayStr(now);
   const reward = 100 + meta.dailyStreak * 25;
   meta.jade += reward;
+  meta.tickets += meta.dailyStreak === 7 ? 3 : 1;
   saveMeta(meta);
   return reward;
 }
@@ -313,8 +325,8 @@ export function countClaimableAchievements(meta: MetaProgress): number {
   return n;
 }
 
-export function ensureDailyReset(meta: MetaProgress): void {
-  const today = getTodayStr();
+export function ensureDailyReset(meta: MetaProgress, now = new Date()): void {
+  const today = getTodayStr(now);
   if (meta.dailyProgressDate !== today) {
     meta.dailyProgressDate = today;
     meta.dailyProgress = {
@@ -322,6 +334,9 @@ export function ensureDailyReset(meta: MetaProgress): void {
       stratagems: 0,
       ultimates: 0,
       battles: 0,
+      clears: 0,
+      traps: 0,
+      synergies: 0,
       claimedQuestIds: [],
       claimedGrandChest: false
     };
@@ -388,7 +403,7 @@ export function loadMeta(): MetaProgress {
       totalCoins: count(parsed.totalCoins),
       totalUltimates: count(parsed.totalUltimates),
       claimedAchievements: strings(parsed.claimedAchievements),
-      lastDailyDate: typeof parsed.lastDailyDate === 'string' ? parsed.lastDailyDate : '',
+      lastDailyDate: typeof parsed.lastDailyDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastDailyDate) ? parsed.lastDailyDate : '',
       dailyStreak: count(parsed.dailyStreak, 0, 7),
       graphicsQuality: parsed.graphicsQuality === 'eco' ? 'eco' : 'high',
       tickets: count(parsed.tickets, DEFAULT_META.tickets),
@@ -409,6 +424,9 @@ export function loadMeta(): MetaProgress {
               stratagems: count(parsed.dailyProgress.stratagems),
               ultimates: count(parsed.dailyProgress.ultimates),
               battles: count(parsed.dailyProgress.battles),
+              clears: count(parsed.dailyProgress.clears),
+              traps: count(parsed.dailyProgress.traps),
+              synergies: count(parsed.dailyProgress.synergies),
               claimedQuestIds: strings(parsed.dailyProgress.claimedQuestIds),
               claimedGrandChest: parsed.dailyProgress.claimedGrandChest === true
             }

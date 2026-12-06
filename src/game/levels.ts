@@ -1,4 +1,5 @@
 import handcraftedData from '../../data/level-scripts.json';
+import chapterOneData from '../../data/chapter-one-mechanics.json';
 import milestoneData from '../../data/milestone-dialogue.json';
 import { BASE_CAMPAIGNS, type CampaignCampSpec, type CampaignStage } from './campaignTemplates.ts';
 import type { DialogueLine } from './dialogue.ts';
@@ -20,12 +21,14 @@ interface BarrelPlacement {
 }
 
 export interface StageTrapSpec {
-  id: 'hangu_boulders' | 'gudu_sluice';
+  id: 'hangu_boulders' | 'gudu_sluice' | 'road_caltrops' | 'flare_signal' | 'hearth_overdrive' | 'war_drum_rally';
   name: string;
   label: string;
   cooldown: number;
-  roadId: string;
+  roadId?: string;
 }
+
+export type ChapterMechanic = 'sappers' | 'night_fog' | 'frost_chill' | 'coalition';
 
 interface HandcraftedLevel extends Partial<Pick<CampaignStage, 'eraYear' | 'bossName'>> {
   name: string;
@@ -41,6 +44,7 @@ interface HandcraftedLevel extends Partial<Pick<CampaignStage, 'eraYear' | 'boss
 }
 
 export interface LevelNarrativeConfig {
+  mechanic?: ChapterMechanic;
   pre_battle: readonly DialogueLine[];
   wave_alert: Readonly<Partial<Record<number, DialogueLine>>>;
   keep_alert: DialogueLine;
@@ -52,6 +56,7 @@ export interface LevelNarrativeConfig {
   supplyCut?: { multiplier: number; line: DialogueLine };
 }
 
+const chapterOne = chapterOneData as Readonly<Partial<Record<number, { mechanic: ChapterMechanic; stageTrap: StageTrapSpec }>>>;
 const handcrafted = handcraftedData as unknown as Readonly<Partial<Record<number, HandcraftedLevel>>>;
 const milestones = milestoneData as unknown as Readonly<Partial<Record<number, {
   preBattle: readonly [LineSpec, LineSpec];
@@ -89,6 +94,7 @@ function buildLevelScript(stage: CampaignStage): LevelNarrativeConfig {
   const line = ([voice, text]: LineSpec): DialogueLine => ({ ...voices[voice], text });
   const milestoneOpening = milestone?.preBattle.map(([voice, text], index): LineSpec =>
     [voice, index === 0 ? `${stage.eraYear}·${name}，${stage.bossName}列阵。 ${text}` : text]);
+  const bespoke = chapterOne[stage.id];
   const waves = script?.waves ?? [];
   const waveAlerts: Partial<Record<number, DialogueLine>> = {};
   for (const [index, wave] of waves.entries()) {
@@ -105,7 +111,8 @@ function buildLevelScript(stage: CampaignStage): LevelNarrativeConfig {
     victory: line(script?.victory ?? ['advisor', `${name}一役既定，敌旌尽卷。此战当载入军书。`]),
     defeat: line(script?.defeat ?? ['advisor', `${name}失守。整军再至，${tacticalAdvice[stage.battleRole]}`]),
     waves,
-    stageTrap: script?.stageTrap,
+    mechanic: bespoke?.mechanic,
+    stageTrap: script?.stageTrap ?? bespoke?.stageTrap,
     barrels: script?.barrels ?? [],
     supplyCut: script?.supplyCut && {
       multiplier: script.supplyCut.multiplier,

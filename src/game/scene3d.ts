@@ -16,7 +16,7 @@ import {
   type GeneralId,
   type ShoutEvent,
   type EnemyUnit,
-  type War3DEngine
+  War3DEngine
 } from './war3dEngine.ts';
 import { SoldierBatcher, isRegularSoldier } from './soldierBatch3d';
 import { getBridgeSurfaceHeight, isPointInWater, resolveWaterStep } from './waterNav.ts';
@@ -150,6 +150,7 @@ interface PadVisual {
   progressFill: THREE.Mesh;
   structure: THREE.Group;
   turretHead: THREE.Object3D | null;
+  beaconLight?: THREE.PointLight;
   animatedProps: AnimatedSceneProp[];
   labelObj: CSS2DObject;
   labelEl: HTMLDivElement;
@@ -347,7 +348,8 @@ export class War3DScene {
   private applyChapterFog(): void {
     const look = CHAPTER_LOOKS[this.chapter - 1];
     // Keep orthographic battle crystal clear (zero muddying haze); use far-horizon linear fog only in Perspective 3D.
-    this.scene.fog = this.cameraMode === 'perspective' ? new THREE.Fog(look.fog, 78, 175) : null;
+    this.scene.fog = this.engine.stageMechanic === 'night_fog' ? new THREE.Fog('#202746', 39, 106) :
+      this.cameraMode === 'perspective' ? new THREE.Fog(look.fog, 78, 175) : null;
   }
   private siegeVfx: SiegeVfxSystem;
   private unitBlobShadows: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -576,7 +578,15 @@ export class War3DScene {
     this.sun.color.set(look.sun);
     this.sun.intensity = look.key;
 
-    const snow = this.chapter === 3 || sceneArchetype === 'snow_pass';
+    if (this.engine.stageMechanic === 'night_fog') {
+      (this.scene.background as THREE.Color).set('#202746');
+      this.hemi.color.set('#849cdd');
+      this.hemi.groundColor.set('#20243d');
+      this.hemi.intensity = 0.72;
+      this.sun.color.set('#afbaff');
+      this.sun.intensity = 0.66;
+    }
+    const snow = this.chapter === 3 || sceneArchetype === 'snow_pass' || this.engine.stageMechanic === 'frost_chill';
     const meadow = groundMaterial('meadow', 0.18, true, snow);
     const forest = groundMaterial('forest', 0.12, true, this.chapter === 3);
     const courtRim = groundMaterial('court-rim', 0.12, true, this.chapter === 3);
@@ -1253,7 +1263,8 @@ export class War3DScene {
   }
 
   private buildWeatherParticles(): void {
-    const look = CHAPTER_LOOKS[this.chapter - 1];
+    const chapterLook = CHAPTER_LOOKS[this.chapter - 1];
+    const look = this.engine.stageMechanic === 'frost_chill' ? CHAPTER_LOOKS[2] : chapterLook;
     this.weatherMode = look.weather;
     const capacity = MOBILE ? 288 : 420;
     if (!this.weatherPoints) {
@@ -1812,6 +1823,7 @@ export class War3DScene {
   private rebuildPadStructure(pad: BuildPad, vis: PadVisual): void {
     clearScenePropGroup(vis.structure);
     vis.turretHead = null;
+    vis.beaconLight = undefined;
     vis.animatedProps = [];
     if (!pad.kind) return;
 
@@ -1820,6 +1832,16 @@ export class War3DScene {
     vis.structure.add(root);
     vis.turretHead = turretHead;
     vis.animatedProps = items;
+    if (pad.kind === 'beacon' && (this.engine.stageMechanic === 'night_fog' || this.engine.stageMechanic === 'frost_chill')) {
+      const radius = War3DEngine.beaconRadius;
+      const lamp = new THREE.PointLight('#ffae52', 110, radius * 1.32, 2);
+      lamp.position.set(0, 2.6, 0);
+      vis.structure.add(lamp);
+      vis.beaconLight = lamp;
+      const bloom = fireGlowHalo(2.2);
+      bloom.position.copy(lamp.position);
+      vis.structure.add(bloom);
+    }
   }
 
   private bindInput(): void {
@@ -2164,6 +2186,11 @@ export class War3DScene {
     this.sun.target.position.set(this.camLookTarget.x, 0, this.camLookTarget.z);
     this.sun.target.updateMatrixWorld();
 
+    if (this.engine.stageMechanic === 'night_fog') {
+      this.sun.intensity = this.engine.flareTimer > 0 ? 1.65 : 0.66;
+      this.sun.color.set(this.engine.flareTimer > 0 ? '#ffc987' : '#afbaff');
+    }
+
     // 4. Sync Build Pads, Elastic Pop-in, Range Ring & World Labels
     let selectedPadObj: BuildPad | null = null;
     for (const pad of this.engine.pads) {
@@ -2183,6 +2210,7 @@ export class War3DScene {
         }
       }
 
+      if (vis.beaconLight) vis.beaconLight.intensity = 111 + Math.sin(this.engine.time * 7 + pad.gx) * 9;
       if (vis.popTimer > 0) {
         vis.popTimer = Math.max(0, vis.popTimer - animDt);
         const k = 1 - vis.popTimer / 0.36;
@@ -2694,7 +2722,8 @@ export class War3DScene {
   private syncAllies(): void {
     const alive = new Set<number>();
     for (const a of this.engine.allies) {
-      if (isRegularSoldier(a.unitClass)) {
+      const aegis = this.engine.activeSynergies.has('imperial_aegis') && this.engine.isBarracksTroop(a);
+      if (isRegularSoldier(a.unitClass) && !aegis) {
         const feasting = this.engine.armyFeastTimer > 0;
         const liMuAura = this.engine.generalId === 'limu' && a.unitClass === 'cavalry' &&
           Math.hypot(a.x - this.engine.hero.x, a.z - this.engine.hero.z) <= 9.5;
@@ -2704,7 +2733,7 @@ export class War3DScene {
       alive.add(a.id);
       let vis = this.allyVisuals.get(a.id);
       if (!vis) {
-        const rig = buildWarringUnit(a.unitClass, a.isElite ? 0xa17c42 : 0x456871, '秦');
+        const rig = buildWarringUnit(a.unitClass, aegis ? 0xd19a43 : a.isElite ? 0xa17c42 : 0x456871, '秦');
         this.scene.add(rig.root);
         const feastGlow = glowHalo(1.15);
         feastGlow.position.y = 0.38;
@@ -2727,7 +2756,7 @@ export class War3DScene {
         vis.wind.visible = mountedAura;
         vis.wind.rotation.set(-Math.PI / 2, 0, this.engine.time * 3 + a.id);
       }
-      vis.feastGlow.visible = this.engine.armyFeastTimer > 0;
+      vis.feastGlow.visible = aegis || this.engine.armyFeastTimer > 0;
       vis.feastGlow.scale.setScalar(1.18 + Math.sin(this.engine.time * 8 + a.id) * 0.17);
     }
     for (const [id, vis] of this.allyVisuals) {
@@ -2797,8 +2826,18 @@ export class War3DScene {
           this.projectileMaterials.set(p.color, color);
         }
         if (p.kind === 'boulder') {
-          const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), texturedStone(0x746558, 'cliffGrainTex', 0.94));
-          effect.add(rock, fireGlowHalo(1.1));
+          const meteor = p.synergy === 'meteor_apocalypse';
+          const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1),
+            meteor ? color : texturedStone(0x746558, 'cliffGrainTex', 0.94));
+          if (meteor) {
+            rock.scale.setScalar(2.2);
+            const coma = fireGlowHalo(4.8);
+            const trail = fireGlowHalo(3.3);
+            trail.position.z = -1.35;
+            effect.add(rock, coma, trail);
+          } else {
+            effect.add(rock, fireGlowHalo(1.1));
+          }
         } else if (p.kind === 'flame' || p.kind === 'beacon') {
           effect.add(fireGlowHalo(1.65));
         } else if (p.kind === 'slash' || p.kind === 'wave') {
@@ -2819,6 +2858,13 @@ export class War3DScene {
           head.position.z = siege ? 0.68 : 0.43;
           effect.add(shaft, head);
           if (siege) effect.add(glowHalo(1.08));
+          if (p.synergy === 'fire_arrow_rain') {
+            shaft.scale.set(1.8, 2.9, 1.8);
+            head.scale.setScalar(1.65);
+            const flame = fireGlowHalo(2.3);
+            flame.position.z = -0.64;
+            effect.add(flame);
+          }
         }
         for (const part of effect.children) {
           if (part instanceof THREE.Mesh) part.userData.sharedMaterial = true;

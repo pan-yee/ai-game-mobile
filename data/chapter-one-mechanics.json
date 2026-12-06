@@ -1,0 +1,65 @@
+{
+  "4": {
+    "mechanic": "sappers",
+    "stageTrap": {
+      "id": "road_caltrops",
+      "name": "设拒马",
+      "label": "🚧 设拒马",
+      "cooldown": 18
+    }
+  },
+  "5": {
+    "mechanic": "sappers",
+    "stageTrap": {
+      "id": "road_caltrops",
+      "name": "设拒马",
+      "label": "🚧 设拒马",
+      "cooldown": 18
+    }
+  },
+  "6": {
+    "mechanic": "night_fog",
+    "stageTrap": {
+      "id": "flare_signal",
+      "name": "烽火照明",
+      "label": "🔥 烽火照明",
+      "cooldown": 20
+    }
+  },
+  "7": {
+    "mechanic": "night_fog",
+    "stageTrap": {
+      "id": "flare_signal",
+      "name": "烽火照明",
+      "label": "🔥 烽火照明",
+      "cooldown": 20
+    }
+  },
+  "8": {
+    "mechanic": "frost_chill",
+    "stageTrap": {
+      "id": "hearth_overdrive",
+      "name": "燃炉驱寒",
+      "label": "🔥 燃炉驱寒",
+      "cooldown": 18
+    }
+  },
+  "9": {
+    "mechanic": "frost_chill",
+    "stageTrap": {
+      "id": "hearth_overdrive",
+      "name": "燃炉驱寒",
+      "label": "🔥 燃炉驱寒",
+      "cooldown": 18
+    }
+  },
+  "10": {
+    "mechanic": "coalition",
+    "stageTrap": {
+      "id": "war_drum_rally",
+      "name": "擂战鼓",
+      "label": "🥁 擂战鼓",
+      "cooldown": 20
+    }
+  }
+}

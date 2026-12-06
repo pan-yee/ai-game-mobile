@@ -39,6 +39,7 @@
     }
   },
   "enemy": {
+    "sapper": { "name": "敌军工兵", "hp": 108, "speed": 33, "atk": 12, "coin": 4 },
     "infantry": {
       "name": "联军步卒",
       "hp": 36,

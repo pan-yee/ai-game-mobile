@@ -9,7 +9,9 @@ import {
   type WarringAllusion
 } from './game/allusions100.ts';
 import { getPlayerRank, WARRING_RANKS_20 } from './game/ranks20';
-import { exportSaveCode, getVictoryPosterShareText, importSaveCode, renderVictoryPosterDataUrl, type VictoryPosterData } from './game/shareCard';
+import { exportSaveCode, importSaveCode } from './game/shareCard';
+import { getVictoryPosterShareText, renderVictoryPosterDataUrl, type VictoryPosterData } from './game/posterCard';
+import { WAR_SYNERGIES, previewWarSynergy } from './game/edicts';
 import { getBattleHotkeyButton, isBattleTypingTarget } from './game/battleHotkeys';
 import { AudioSystem } from './game/audio.ts';
 import { BATTLE_ROLE_LABELS, CAMPAIGNS_50, TOTAL_CAMPAIGN_STAGES, getCampaignStage, getRecommendedPower } from './game/campaigns50.ts';
@@ -20,6 +22,10 @@ import {
   computeAccountPower,
   computeIdleGranaryReward,
   DAILY_QUESTS,
+  claimDailyQuest,
+  claimDailyQuestChest,
+  countMilitaryRewards,
+  dailyQuestActivity,
   getDailyChallenge,
   pullRelics,
   WARRING_RELICS,
@@ -33,6 +39,7 @@ import {
   ACHIEVEMENTS,
   canClaimDaily,
   claimDailySupply,
+  nextCheckInDay,
   countClaimableAchievements,
   ensureDailyReset,
   getTechCost,
@@ -178,7 +185,7 @@ const ultCutinTitle = $('ult-cutin-title');
 const modalCampaigns = $<HTMLElement>('modal-campaigns');
 const modalAchievements = $<HTMLElement>('modal-achievements');
 const modalRelics = $<HTMLElement>('modal-relics');
-const modalQuests = $<HTMLElement>('modal-quests');
+const modalQuests = $<HTMLElement>('quests-modal');
 
 // Commercial Battle HUD refs
 const bossHpBarEl = $<HTMLElement>('boss-hp-bar');
@@ -325,6 +332,15 @@ const engine = new War3DEngine(meta, {
       const summary = document.createElement('span');
       summary.textContent = choice.summary;
       button.append(name, rarity, summary);
+      const fusion = previewWarSynergy(engine.activeEdicts, choice.id);
+      if (fusion) {
+        const badge = document.createElement('span');
+        badge.className = 'edict-synergy-badge';
+        badge.textContent = `✨ 羁绊进化：${fusion.name}`;
+        badge.title = fusion.summary;
+        button.classList.add('edict-synergy-ready');
+        button.append(badge);
+      }
       button.onclick = () => {
         if (!engine.chooseEdict(choice.id)) return;
         sendTelemetry(meta, 'edict_chosen', engine.stage.id, { edict: choice.id });
@@ -335,8 +351,14 @@ const engine = new War3DEngine(meta, {
     }));
     if (!edictModal.open) edictModal.showModal();
   },
+  onSynergyUnlocked: synergy => {
+    saveMeta(meta);
+    sendTelemetry(meta, 'synergy_unlocked', engine.stage.id, { synergy: synergy.id });
+    renderBattleSynergies();
+  },
   onVoice: id => audio.playVoice(id),
   onStageTrap: () => {
+    saveMeta(meta);
     spotlightTrapUsed = true;
     syncSpotlight();
     sendTelemetry(meta, 'stage_trap', engine.stage.id, { trap: engine.stageTrap?.id });
@@ -388,6 +410,7 @@ const engine = new War3DEngine(meta, {
     lastReplayLog = replayLog;
     ensureDailyReset(meta);
     meta.dailyProgress.battles += 1;
+    audio.setCombatIntensity(victory ? 'victory' : 'calm');
     let totalJade = rewardJade;
     if (engine.mode === 'endless') {
       if (stats.wave > meta.bestEndlessWave) meta.bestEndlessWave = stats.wave;
@@ -683,7 +706,7 @@ const guideSections = [
   { title: '敌军兵种 · 8', entries: Object.entries(ENEMY_ARCHETYPES).map(([id, unit]) => [unit.name,
     ({ infantry: '近战主力', cavalry: '快速突进', heavy: '重甲抗线', chariot: '重型快攻',
        boss: '战吼召援', archer: '远程射击', ram: '冲撞主城，2.5 倍攻城伤害',
-       bannerman: '附近敌军速度和攻击 +25%' } as const)[id as keyof typeof ENEMY_ARCHETYPES]]) }
+       bannerman: '附近敌军速度和攻击 +25%', sapper: '优先破坏防御塔与农田' } as const)[id as keyof typeof ENEMY_ARCHETYPES]]) }
 ];
 
 for (const { title, entries } of guideSections) {
@@ -758,14 +781,7 @@ function renderLobby(): void {
   relicDot.textContent = String(meta.tickets);
   relicDot.classList.toggle('hidden', meta.tickets <= 0);
 
-  let claimableQuests = 0;
-  let dailyActivity = 0;
-  for (const q of DAILY_QUESTS) {
-    const cur = q.getCurrent(meta);
-    if (meta.dailyProgress.claimedQuestIds.includes(q.id)) dailyActivity += q.activity;
-    else if (cur >= q.target) claimableQuests++;
-  }
-  if (dailyActivity >= 100 && !meta.dailyProgress.claimedGrandChest) claimableQuests++;
+  const claimableQuests = countMilitaryRewards(meta);
   const questDot = $<HTMLElement>('quest-red-dot');
   questDot.textContent = String(claimableQuests);
   questDot.classList.toggle('hidden', claimableQuests === 0);
@@ -1218,7 +1234,23 @@ function padDrawerKey(pad: (typeof engine.pads)[number]): string {
   return [pad.id, pad.kind, pad.level, locked, ...affordable].join(':');
 }
 
+function renderBattleSynergies(): void {
+  const root = $('hud-synergies');
+  const key = [...engine.activeSynergies].join(',');
+  if (key === root.dataset.active) return;
+  root.dataset.active = key;
+  root.classList.toggle('hidden', !key);
+  root.replaceChildren(...WAR_SYNERGIES.filter(entry => engine.activeSynergies.has(entry.id)).map(entry => {
+    const badge = document.createElement('span');
+    badge.textContent = entry.icon;
+    badge.title = `${entry.name} · ${entry.summary}`;
+    badge.setAttribute('aria-label', entry.name);
+    return badge;
+  }));
+}
+
 function syncBattleHud(): void {
+  renderBattleSynergies();
   syncSpotlight();
   const trap = engine.stageTrap;
   trapButton.classList.toggle('hidden', !trap || engine.wave < 1);
@@ -1798,30 +1830,11 @@ function runOneTapPowerUp(): void {
     gainedTickets += idle.tickets;
   }
 
-  // 2. Claim daily sign-in supply
-  const daily = claimDailySupply(meta);
-  if (daily > 0) gainedJade += daily;
-
-  // 3. Claim ready daily quests + 100 activity grand chest
-  let activity = 0;
-  for (const q of DAILY_QUESTS) {
-    const claimed = meta.dailyProgress.claimedQuestIds.includes(q.id);
-    if (claimed) {
-      activity += q.activity;
-    } else if (q.getCurrent(meta) >= q.target) {
-      meta.dailyProgress.claimedQuestIds.push(q.id);
-      meta.jade += q.rewardJade;
-      gainedJade += q.rewardJade;
-      activity += q.activity;
-    }
-  }
-  if (activity >= 100 && !meta.dailyProgress.claimedGrandChest) {
-    meta.dailyProgress.claimedGrandChest = true;
-    meta.jade += 200;
-    meta.tickets += 3;
-    gainedJade += 200;
-    gainedTickets += 3;
-  }
+  const ticketsBeforeDaily = meta.tickets;
+  gainedJade += claimDailySupply(meta);
+  for (const quest of DAILY_QUESTS) gainedJade += claimDailyQuest(meta, quest.id)?.rewardJade ?? 0;
+  if (claimDailyQuestChest(meta)) gainedJade += 200;
+  gainedTickets += meta.tickets - ticketsBeforeDaily;
 
   // 4. Claim ready achievements
   for (const ach of ACHIEVEMENTS) {
@@ -1940,12 +1953,23 @@ function handleRelicPull(count: 1 | 5): void {
 // ==================== MODAL: DAILY QUESTS ====================
 function openQuestsModal(): void {
   ensureDailyReset(meta);
+  const opening = modalQuests.classList.contains('hidden');
   modalQuests.classList.remove('hidden');
+  if (opening) modalQuests.querySelector<HTMLButtonElement>('.modal-close')?.focus();
 
-  let activity = 0;
-  for (const q of DAILY_QUESTS) {
-    if (meta.dailyProgress.claimedQuestIds.includes(q.id)) activity += q.activity;
-  }
+  const activity = dailyQuestActivity(meta);
+  const ready = canClaimDaily(meta);
+  const day = nextCheckInDay(meta);
+  $('check-in-days').replaceChildren(...Array.from({ length: 7 }, (_, i) => {
+    const tile = document.createElement('li');
+    tile.classList.toggle('checked', i + 1 < day || (i + 1 === day && !ready));
+    if (i + 1 === day) tile.setAttribute('aria-current', 'step');
+    tile.textContent = `第${i + 1}日`;
+    return tile;
+  }));
+  const checkIn = $<HTMLButtonElement>('btn-claim-check-in');
+  checkIn.disabled = !ready;
+  checkIn.textContent = ready ? `领取签到 · +${100 + day * 25} 和氏璧 · +${day === 7 ? 3 : 1} 虎符` : '今日已签到';
   $<HTMLElement>('daily-act-val').textContent = `${activity} / 100`;
   $<HTMLElement>('daily-act-fill').style.width = `${Math.min(100, activity)}%`;
   const grandBtn = $<HTMLButtonElement>('btn-claim-grand-chest');
@@ -1965,16 +1989,13 @@ function openQuestsModal(): void {
     item.className = 'tech-item';
     item.innerHTML = `
       <h3>${q.icon} ${q.title}</h3>
-      <p>进度：${Math.min(cur, q.target)} / ${q.target} ｜ 奖励：+${q.rewardJade}🪙 +${q.activity}活跃</p>
+      <p>进度：${Math.min(cur, q.target)} / ${q.target} ｜ 奖励：+${q.rewardJade}🪙 +${q.rewardTickets}🐅 +${q.activity}活跃</p>
       <button class="tech-buy-btn" type="button" ${!done || claimed ? 'disabled' : ''}>
         ${claimed ? '✅ 已领取' : done ? '🎁 领取悬赏' : '进行中'}
       </button>
     `;
     item.querySelector('button')!.addEventListener('click', () => {
-      if (!done || claimed) return;
-      meta.dailyProgress.claimedQuestIds.push(q.id);
-      meta.jade += q.rewardJade;
-      saveMeta(meta);
+      if (!claimDailyQuest(meta, q.id)) return;
       audio.play('victory');
       openQuestsModal();
       renderLobby();
@@ -2080,6 +2101,10 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
     <div class="res-stat-box"><span>习得典故</span><strong>${stats.allusionsPicked} 项</strong></div>
     <div class="res-stat-box"><span>和氏璧奖赏</span><strong>+${rewardJade} 🪙</strong></div>
   `;
+  const fusions = WAR_SYNERGIES.filter(entry => engine.activeSynergies.has(entry.id));
+  const resultSynergies = $('result-synergies');
+  resultSynergies.textContent = fusions.map(entry => `${entry.icon} ${entry.name}`).join('　');
+  resultSynergies.classList.toggle('hidden', !victory || fusions.length === 0);
   const rank = getPlayerRank(meta).current;
   victoryPoster = victory ? {
     stageName: `第${engine.stage.id}关 · ${engine.stage.name}`,
@@ -2093,10 +2118,14 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
     citiesCaptured: stats.campsDestroyed,
     totalCamps: stats.totalCamps,
     elapsed: stats.elapsed,
+    wave: stats.wave,
+    totalWaves,
+    synergies: fusions.map(entry => entry.name),
     towersBuilt: stats.towersBuilt,
     accountPower: computeAccountPower(meta),
     weaponName: HERO_WEAPON_MAP[engine.heroWeaponId].name
   } : null;
+  $('result-share-summary').classList.add('hidden');
   posterPreview.removeAttribute('src');
   posterPreview.classList.add('hidden');
   $('btn-result-leaderboard').classList.toggle('hidden', !victory && engine.mode !== 'endless');
@@ -2286,16 +2315,18 @@ $<HTMLButtonElement>('btn-guide-skip').addEventListener('click', () => {
 });
 $<HTMLButtonElement>('btn-pull-1').addEventListener('click', () => handleRelicPull(1));
 $<HTMLButtonElement>('btn-pull-5').addEventListener('click', () => handleRelicPull(5));
+$<HTMLButtonElement>('btn-claim-check-in').addEventListener('click', () => {
+  if (!claimDailySupply(meta)) return;
+  audio.play('victory');
+  openQuestsModal();
+  renderLobby();
+});
 $<HTMLButtonElement>('btn-open-quests').addEventListener('click', () => {
   audio.play('ui');
   openQuestsModal();
 });
 $<HTMLButtonElement>('btn-claim-grand-chest').addEventListener('click', () => {
-  if (meta.dailyProgress.claimedGrandChest) return;
-  meta.dailyProgress.claimedGrandChest = true;
-  meta.jade += 200;
-  meta.tickets += 3;
-  saveMeta(meta);
+  if (!claimDailyQuestChest(meta)) return;
   audio.play('ultimate');
   openQuestsModal();
   renderLobby();
@@ -2465,7 +2496,7 @@ $<HTMLButtonElement>('btn-daily-supply').addEventListener('click', () => {
   if (reward > 0) {
     audio.play('victory');
     renderLobby();
-    showAppNotice('🎁 每日军饷领取成功', `连续签到第 ${meta.dailyStreak} 天，获得 +${reward} 和氏璧！`);
+    showAppNotice('🎁 每日军饷领取成功', `连续签到第 ${meta.dailyStreak} 天，获得 +${reward} 和氏璧与 +${meta.dailyStreak === 7 ? 3 : 1} 虎符！`);
   }
 });
 
@@ -2717,6 +2748,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-close-modal]').forEach((btn)
   btn.addEventListener('click', () => {
     const id = btn.dataset.closeModal!;
     $(id).classList.add('hidden');
+    if (id === 'quests-modal') $('btn-open-quests').focus();
     if (inBattle && !engine.awaitingDraft) {
       engine.paused = false;
     }
@@ -2746,23 +2778,14 @@ copyPosterButton.addEventListener('click', async () => {
   const poster = victoryPoster;
   if (!poster) return;
   try {
-    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-      const url = renderVictoryPosterDataUrl(poster);
-      if (url) {
-        const png = fetch(url).then(response => response.blob());
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-        showAppNotice('已复制战报图', '可直接粘贴 PNG 图片。');
-        return;
-      }
-    }
-  } catch {
-    // Some browsers restrict image clipboard writes.
-  }
-  try {
     await navigator.clipboard.writeText(getVictoryPosterShareText(poster));
     showAppNotice('已复制战报文字', '可粘贴战报摘要与游戏链接。');
   } catch {
-    showAppNotice('无法访问剪贴板', '可点击「生成战报图」下载 PNG。');
+    const summary = $<HTMLTextAreaElement>('result-share-summary');
+    summary.value = getVictoryPosterShareText(poster);
+    summary.classList.remove('hidden');
+    summary.focus();
+    summary.select();
   }
 });
 $<HTMLButtonElement>('btn-export-replay').addEventListener('click', () => {
@@ -2802,7 +2825,12 @@ function tick(now: number): void {
     if (cutinTimer <= 0) cutinBannerEl.classList.add('hidden');
   }
 
-  audio.updateBattleIntensity(inBattle && !engine.ended && (engine.activeBoss !== null || engine.grandSiegeMusicTimer > 0), dt);
+  const battleRunning = inBattle && !engine.ended;
+  if (battleRunning) audio.setCombatIntensity(engine.activeBoss || engine.grandSiegeMusicTimer > 0 ? 'boss' :
+    engine.waveActive ? 'battle' : 'calm');
+  if (!inBattle) audio.setCombatIntensity('calm');
+  audio.setMusicPaused(document.hidden || (battleRunning && (engine.paused || engine.awaitingDraft || !!engine.pendingEdictChoices)));
+  audio.updateCombatAudio(dt);
   if (inBattle) {
     dialogue.update(dt, engine.paused || engine.awaitingDraft);
     renderDialogue();
@@ -3011,3 +3039,12 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     });
   });
 }
+
+window.addEventListener('pagehide', () => saveMeta(meta));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) audio.setMusicPaused(true);
+  else if (!inBattle) {
+    renderLobby();
+    if (!modalQuests.classList.contains('hidden')) openQuestsModal();
+  }
+});

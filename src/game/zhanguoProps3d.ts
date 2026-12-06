@@ -924,6 +924,12 @@ function infantry(g: THREE.Group, kind: UnitModel, color: number, mounted = fals
     part(g, taperGeo, heavy ? gild : bronze, -0.31, 0.71, 0.34, heavy ? 0.47 : 0.33, heavy ? 0.83 : 0.66, 0.093, 0, Math.PI / 4);
     box(g, color, -0.31, 0.72, 0.40, 0.26, 0.47, 0.026);
   }
+  if (kind === 'sapper') {
+    part(g, postGeo, wood, 0, 0.83, -0.29, 0.44, 0.59, 0.42);
+    for (const y of [0.62, 1.02]) part(g, postGeo, bronze, 0, y, -0.29, 0.46, 0.072, 0.44);
+    beam(g, wood, [-0.43, 0.46, 0.28], [-0.52, 1.36, 0.28], 0.1);
+    part(g, taperGeo, slate, -0.52, 1.37, 0.28, 0.34, 0.19, 0.12, 0, Math.PI / 4);
+  }
   if (kind === 'mohist_pyro') {
     part(g, postGeo, bronze, 0, 0.83, -0.27, 0.37, 0.56, 0.32);
     for (const y of [0.61, 1.05]) part(g, postGeo, gild, 0, y, -0.27, 0.39, 0.062, 0.34);
