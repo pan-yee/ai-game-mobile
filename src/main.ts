@@ -189,6 +189,55 @@ function renderHeroUltIconHtml(generalId: GeneralId): string {
   </svg>`;
 }
 
+function renderPadIconHtml(kind: PadBuildingKind): string {
+  switch (kind) {
+    case 'crossbow':
+      return `<svg class="pad-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <path d="M5.5 11.5C9.5 6.5 18.5 6.5 22.5 11.5" stroke="#ffe082" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M6.5 11.5L14 15.5L21.5 11.5" stroke="#9fd8f0" stroke-width="1.2"/>
+        <path d="M14 5.5V22.5" stroke="#d9a652" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M11.5 8L14 4.5L16.5 8" fill="#fff2c2"/>
+      </svg>`;
+    case 'ballista':
+      return `<svg class="pad-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <path d="M4.5 12C9 6.2 19 6.2 23.5 12" stroke="#ffcf5c" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M14 4V23" stroke="#e4b45c" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M10.5 8.5L14 3.5L17.5 8.5Z" fill="#ff7442" stroke="#ffe599" stroke-width="1"/>
+        <path d="M9.5 19.5H18.5" stroke="#c89a4a" stroke-width="2" stroke-linecap="round"/>
+      </svg>`;
+    case 'catapult':
+      return `<svg class="pad-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <path d="M6 21.5H22M9 21.5L12.5 13.5M19 21.5L15.5 13.5" stroke="#d9a85c" stroke-width="2" stroke-linecap="round"/>
+        <path d="M8.5 15.5L20 7.5" stroke="#ffe082" stroke-width="2.4" stroke-linecap="round"/>
+        <circle cx="20.5" cy="7.2" r="3" fill="#ff6e32" stroke="#ffe599" stroke-width="1.2"/>
+      </svg>`;
+    case 'beacon':
+      return `<svg class="pad-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <path d="M9.5 22.5L11 14H17L18.5 22.5H9.5Z" fill="#7c7568" stroke="#d8c39c" stroke-width="1.3"/>
+        <path d="M14 4.5C15.5 7.5 18.2 9 18 12.2C17.8 14.5 16 15.5 14 15.5C11.8 15.5 10 14.2 10.2 11.8C10.4 9.2 12.4 7.8 14 4.5Z" fill="#ff6a28" stroke="#ffe27a" stroke-width="1.1"/>
+      </svg>`;
+    case 'flamethrower':
+      return `<svg class="pad-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <rect x="6" y="13.5" width="9.5" height="8" rx="1.5" fill="#9a6434" stroke="#f0c474" stroke-width="1.3"/>
+        <path d="M15.5 16.5H19.5" stroke="#ffe082" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M19.5 13C22.5 12 24.5 14.2 24 17C23.5 19.6 21 20.8 19 19.2C20.2 18 20.4 15.2 19.5 13Z" fill="#ff5a22" stroke="#ffe27a" stroke-width="1.1"/>
+      </svg>`;
+    case 'barracks':
+      return `<svg class="pad-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <path d="M14 4.5L22 8.2V14.8C22 19.4 18.6 22.4 14 24C9.4 22.4 6 19.4 6 14.8V8.2L14 4.5Z" fill="#b82924" stroke="#ffd878" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M14 8.5V19.5M10 13.5H18" stroke="#ffe79e" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>`;
+    case 'farm':
+    default:
+      return `<svg class="pad-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <path d="M14 22.5V8.5" stroke="#e4b854" stroke-width="2" stroke-linecap="round"/>
+        <path d="M14 10.5C11 9.5 9.5 7.5 9.5 5.5C11.8 5.5 13.5 7.2 14 10.5ZM14 10.5C17 9.5 18.5 7.5 18.5 5.5C16.2 5.5 14.5 7.2 14 10.5Z" fill="#ffe27a"/>
+        <path d="M14 15.2C10.5 14.5 8.5 12.6 8.5 10.6C11.2 10.6 13.2 12.2 14 15.2ZM14 15.2C17.5 14.5 19.5 12.6 19.5 10.6C16.8 10.6 14.8 12.2 14 15.2Z" fill="#f5c648"/>
+        <path d="M8 22.5H20" stroke="#76b865" stroke-width="2" stroke-linecap="round"/>
+      </svg>`;
+  }
+}
+
 function spawnHudCoinFly(count = 3): void {
   if (!inBattle || typeof document === 'undefined') return;
   const target = hudGoldEl.getBoundingClientRect();
@@ -1536,10 +1585,11 @@ function renderPadDrawer(): void {
     btn.type = 'button';
     btn.className = 'pad-build-btn';
 
+    const padSvg = renderPadIconHtml(kind);
     if (cost === null) {
       btn.disabled = true;
       btn.innerHTML = `
-        <div class="pb-top"><span>${cfg.icon} ${cfg.shortName}</span><span class="pb-cost">已满级</span></div>
+        <div class="pb-top"><span><span class="sb-svg-inline">${padSvg}</span> ${cfg.shortName}</span><span class="pb-cost">已满级</span></div>
         <div class="pb-desc">${cfg.desc}</div>
       `;
     } else {
@@ -1547,7 +1597,7 @@ function renderPadDrawer(): void {
       btn.disabled = !canAfford;
       const actionLabel = pad.kind ? `升至 Lv.${pad.level + 1}` : cfg.shortName;
       btn.innerHTML = `
-        <div class="pb-top"><span>${cfg.icon} ${actionLabel}</span><span class="pb-cost">🪙 ${cost}</span></div>
+        <div class="pb-top"><span><span class="sb-svg-inline">${padSvg}</span> ${actionLabel}</span><span class="pb-cost">🪙 ${cost}</span></div>
         <div class="pb-desc">${cfg.desc}</div>
       `;
       const doBuild = () => purchaseClick(`pad:${pad.id}`, () => {
@@ -1560,7 +1610,7 @@ function renderPadDrawer(): void {
       });
       btn.addEventListener('click', doBuild);
       radialItems.push({
-        icon: cfg.icon,
+        icon: padSvg,
         label: pad.kind ? `升Lv.${pad.level + 1}` : cfg.shortName,
         cost: `${cost}🪙`,
         disabled: !canAfford,
@@ -1758,7 +1808,8 @@ function syncBattleHud(): void {
       e.hp > 0 && e.charmTimer <= 0 && Math.hypot(e.x - tp.x * 0.72, e.z - tp.z * 0.72) <= 8.5
     );
     trapButton.classList.toggle('trap-kill-ready', inKillZone);
-    trapButton.innerHTML = `<span class="sb-key trap-key">E</span>${cooldown ? `${trap.label} · ${cooldown}s` : inKillZone ? `${trap.label}·绝杀!` : trap.label}`;
+    const shortTrap = window.innerWidth <= 420 ? trap.label.replace(/^放/, '') : trap.label;
+    trapButton.innerHTML = `<span class="sb-key trap-key">E</span>${cooldown ? `${shortTrap}·${cooldown}s` : inKillZone ? `${shortTrap}·绝杀!` : trap.label}`;
     trapButton.title = `${trap.name}（快捷键 E）`;
   }
   syncFortressHud();

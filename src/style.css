@@ -4448,15 +4448,33 @@ body,
 }
 
 @media (max-width: 420px) {
+  .battle-hud-top {
+    padding-left: 5px;
+    padding-right: 5px;
+  }
   .battle-hud-top .hud-left {
-    gap: 4px;
+    gap: 3px;
   }
   .battle-hud-top .hud-pill,
   .battle-hud-top .gold-pill {
-    padding: 3px 6px;
+    padding: 3px 5px;
     font-size: 11px;
   }
   .battle-hud-top .keep-hp-box {
-    min-width: 96px;
+    min-width: 86px;
   }
+}
+
+.pad-svg-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
+}
+
+.sb-svg-inline .pad-svg-icon {
+  width: 17px;
+  height: 17px;
+  margin: 0 2px;
 }

@@ -2708,6 +2708,11 @@ export class War3DScene {
     if (this.keepPopTimer > 0) this.keepPopTimer = Math.max(0, this.keepPopTimer - realDt);
     const keepPop = this.keepPopTimer > 0 ? Math.sin((this.keepPopTimer / 0.28) * Math.PI) * 0.08 : 0;
     this.keepGroup.scale.setScalar((this.engine.keepHitFlash > 0.1 ? 1.57 : 1.54) + keepPop);
+    // Celebratory golden-crimson skywork bursts over the Keep during the victory hold moment!
+    if (this.engine.victory && this.frameNo % 18 === 0) {
+      const ang = this.frameNo * 1.1;
+      this.spawnHitSparks(Math.cos(ang) * 3.4, 5.2 + (this.frameNo % 3) * 0.7, Math.sin(ang) * 3.4, this.frameNo % 36 === 0 ? 0xff5a36 : 0xffe26a, 6);
+    }
 
     // 2. Rigged Animated Hero + Dust Puffs + Back Gold Stack (smooth 60fps interpolation over 20Hz sim)
     const rawHx = this.engine.hero.x;
