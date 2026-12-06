@@ -191,6 +191,21 @@ function renderHeroUltIconHtml(generalId: GeneralId): string {
 
 const SIEGE_BANNER_SVG = `<svg class="pad-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M8 4.5V23.5" stroke="#ffe082" stroke-width="2.2" stroke-linecap="round"/><path d="M9.5 6H21.5L18.5 10.5L21.5 15H9.5V6Z" fill="#c9362b" stroke="#ffd878" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
 
+function renderStageTrapIconHtml(id: string): string {
+  switch (id) {
+    case 'hangu_boulders':
+      return `<svg class="trap-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 4.5L7 6.5M2.5 8L6 9" stroke="#ffe599" stroke-width="1.3" stroke-linecap="round"/><path d="M9.5 5L15 6.8L16.5 12L12.8 15.8L7.5 14.5L6.5 9.2L9.5 5Z" fill="#a89378" stroke="#fff0c4" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.5 8.5L13 10.5" stroke="#5d4d3e" stroke-width="1.2" stroke-linecap="round"/></svg>`;
+    case 'gudu_sluice':
+      return `<svg class="trap-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M2.5 11.5C5 8.5 8 8.5 10 11.5C12 14.5 15 14.5 17.5 11.5" stroke="#8de8ff" stroke-width="2" stroke-linecap="round"/><path d="M3.5 15C6 12.6 8.5 12.6 10.5 15C12.5 17 15 17 17 15" stroke="#ffe599" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+    case 'road_caltrops':
+      return `<svg class="trap-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.5L12.5 10L16.5 15.5L10 13L3.5 15.5L7.5 10L10 3.5Z" fill="#d8cfc0" stroke="#ffe599" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+    case 'war_drum_rally':
+      return `<svg class="trap-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><ellipse cx="10" cy="11" rx="6" ry="4.8" fill="#c9362b" stroke="#ffe082" stroke-width="1.4"/><path d="M4.5 4.5L8.5 9M15.5 4.5L11.5 9" stroke="#fff0c4" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+    default:
+      return `<svg class="trap-svg-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3C11.8 6 14.5 7.8 14.2 11.4C14 14.2 12.2 16 10 16C7.6 16 5.8 14.2 6 11.2C6.2 8.2 8.2 6.4 10 3Z" fill="#ff6a28" stroke="#ffe58c" stroke-width="1.2"/></svg>`;
+  }
+}
+
 function renderPadIconHtml(kind: PadBuildingKind): string {
   switch (kind) {
     case 'crossbow':
@@ -1813,8 +1828,14 @@ function syncBattleHud(): void {
       e.hp > 0 && e.charmTimer <= 0 && Math.hypot(e.x - tp.x * 0.72, e.z - tp.z * 0.72) <= 8.5
     );
     trapButton.classList.toggle('trap-kill-ready', inKillZone);
-    const shortTrap = window.innerWidth <= 420 ? trap.label.replace(/^放/, '') : trap.label;
-    trapButton.innerHTML = `<span class="sb-key trap-key">E</span>${cooldown ? `${shortTrap}·${cooldown}s` : inKillZone ? `${shortTrap}·绝杀!` : trap.label}`;
+    const cleanTrap = trap.label.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '').trim();
+    const shortTrap = window.innerWidth <= 420 ? cleanTrap.replace(/^放/, '') : cleanTrap;
+    const trapTxt = cooldown ? `${shortTrap}·${cooldown}s` : inKillZone ? `${shortTrap}·绝杀!` : cleanTrap;
+    const trapKey = `${trap.id}:${trapTxt}`;
+    if (trapButton.dataset.prev !== trapKey) {
+      trapButton.dataset.prev = trapKey;
+      trapButton.innerHTML = `<span class="sb-key trap-key">E</span><span class="trap-svg-inline">${renderStageTrapIconHtml(trap.id)}</span>${trapTxt}`;
+    }
     trapButton.title = `${trap.name}（快捷键 E）`;
   }
   syncFortressHud();

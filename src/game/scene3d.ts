@@ -2816,7 +2816,21 @@ export class War3DScene {
         this.stageTrapKillRing.material.opacity = 0.34 + pulse * 0.36;
       }
     }
-    hero.auraRing.visible = this.engine.generalId === 'limu' && (swing > 0.5 || this.engine.hero.shieldTimer > 0);
+    const musouReady = this.engine.heroRage >= 100 && !this.engine.ended;
+    const feverOn = this.engine.feverTimer > 0 && !this.engine.ended;
+    const limuShield = this.engine.generalId === 'limu' && (swing > 0.5 || this.engine.hero.shieldTimer > 0);
+    hero.auraRing.visible = musouReady || feverOn || limuShield;
+    if (hero.auraRing.visible) {
+      const auraMat = hero.auraRing.material as THREE.MeshBasicMaterial;
+      const pulse = 0.5 + 0.5 * Math.sin(t * (musouReady ? 6.4 : 4.2));
+      auraMat.color.setHex(musouReady ? 0xffd95a : feverOn ? 0xff7638 : 0x7ef2c2);
+      auraMat.opacity = (musouReady ? 0.42 : 0.30) + pulse * 0.24;
+      hero.auraRing.scale.setScalar((musouReady ? 1.08 : 0.96) + pulse * 0.14);
+      hero.auraRing.rotation.z = t * (musouReady ? 2.1 : 1.1);
+      if (musouReady && this.frameNo % 16 === 0 && this.dustPuffs.length < 30) {
+        this.spawnHitSparks(hx, footing + 0.45, hz, 0xffe478, 1);
+      }
+    }
     this.syncPassiveEffects(t);
     this.syncCaravans(t);
 

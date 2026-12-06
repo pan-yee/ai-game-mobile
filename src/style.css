@@ -4555,3 +4555,59 @@ body,
   justify-content: center;
   gap: 2px;
 }
+
+/* Wave 11: Stage trap bespoke SVG alignment & Edict rarity foil sheen */
+#btn-stage-trap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.trap-svg-inline {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.trap-svg-icon {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.edict-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.edict-card[data-rarity="rare"] {
+  border-color: rgba(92, 212, 255, 0.65);
+  box-shadow: inset 0 0 18px rgba(92, 212, 255, 0.16), 0 8px 24px rgba(14, 24, 34, 0.55);
+}
+
+.edict-card[data-rarity="epic"] {
+  border-color: rgba(212, 148, 255, 0.72);
+  box-shadow: inset 0 0 22px rgba(212, 148, 255, 0.20), 0 8px 26px rgba(34, 14, 48, 0.58);
+}
+
+.edict-card[data-rarity="legendary"] {
+  border-color: rgba(255, 215, 106, 0.88);
+  box-shadow: inset 0 0 26px rgba(255, 206, 84, 0.24), 0 10px 30px rgba(48, 26, 8, 0.62);
+}
+
+@keyframes cardSheenSweep {
+  0% { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
+  20% { opacity: 0.45; }
+  55% { transform: translateX(240%) skewX(-24deg); opacity: 0; }
+  100% { transform: translateX(240%) skewX(-24deg); opacity: 0; }
+}
+
+.edict-card:is([data-rarity="epic"], [data-rarity="legendary"], .edict-synergy-ready)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(90deg, transparent, rgba(255, 244, 200, 0.28), transparent);
+  pointer-events: none;
+  animation: cardSheenSweep 3.4s ease-in-out infinite;
+}
