@@ -56,7 +56,7 @@ async function cloneModel(id: SculptedModel): Promise<LoadedModel> {
   let pending = modelCache.get(id);
   if (!pending) {
     pending = import('three/addons/loaders/GLTFLoader.js')
-      .then(({ GLTFLoader }) => new GLTFLoader().loadAsync(`./assets/models/${id}.glb?v=4.1.0`))
+      .then(({ GLTFLoader }) => new GLTFLoader().loadAsync(`./assets/models/${id}.glb?v=4.2.0`))
       .then(({ scene, animations }) => {
         scene.traverse(node => {
           if (!(node instanceof THREE.Mesh)) return;

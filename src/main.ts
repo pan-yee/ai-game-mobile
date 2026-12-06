@@ -2807,7 +2807,7 @@ $<HTMLButtonElement>('btn-export-replay').addEventListener('click', () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `zhanguo-3d-v4.1.0-replay-w${engine.wave}.json`;
+  a.download = `zhanguo-3d-v4.2.0-replay-w${engine.wave}.json`;
   a.click();
   URL.revokeObjectURL(url);
 });

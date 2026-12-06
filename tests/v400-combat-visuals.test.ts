@@ -5,11 +5,11 @@ import { isRegularSoldier, SoldierBatcher } from '../src/game/soldierBatch3d';
 import { DEFAULT_META } from '../src/game/storage';
 import { DEATH_TOPPLE_SECONDS, ENEMY_CORPSE_CAPACITY, War3DEngine } from '../src/game/war3dEngine';
 
-describe('v4.1.0 commercial assets', () => {
+describe('v4.2.0 commercial assets', () => {
   it('ships and pre-caches all five sculpted GLBs and twelve voice lines', () => {
     const sw = readFileSync('public/sw.js', 'utf8');
-    expect(JSON.parse(readFileSync('package.json', 'utf8')).version).toBe('4.1.0');
-    expect(sw).toContain('zhanguo-3d-v4.1.0');
+    expect(JSON.parse(readFileSync('package.json', 'utf8')).version).toBe('4.2.0');
+    expect(sw).toContain('zhanguo-3d-v4.2.0');
     for (const name of ['hero-baiqi', 'hero-sunbin', 'hero-limu', 'boss-general', 'keep-qin']) {
       const path = `assets/models/${name}.glb`;
       const bytes = readFileSync('public/' + path);
@@ -26,14 +26,14 @@ describe('v4.1.0 commercial assets', () => {
         const nodes = json.nodes.map((node: { name: string }) => node.name);
         expect(nodes).toEqual(expect.arrayContaining(['HorseBody', 'HeroRider', 'HeroCloak', 'WeaponArm', 'LegFL', 'LegFR', 'LegBL', 'LegBR']));
       }
-      expect(sw).toContain(`'./${path}?v=4.1.0'`);
+      expect(sw).toContain(`'./${path}?v=4.2.0'`);
     }
     const voices = ['baiqi_briefing', 'baiqi_ult', 'sunbin_briefing', 'sunbin_ult', 'limu_briefing', 'limu_ult',
       'stage1_boulders', 'stage2_supply', 'stage3_water', 'edict_chosen', 'boss_arrive', 'victory_cheer'];
     for (const name of voices) {
       const path = `assets/voice/${name}.mp3`;
       expect(readFileSync('public/' + path).length).toBeGreaterThan(1000);
-      expect(sw).toContain(`'./${path}?v=4.1.0'`);
+      expect(sw).toContain(`'./${path}?v=4.2.0'`);
     }
   });
 
