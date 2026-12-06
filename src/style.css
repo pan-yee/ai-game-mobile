@@ -6300,3 +6300,62 @@ details[open] > summary::before {
     animation: none !important;
   }
 }
+
+/* Portrait <= 480px top-bar zero-overflow guarantee (Stage+Wave, Camps, Keep HP & Gold fit <= 390px) */
+@media (max-width: 480px) and (orientation: portrait) {
+  #screen-battle .battle-hud-top {
+    width: 100%;
+    max-width: 100%;
+    padding: 4px 6px;
+    box-sizing: border-box;
+  }
+  #screen-battle .battle-hud-top .hud-left {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 4px;
+    align-items: center;
+  }
+  #screen-battle .battle-hud-top .hud-stage-pill {
+    max-width: 84px;
+    padding: 3px 5px;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #screen-battle .battle-hud-top .hud-wave-pill {
+    padding: 3px 5px;
+    font-size: 11px;
+  }
+  #screen-battle .battle-hud-top .primary-camps-pill {
+    padding: 2px 5px;
+    gap: 3px;
+    font-size: 11px;
+  }
+  #screen-battle .battle-hud-top .camp-shield-badge {
+    padding: 1px 4px;
+    font-size: 10px;
+  }
+  #screen-battle .battle-hud-top .keep-hp-box {
+    min-width: 0;
+    padding: 2px 5px;
+    gap: 3px;
+  }
+  #screen-battle .battle-hud-top .keep-hp-box .hp-track {
+    width: 72px;
+  }
+  #screen-battle .battle-hud-top .keep-hp-box .hp-text {
+    font-size: 10px;
+  }
+  #screen-battle .battle-hud-top .hud-stat.gold {
+    padding: 2px 6px;
+    gap: 3px;
+    font-size: 12px;
+  }
+  #screen-battle .battle-hud-top .hud-rush-btn {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+}
