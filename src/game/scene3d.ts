@@ -2960,6 +2960,13 @@ export class War3DScene {
         const k = 1 - vis.popTimer / 0.36;
         const elastic = Math.max(0.08, easeOutBack(k));
         vis.structure.scale.set(0.86 + 0.14 * elastic, elastic, 0.86 + 0.14 * elastic);
+      } else if (pad.fireFlash > 0.05 && pad.kind && pad.kind !== 'farm' && pad.kind !== 'barracks') {
+        const kick = Math.sin(Math.min(1, pad.fireFlash) * Math.PI);
+        vis.structure.scale.set(1 + kick * 0.055, 1 - kick * 0.055, 1 + kick * 0.055);
+        if (pad.fireFlash > 0.86 && (this.frameNo + pad.gx) % 2 === 0 && this.dustPuffs.length < 34) {
+          const sparkCol = pad.kind === 'beacon' || pad.kind === 'flamethrower' ? 0xff7632 : 0xffe07a;
+          this.spawnHitSparks(pad.x, vis.hillH + 2.35, pad.z, sparkCol, 2);
+        }
       } else {
         vis.structure.scale.setScalar(1);
       }

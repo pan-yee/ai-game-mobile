@@ -109,12 +109,33 @@ function highlightStatNumbers(text: string): string {
 
 function renderStratagemIconHtml(id: string, fallback: string): string {
   if (id === 'mantian_guohai') {
-    // Crisp Warring States misty-wave sailboat emblem (replaces dull white/grey fog square on mobile!)
     return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
       <path d="M14 4L21.5 16.5H14V4Z" fill="#ffd97a" stroke="#fff3c4" stroke-width="1.2" stroke-linejoin="round"/>
       <path d="M12.5 7.5L7 16.5H12.5V7.5Z" fill="#8ad8f0" stroke="#d9f5ff" stroke-width="1.1" stroke-linejoin="round"/>
       <path d="M4.5 19.2C7.2 17.5 10.2 21 13.8 19.2C17.2 17.5 20.4 21 23.5 19.2" stroke="#7de0f5" stroke-width="2" stroke-linecap="round"/>
       <path d="M6.5 23C9.2 21.6 11.8 24.4 14.8 23C17.6 21.6 20 24.2 22 23" stroke="rgba(160,232,250,0.68)" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (id === 'chenhuo_dajie') {
+    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path d="M14.5 3.5C15 8.5 19.8 10.6 20.2 15.6C20.5 20 17.5 23.5 14 23.5C10.2 23.5 7.6 20.2 8 15.8C8.3 12.2 10.6 10.2 11.4 8.2C12 10.2 13.4 9.5 14.5 3.5Z" fill="#ff6a28" stroke="#ffd26a" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M14.2 12.2C15.5 14.6 17 16.2 16.8 18.8C16.6 20.8 15.4 22 14 22C12.4 22 11.2 20.6 11.4 18.6C11.6 16.5 13 14.8 14.2 12.2Z" fill="#ffe784"/>
+    </svg>`;
+  }
+  if (id === 'jiedao_sharen') {
+    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path d="M22.5 5.5C19.5 6.8 14.2 10.6 10.2 15.2L12.8 17.8C17.4 13.8 21.2 8.5 22.5 5.5Z" fill="#d8e8f2" stroke="#ffd97a" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M8.8 14.2L13.8 19.2" stroke="#ffd15c" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M9.6 18.4L5.6 22.4" stroke="#c47e34" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M6 10.5C8.5 7.2 12.5 5.5 16.5 5.8" stroke="#7de0f5" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="2 2"/>
+    </svg>`;
+  }
+  if (id === 'fanke_weizhu') {
+    return `<svg class="sb-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path d="M6.5 21.5L20.5 7.5M21.5 21.5L7.5 7.5" stroke="#d9b266" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M18.5 5.5L22.5 5.5L22.5 9.5L19.5 8.5Z" fill="#ffe082" stroke="#fff3c4" stroke-width="1"/>
+      <path d="M9.5 5.5L5.5 5.5L5.5 9.5L8.5 8.5Z" fill="#ffe082" stroke="#fff3c4" stroke-width="1"/>
+      <circle cx="14" cy="14.5" r="2.2" fill="#e04632" stroke="#ffe082" stroke-width="1.1"/>
     </svg>`;
   }
   return fallback;
@@ -1247,6 +1268,9 @@ function renderBattleStratagemDock(): void {
     `;
     btn.addEventListener('click', () => {
       if (castDockCard(s.id)) {
+        btn.classList.remove('strat-cast-burst');
+        void btn.offsetWidth;
+        btn.classList.add('strat-cast-burst');
         controlsHintEl.classList.add('hidden');
         syncBattleHud();
       } else {
@@ -1710,7 +1734,9 @@ function syncBattleHud(): void {
     hudWaveLabel.textContent = '敌阵已退 · 夺取敌营';
     btnNextWave.classList.add('hidden');
   } else {
+    const compactWave = window.innerWidth <= 420;
     hudWaveLabel.textContent = engine.preBattleBriefingHold ? '战前军议'
+      : compactWave ? `${engine.wave + 1}波·${Math.ceil(Math.max(0, engine.prepTimer))}s`
       : `第${engine.wave + 1}波 · ${Math.ceil(Math.max(0, engine.prepTimer))}s`;
     btnNextWave.classList.remove('hidden');
   }
@@ -2593,6 +2619,20 @@ function openResultModal(
   lobbyBtn.innerHTML = canUpgradeInLobby
     ? `返回主营 <span class="btn-lobby-upgrade-dot">可强化</span>`
     : '返回主营';
+  const powerupBtn = document.getElementById('btn-result-powerup') as HTMLButtonElement | null;
+  if (powerupBtn) {
+    if (meta.tickets >= 1) {
+      powerupBtn.textContent = `🐅 立刻抽神兵 (×${meta.tickets})`;
+      powerupBtn.dataset.action = 'relics';
+      powerupBtn.classList.remove('hidden');
+    } else if (meta.jade >= 60) {
+      powerupBtn.textContent = '📜 立刻研变法';
+      powerupBtn.dataset.action = 'tech';
+      powerupBtn.classList.remove('hidden');
+    } else {
+      powerupBtn.classList.add('hidden');
+    }
+  }
   const sealEl = document.getElementById('result-victory-seal');
   if (sealEl) {
     sealEl.textContent = victory ? '大捷' : '血战';
@@ -3361,6 +3401,12 @@ $<HTMLButtonElement>('btn-retry-battle').addEventListener('click', () =>
   startBattle(activeMode, selectedLevel, activeDailyMutators)
 );
 $<HTMLButtonElement>('btn-result-lobby').addEventListener('click', returnToLobby);
+document.getElementById('btn-result-powerup')?.addEventListener('click', (ev) => {
+  const action = (ev.currentTarget as HTMLElement).dataset.action;
+  returnToLobby();
+  if (action === 'relics') openRelicsModal();
+  else openTechModal();
+});
 posterButton.addEventListener('click', () => {
   if (!victoryPoster) return;
   const url = renderVictoryPosterDataUrl(victoryPoster);

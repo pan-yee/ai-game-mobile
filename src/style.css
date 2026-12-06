@@ -4417,3 +4417,34 @@ body,
 .combo-pop {
   animation: hudBumpPop 0.28s cubic-bezier(0.22, 1.28, 0.4, 1);
 }
+
+/* Wave 6: Stratagem cast burst, 1-tap result power-up CTA & zero-clip 390px top bar */
+@keyframes stratCastBurst {
+  0% { box-shadow: 0 0 0 0 rgba(255, 214, 96, 0.9); filter: brightness(1.35); }
+  100% { box-shadow: 0 0 22px 10px rgba(255, 162, 52, 0); filter: brightness(1); }
+}
+
+.strat-btn.strat-cast-burst {
+  animation: stratCastBurst 0.46s ease-out;
+}
+
+.result-powerup-cta {
+  border-color: rgba(255, 214, 102, 0.72) !important;
+  background: linear-gradient(135deg, rgba(84, 52, 18, 0.92), rgba(44, 30, 14, 0.92)) !important;
+  color: #ffe8a2 !important;
+  font-weight: 700;
+}
+
+@media (max-width: 420px) {
+  .battle-hud-top .hud-left {
+    gap: 4px;
+  }
+  .battle-hud-top .hud-pill,
+  .battle-hud-top .gold-pill {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+  .battle-hud-top .keep-hp-box {
+    min-width: 96px;
+  }
+}
