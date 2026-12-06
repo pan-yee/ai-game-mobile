@@ -381,7 +381,10 @@ const modalQuests = $<HTMLElement>('quests-modal');
 const bossHpBarEl = $<HTMLElement>('boss-hp-bar');
 const bossHpNameEl = $<HTMLElement>('boss-hp-name');
 const bossHpValEl = $<HTMLElement>('boss-hp-val');
+const bossHpTrailEl = $<HTMLElement>('boss-hp-trail');
 const bossHpFillEl = $<HTMLElement>('boss-hp-fill');
+let lastBossHpPct = 100;
+let lastBossName = '';
 const cutinBannerEl = $<HTMLElement>('cutin-banner');
 const cutinTagEl = $<HTMLElement>('cutin-tag');
 const cutinTitleEl = $<HTMLElement>('cutin-title');
@@ -1182,7 +1185,7 @@ function renderLobby(): void {
     el.type = 'button';
     el.className = 'loadout-pill';
     el.innerHTML = `
-      <span class="loadout-icon">${s.icon}</span>
+      <span class="loadout-icon">${renderStratagemIconHtml(s.id, s.icon)}</span>
       <div class="loadout-text">
         <strong>槽位${idx + 1} · ${s.name}</strong>
         <small>${s.category} · ${s.cost}🪙 · ${s.cooldown}s</small>
@@ -1855,14 +1858,31 @@ function syncBattleHud(): void {
   btnHeroUlt.disabled = !ultReady;
   btnHeroUlt.classList.toggle('ready', ultReady);
 
-  // Boss HP bar
+  // Boss HP bar with delayed white-gold drain trail & hit-flash pulse
   if (engine.activeBoss) {
     bossHpBarEl.classList.remove('hidden');
     bossHpNameEl.textContent = `👑 ${engine.activeBoss.name}`;
     bossHpValEl.textContent = `${engine.activeBoss.hp} / ${engine.activeBoss.maxHp}`;
-    bossHpFillEl.style.width = `${Math.max(2, (engine.activeBoss.hp / Math.max(1, engine.activeBoss.maxHp)) * 100)}%`;
+    const bossPct = Math.max(2, (engine.activeBoss.hp / Math.max(1, engine.activeBoss.maxHp)) * 100);
+    if (engine.activeBoss.name !== lastBossName) {
+      lastBossName = engine.activeBoss.name;
+      lastBossHpPct = bossPct;
+      bossHpTrailEl.style.transition = 'none';
+      bossHpTrailEl.style.width = `${bossPct}%`;
+      void bossHpTrailEl.offsetWidth;
+      bossHpTrailEl.style.transition = '';
+    } else if (bossPct < lastBossHpPct - 0.4) {
+      bossHpBarEl.classList.remove('boss-hit');
+      void bossHpBarEl.offsetWidth;
+      bossHpBarEl.classList.add('boss-hit');
+    }
+    lastBossHpPct = bossPct;
+    bossHpFillEl.style.width = `${bossPct}%`;
+    bossHpTrailEl.style.width = `${bossPct}%`;
   } else {
     bossHpBarEl.classList.add('hidden');
+    lastBossName = '';
+    lastBossHpPct = 100;
   }
 
   // Kill Combo pill & Fever Mode screen aura!
@@ -1907,14 +1927,22 @@ function syncBattleHud(): void {
     : engine.autoIntentText;
 
   const rec = engine.getBestBuildRecommendation(spotlightStep === 0 || (spotlightActive && engine.preBattleBriefingHold));
+  const qbLabel = $('quick-build-label');
   if (rec) {
     const canAfford = engine.gold >= rec.cost && !engine.ended && !engine.paused && !engine.awaitingDraft;
     btnQuickBuildEl.disabled = !canAfford;
-    $('quick-build-label').textContent = `⚡ ${rec.shortLabel} ${rec.cost}🪙`;
+    const qbKey = `${rec.kind}:${rec.shortLabel}:${rec.cost}`;
+    if (qbLabel.dataset.prev !== qbKey) {
+      qbLabel.dataset.prev = qbKey;
+      qbLabel.innerHTML = `<span class="qb-svg-inline">${renderPadIconHtml(rec.kind)}</span>${rec.shortLabel} ${rec.cost}🪙`;
+    }
     btnQuickBuildEl.title = `${rec.shortLabel} · ${rec.cost}🪙`;
   } else {
     btnQuickBuildEl.disabled = true;
-    $('quick-build-label').textContent = '✅ 全图满级';
+    if (qbLabel.dataset.prev !== 'MAX') {
+      qbLabel.dataset.prev = 'MAX';
+      qbLabel.textContent = '✅ 全图满级';
+    }
     btnQuickBuildEl.title = '全图满级';
   }
 
@@ -2008,7 +2036,7 @@ function renderStratagemsModal(): void {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `slot-chip${targetSlotIndex === idx ? ' targeting' : ''}`;
-    btn.textContent = `槽位${idx + 1}: ${s.icon} ${s.name}`;
+    btn.innerHTML = `槽位${idx + 1}: <span class="sb-svg-inline">${renderStratagemIconHtml(s.id, s.icon)}</span> ${s.name}`;
     btn.addEventListener('click', () => {
       targetSlotIndex = idx;
       renderStratagemsModal();

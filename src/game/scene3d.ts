@@ -3011,8 +3011,14 @@ export class War3DScene {
         vis.upgradeBeacon.position.y = baseY + Math.sin(t * 5.2 + pad.gy) * 0.22;
         vis.upgradeBeacon.rotation.y = t * 2.8;
       }
-      // Subtle 3D support aura rings: Beacon burn/slow field when enemies enter, Farm golden harvest ring on tax ticks
-      if (pad.kind === 'beacon' && !isSelected) {
+      // Subtle 3D support aura rings: build/upgrade radial shockwave, Beacon burn/slow field, Farm golden harvest pulse
+      if (vis.popTimer > 0 && pad.kind) {
+        vis.auraRing.visible = true;
+        const u = 1 - vis.popTimer / 0.36;
+        vis.auraRing.material.color.setHex(pad.level >= 3 ? 0xffe46b : 0xffd078);
+        vis.auraRing.scale.setScalar(1.35 + u * (pad.level >= 3 ? 2.6 : 1.85));
+        vis.auraRing.material.opacity = 0.56 * (1 - u);
+      } else if (pad.kind === 'beacon' && !isSelected) {
         const beaconActive = this.engine.enemies.some(e => e.hp > 0 && Math.hypot(e.x - pad.x, e.z - pad.z) <= 7.8);
         vis.auraRing.visible = beaconActive;
         if (beaconActive) {
@@ -3102,6 +3108,21 @@ export class War3DScene {
         vis.hoistTimer = camp.captured ? 0 : -1;
         for (const flag of vis.flags) flag.visible = !camp.captured;
         if (vis.defendersGroup) vis.defendersGroup.visible = !camp.captured;
+        if (camp.captured) {
+          this.spawnHitSparks(camp.x, 2.2, camp.z, 0xffe066, 8);
+          this.spawnHitSparks(camp.x, 1.5, camp.z, 0xff7a30, 6);
+          this.spawnScorchMark(camp.x, camp.z, 3.4);
+          const conquestBeam = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.35, 2.25, 9.2, 18, 1, true),
+            new THREE.MeshBasicMaterial({
+              color: 0xffd966, transparent: true, opacity: 0.62,
+              depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+            })
+          );
+          conquestBeam.position.set(camp.x, 4.6, camp.z);
+          this.scene.add(conquestBeam);
+          this.ascensionBeams.push({ mesh: conquestBeam, life: 0, maxLife: 1.05 });
+        }
       }
       if (camp.captured && this.engine.victory && camp.id === focusId) {
         vis.gate.position.y = -1.9 * Math.sin(Math.PI * Math.min(1, vis.hoistTimer / 0.48));
