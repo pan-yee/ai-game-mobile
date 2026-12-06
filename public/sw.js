@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'zhanguo-3d-';
-const CACHE_NAME = 'zhanguo-3d-v3.0.7';
+const CACHE_NAME = 'zhanguo-3d-v3.1.0';
 const SHELL = new URL('./index.html', self.registration.scope);
 const CORE = [
   SHELL.href,
@@ -8,12 +8,19 @@ const CORE = [
   './icons/favicon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './assets/hero-banner.webp?v=3.0.7',
-  './assets/general-baiqi.webp?v=3.0.7',
-  './assets/general-limu.webp?v=3.0.7',
-  './assets/general-sunbin.webp?v=3.0.7',
-  './assets/zhanguo-pack.zgz?v=3.0.7',
-  './assets/bgm-warring-states.mp3?v=3.0.7',
+  './assets/hero-banner.webp?v=3.1.0',
+  './assets/general-baiqi.webp?v=3.1.0',
+  './assets/general-limu.webp?v=3.1.0',
+  './assets/general-sunbin.webp?v=3.1.0',
+  './assets/zhanguo-pack.zgz?v=3.1.0',
+  './assets/voice/baiqi_briefing.mp3?v=3.1.0',
+  './assets/voice/baiqi_ult.mp3?v=3.1.0',
+  './assets/voice/stage2_supply.mp3?v=3.1.0',
+  './assets/voice/stage3_water.mp3?v=3.1.0',
+  './assets/voice/boss_arrive.mp3?v=3.1.0',
+  './assets/voice/victory_cheer.mp3?v=3.1.0',
+  './assets/models/hero-baiqi.glb?v=3.1.0',
+  './assets/bgm-warring-states.mp3?v=3.1.0',
   .../* Vite bundles */ [],
 ];
 

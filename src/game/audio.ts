@@ -1,5 +1,7 @@
 import { DEFAULT_SETTINGS, type GameSettings } from './storage';
 
+export type VoiceId = 'baiqi_briefing' | 'baiqi_ult' | 'stage2_supply' | 'stage3_water' | 'boss_arrive' | 'victory_cheer';
+
 const MAX_VOICES = 16;
 // Maximum voice gain is 0.30. Keep the voice bus below 0.44 even at full volume,
 // leaving room for the BGM's peak mix level of 0.53.
@@ -12,6 +14,7 @@ export class AudioSystem {
   private activeVoices = 0;
   private settings = DEFAULT_SETTINGS;
   private musicIntensity = 0.34;
+  private voiceEl: HTMLAudioElement | null = null;
   private bgmEl: HTMLAudioElement | null = null;
   muted = false;
   bgmEnabled = true;
@@ -47,13 +50,42 @@ export class AudioSystem {
       this.masterGain.gain.setTargetAtTime(this.muted ? 0 : settings.masterVolume, now, 0.015);
       this.sfxGain.gain.setTargetAtTime(settings.sfxVolume * SFX_HEADROOM, now, 0.015);
     }
+    if (this.voiceEl) this.voiceEl.volume = this.muted ? 0 : settings.masterVolume * settings.sfxVolume;
     if (this.bgmEl) this.bgmEl.volume = this.musicIntensity * settings.masterVolume * settings.bgmVolume;
+  }
+
+  stopVoice(): void {
+    this.voiceEl?.pause();
+    this.voiceEl = null;
+  }
+
+  playVoice(id: VoiceId): void {
+    this.stopVoice();
+    if (this.muted || typeof Audio === 'undefined') return;
+    const voice = new Audio(`./assets/voice/${id}.mp3?v=3.1.0`);
+    this.voiceEl = voice;
+    voice.volume = this.settings.masterVolume * this.settings.sfxVolume;
+    voice.play().catch(() => {});
+  }
+
+  playCoinCombo(count = 1): void {
+    const ctx = this.ensureContext();
+    if (!ctx || this.settings.masterVolume === 0 || this.settings.sfxVolume === 0) return;
+    const now = ctx.currentTime;
+    const steps = [0, 2, 5, 7, 10];
+    this.coinStreak = now - this.lastCoinTs < 0.65 ? this.coinStreak + 1 : 0;
+    for (let i = 0; i < Math.min(count, steps.length); i++) {
+      const pitch = 784 * 2 ** (steps[Math.min(steps.length - 1, this.coinStreak + i)] / 12);
+      this.tone(ctx, pitch, pitch, 0.10, 'triangle', 0.085, i * 0.026);
+    }
+    this.coinStreak = Math.min(steps.length - 1, this.coinStreak + count - 1);
+    this.lastCoinTs = now;
   }
 
   unlockAndStartBgm(): void {
     this.ensureContext();
     if (!this.bgmEl && typeof Audio !== 'undefined') {
-      this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=3.0.7');
+      this.bgmEl = new Audio('./assets/bgm-warring-states.mp3?v=3.1.0');
       this.bgmEl.loop = true;
       this.applySettings(this.settings);
     }
@@ -71,6 +103,7 @@ export class AudioSystem {
 
   toggleMute(): boolean {
     this.muted = !this.muted;
+    if (this.muted) this.stopVoice();
     this.applySettings(this.settings);
     if (this.bgmEl) {
       if (this.muted) {
@@ -128,18 +161,9 @@ export class AudioSystem {
           this.tone(ctx, pitch, pitch * 0.99, 0.46 - i * 0.055, 'sine', 0.11 / (1 + i * 0.45));
         });
         break;
-      case 'coin': {
-        // Addictive CoinKeep escalating musical chime on rapid gold pickups!
-        if (now - this.lastCoinTs < 0.45) {
-          this.coinStreak = Math.min(10, this.coinStreak + 1);
-        } else {
-          this.coinStreak = 0;
-        }
-        this.lastCoinTs = now;
-        const baseFreq = 784 * Math.pow(1.06, this.coinStreak);
-        this.tone(ctx, baseFreq, baseFreq * 1.25, 0.085, 'triangle', 0.085);
+      case 'coin':
+        this.playCoinCombo();
         break;
-      }
       case 'crit':
         this.noiseBurst(ctx, 0.11, 3200, 0.1);
         this.tone(ctx, 1480, 740, 0.09, 'sawtooth', 0.07);

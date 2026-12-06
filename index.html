@@ -11,7 +11,7 @@
     <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <title>战国烽火录 3D · 三十六计百典守城</title>
-    <link rel="preload" as="image" href="./assets/hero-banner.webp?v=3.0.7" />
+    <link rel="preload" as="image" href="./assets/hero-banner.webp?v=3.1.0" />
   </head>
   <body>
     <div id="app">
@@ -170,6 +170,7 @@
               <div class="hud-wave-group">
                 <span id="hud-wave-label" class="hud-wave-pill">第1波 · 8s</span>
               </div>
+              <button id="btn-stage-trap" class="hud-rush-btn hidden" type="button" aria-keyshortcuts="E"></button>
               <div class="keep-hp-box" title="王城耐久">
                 <span class="hp-icon">🏯</span>
                 <div class="hp-track">
@@ -422,6 +423,10 @@
       </div>
 
       <!-- ==================== MODAL: BETWEEN-WAVE ALLUSION DRAFT ==================== -->
+      <dialog id="edict-modal" aria-labelledby="edict-title">
+        <h2 id="edict-title">军令三选一 · 战局构筑</h2>
+        <div id="edict-choices"></div>
+      </dialog>
       <div id="modal-draft" class="modal-overlay hidden">
         <div class="modal-card modal-draft-card">
           <div class="modal-header center">
@@ -488,7 +493,7 @@
             <label>伤害数字 <input type="checkbox" id="showDamageNumbers"></label>
             <label>记住作战模式 <input type="checkbox" id="rememberBattleMode"></label>
           </details>
-          <footer class="settings-footer"><span>v3.0.7</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
+          <footer class="settings-footer"><span>v3.1.0</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
         </div>
       </div>
       <div id="modal-save-transfer" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-transfer-title">

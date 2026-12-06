@@ -1,0 +1,82 @@
+[
+  {
+    "id": "split_crossbow",
+    "name": "连弩三矢",
+    "rarity": "rare",
+    "icon": "🏹",
+    "summary": "连弩额外向附近敌人射出两支分裂箭。",
+    "tag": "连弩"
+  },
+  {
+    "id": "wildfire_beacon",
+    "name": "烽火燎原",
+    "rarity": "epic",
+    "icon": "🔥",
+    "summary": "烽火台溅射范围 +40%，灼烧伤害 +35%。",
+    "tag": "烽火"
+  },
+  {
+    "id": "shatter_catapult",
+    "name": "雷霆破甲",
+    "rarity": "epic",
+    "icon": "☄️",
+    "summary": "霹雳车对重甲兵及敌营伤害 +85%，命中的重甲兵眩晕 0.8 秒。",
+    "tag": "攻城"
+  },
+  {
+    "id": "baiqi_frenzy",
+    "name": "杀神血刃",
+    "rarity": "legendary",
+    "icon": "⚔️",
+    "summary": "武将横扫范围 +45%，攻击速度 +30%，暴击率 +20 个百分点。",
+    "tag": "武将"
+  },
+  {
+    "id": "iron_vanguard",
+    "name": "锐士铁壁",
+    "rarity": "epic",
+    "icon": "🛡️",
+    "summary": "兵营士卒生命上限 +45%，反弹 25% 近战伤害。",
+    "tag": "兵营"
+  },
+  {
+    "id": "gold_harvest",
+    "name": "商鞅富秦",
+    "rarity": "rare",
+    "icon": "🪙",
+    "summary": "农田收成与拾取刀币收益 +50%。",
+    "tag": "经济"
+  },
+  {
+    "id": "stratagem_master",
+    "name": "兵法如神",
+    "rarity": "legendary",
+    "icon": "📜",
+    "summary": "三十六计冷却 -30%，威力 +30%。",
+    "tag": "兵法"
+  },
+  {
+    "id": "oil_inferno",
+    "name": "烈火连营",
+    "rarity": "epic",
+    "icon": "🏺",
+    "summary": "火油桶及火计范围 +55%，伤害 +60%。",
+    "tag": "火攻"
+  },
+  {
+    "id": "cavalry_trample",
+    "name": "铁骑踏阵",
+    "rarity": "rare",
+    "icon": "🐎",
+    "summary": "攻城兵与武将命中时追加 30% 践踏伤害，并减速 35%。",
+    "tag": "冲阵"
+  },
+  {
+    "id": "keep_aegis",
+    "name": "函谷金城",
+    "rarity": "legendary",
+    "icon": "🏯",
+    "summary": "立即恢复 25% 城池生命，城池所受伤害 -30%。",
+    "tag": "守城"
+  }
+]
