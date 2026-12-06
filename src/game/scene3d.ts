@@ -471,6 +471,8 @@ export class War3DScene {
   private unitFactionRings: THREE.InstancedMesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly factionRingColor = new THREE.Color();
   private keepPopTimer = 0;
+  private keepHitTimer = 0;
+  private lastKeepHp = -1;
   private readonly hearthPosition = new THREE.Vector3();
   private hemi!: THREE.HemisphereLight;
   private sun!: THREE.DirectionalLight;
@@ -1960,6 +1962,8 @@ export class War3DScene {
     this.unitBlobShadows.count = 0;
     this.unitFactionRings.count = 0;
     this.keepPopTimer = 0;
+    this.keepHitTimer = 0;
+    this.lastKeepHp = this.engine.keepHp;
     this.soldierMotion.clear();
     this.heroVisReady = false;
     this.clearOilBarrelVisuals();
@@ -2706,8 +2710,19 @@ export class War3DScene {
     this.unitFactionRings.count = 0;
     updateAnimatedSceneProps(this.animatedSceneProps, t);
     if (this.keepPopTimer > 0) this.keepPopTimer = Math.max(0, this.keepPopTimer - realDt);
+    if (this.lastKeepHp >= 0 && this.engine.keepHp < this.lastKeepHp) {
+      this.keepHitTimer = 0.24;
+      this.spawnHitSparks(0, 2.75, 0.8, 0xff6230, 5);
+    }
+    this.lastKeepHp = this.engine.keepHp;
+    if (this.keepHitTimer > 0) this.keepHitTimer = Math.max(0, this.keepHitTimer - realDt);
     const keepPop = this.keepPopTimer > 0 ? Math.sin((this.keepPopTimer / 0.28) * Math.PI) * 0.08 : 0;
-    this.keepGroup.scale.setScalar((this.engine.keepHitFlash > 0.1 ? 1.57 : 1.54) + keepPop);
+    const keepRecoil = this.keepHitTimer > 0 ? Math.sin((this.keepHitTimer / 0.24) * Math.PI * 3) * 0.045 : 0;
+    this.keepGroup.scale.set(
+      1.54 + keepPop + keepRecoil,
+      1.54 + keepPop - keepRecoil * 0.8,
+      1.54 + keepPop + keepRecoil
+    );
     // Celebratory golden-crimson skywork bursts over the Keep during the victory hold moment!
     if (this.engine.victory && this.frameNo % 18 === 0) {
       const ang = this.frameNo * 1.1;
@@ -3168,6 +3183,22 @@ export class War3DScene {
       if (this.corpseTimes[i] !== corpse.diedAt) {
         this.corpseTimes[i] = corpse.diedAt;
         this.corpseAges[i] = 0;
+        if (corpse.archetype === 'boss') {
+          this.spawnHitSparks(corpse.x, 1.8, corpse.z, 0xffe46b, 8);
+          this.spawnHitSparks(corpse.x, 1.2, corpse.z, 0xff5a36, 6);
+          const bossBeam = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.15, 1.9, 8.6, 18, 1, true),
+            new THREE.MeshBasicMaterial({
+              color: 0xffd25a, transparent: true, opacity: 0.64,
+              depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+            })
+          );
+          bossBeam.position.set(corpse.x, 4.3, corpse.z);
+          this.scene.add(bossBeam);
+          this.ascensionBeams.push({ mesh: bossBeam, life: 0, maxLife: 0.96 });
+        } else if (this.dustPuffs.length < 36) {
+          this.spawnHitSparks(corpse.x, 0.85, corpse.z, 0xffd67c, 2);
+        }
       }
       const progress = this.corpseAges[i] / DEATH_TOPPLE_SECONDS;
       if (progress >= 1) continue;
@@ -3206,12 +3237,17 @@ export class War3DScene {
         this.barrelVisuals.delete(barrel.id);
         continue;
       }
-      const pulse = (1 + Math.sin(t * (barrel.fuseTimer === null ? 5 : 21))) * 0.5;
-      visual.ring.material.color.setHex(barrel.fuseTimer === null ? 0xff773e : 0xffcb6b);
-      visual.ring.material.opacity = 0.32 + pulse * 0.4;
+      const nearEnemy = this.engine.enemies.some(e => e.hp > 0 && Math.hypot(e.x - barrel.x, e.z - barrel.z) <= 5.5);
+      const pulse = (1 + Math.sin(t * (barrel.fuseTimer !== null ? 21 : nearEnemy ? 11 : 5))) * 0.5;
+      visual.ring.material.color.setHex(barrel.fuseTimer !== null ? 0xffcb6b : nearEnemy ? 0xff4c24 : 0xff773e);
+      visual.ring.material.opacity = (nearEnemy ? 0.48 : 0.32) + pulse * 0.42;
+      visual.root.scale.setScalar(nearEnemy || barrel.fuseTimer !== null ? 1 + pulse * 0.09 : 1);
       visual.spark.scale.setScalar(0.75 + pulse * 0.55);
       visual.fuseHalo.scale.setScalar(0.66 + pulse * (barrel.fuseTimer === null ? 0.28 : 0.68));
       visual.spark.rotation.y = t * 5;
+      if (nearEnemy && this.frameNo % 18 === 0 && this.dustPuffs.length < 32) {
+        this.spawnHitSparks(barrel.x, 1.25, barrel.z, 0xff8c32, 1);
+      }
     }
     this.syncAutoRoute(t);
     this.syncManualMarkers(t);

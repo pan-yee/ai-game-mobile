@@ -4678,3 +4678,106 @@ body,
   text-shadow: 0 0 10px rgba(255, 204, 62, 0.72);
   animation: starSlamPop 0.36s cubic-bezier(0.22, 1.32, 0.36, 1) var(--star-delay, 0.12s) both;
 }
+
+/* Wave 13 (10-Item Polish Pack): Banliang coin SVG, Keep damage trail, 2x gold glow, SVG controls & stat reveal */
+.hud-stat.gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.coin-svg-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+
+.hp-track {
+  position: relative;
+}
+
+.hp-trail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  background: linear-gradient(90deg, rgba(255, 224, 150, 0.85), rgba(255, 245, 210, 0.92));
+  transition: width 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.hp-fill {
+  position: relative;
+  z-index: 1;
+}
+
+.hp-text {
+  z-index: 2;
+}
+
+@keyframes keepHpShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); border-color: #ff7a66; }
+  75% { transform: translateX(2px); border-color: #ffd88a; }
+}
+
+.keep-hp-box.keep-hp-hit {
+  animation: keepHpShake 0.24s ease-out;
+}
+
+#btn-speed.active {
+  background: linear-gradient(135deg, #c6861e, #8a5010);
+  border-color: #ffe48f;
+  color: #fff6d6;
+  box-shadow: 0 0 10px rgba(255, 198, 72, 0.52);
+}
+
+.hud-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 90ms ease, filter 90ms ease;
+}
+
+.hud-icon-btn:active {
+  transform: scale(0.92);
+  filter: brightness(1.16);
+}
+
+.cta-svg-icon {
+  width: 17px;
+  height: 17px;
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+
+.btn-sticky-stages {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+#btn-start-battle {
+  position: relative;
+  overflow: hidden;
+}
+
+#btn-start-battle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 244, 196, 0.32), transparent);
+  pointer-events: none;
+  animation: cardSheenSweep 3.8s ease-in-out infinite;
+}
+
+@keyframes statBoxFadeUp {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.res-stat-box {
+  animation: statBoxFadeUp 0.32s ease-out var(--stat-delay, 0s) both;
+}

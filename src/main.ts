@@ -329,8 +329,10 @@ const generalGridEl = $<HTMLElement>('general-grid');
 const lobbyLoadoutStripEl = $<HTMLElement>('lobby-loadout-strip');
 
 const hudStagePill = $<HTMLElement>('hud-stage-pill');
+const hudKeepTrail = $<HTMLElement>('hud-keep-trail');
 const hudKeepFill = $<HTMLElement>('hud-keep-fill');
 const hudKeepText = $<HTMLElement>('hud-keep-text');
+let lastKeepHpPct = 100;
 const hudGoldEl = $<HTMLElement>('hud-gold');
 const fortressStateEl = $<HTMLElement>('hud-fortress-state');
 const siegeReadyBanner = $<HTMLElement>('siege-ready-banner');
@@ -927,8 +929,25 @@ function drawMinimap(): void {
     minimapCtx.stroke();
   }
 
-  // Hero position (bright white-gold ring) + interactive minimap tap ripple
+  // Hero position (bright white-gold ring) + heading cone + Keep danger ring + interactive minimap tap ripple
+  const keepDanger = !engine.ended && engine.keepHp / Math.max(1, engine.keepMaxHp) < 0.45;
+  if (keepDanger) {
+    const kPt = toMap(0, 0);
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.01);
+    minimapCtx.strokeStyle = `rgba(255, 72, 64, ${0.42 + pulse * 0.5})`;
+    minimapCtx.lineWidth = 2;
+    minimapCtx.beginPath();
+    minimapCtx.arc(kPt.x, kPt.y, 7 + pulse * 5, 0, Math.PI * 2);
+    minimapCtx.stroke();
+  }
   const hp = toMap(engine.hero.x, engine.hero.z);
+  const heading = Math.atan2(Math.cos(engine.hero.yaw), Math.sin(engine.hero.yaw));
+  minimapCtx.fillStyle = 'rgba(255, 224, 118, 0.26)';
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(hp.x, hp.y);
+  minimapCtx.arc(hp.x, hp.y, 13, heading - 0.42, heading + 0.42);
+  minimapCtx.closePath();
+  minimapCtx.fill();
   minimapCtx.fillStyle = '#ffffff';
   minimapCtx.beginPath();
   minimapCtx.arc(hp.x, hp.y, 3.4, 0, Math.PI * 2);
@@ -1125,8 +1144,11 @@ function renderLobby(): void {
   relicDot.parentElement?.classList.toggle('has-upgrade-dot', meta.tickets > 0);
 
   const curStage = getCampaignStage(selectedLevel);
-  $('start-battle-label').textContent = compact ? '⚔️ 开始征战' : `🥁 出征第 ${curStage.id} 关 · 【${curStage.name}】`;
-  $('start-battle-power').textContent = `⚔️ 荐战力 ${getRecommendedPower(curStage.id)}`;
+  const swordSvg = `<svg class="cta-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16L15 5M12 4.5h3.5V8M16 16L5 5M8 4.5H4.5V8"/></svg>`;
+  $('start-battle-label').innerHTML = compact
+    ? `${swordSvg} 开始征战`
+    : `${swordSvg} 出征第 ${curStage.id} 关 · 【${curStage.name}】`;
+  $('start-battle-power').textContent = `荐战力 ${getRecommendedPower(curStage.id)}`;
 
   const unlockBtn = $<HTMLButtonElement>('btn-unlock-all-stages');
   unlockBtn.classList.toggle('hidden', meta.unlockedLevel >= TOTAL_CAMPAIGN_STAGES);
@@ -1842,7 +1864,22 @@ function syncBattleHud(): void {
   syncFortressHud();
   btnCameraFocus.classList.toggle('hidden', engine.siegeFocusCampId === null);
   const hpPct = Math.max(0, Math.min(100, (engine.keepHp / Math.max(1, engine.keepMaxHp)) * 100));
+  if (hpPct < lastKeepHpPct - 0.5) {
+    const keepBox = hudKeepFill.closest('.keep-hp-box');
+    if (keepBox) {
+      keepBox.classList.remove('keep-hp-hit');
+      void (keepBox as HTMLElement).offsetWidth;
+      keepBox.classList.add('keep-hp-hit');
+    }
+  } else if (hpPct > lastKeepHpPct + 10) {
+    hudKeepTrail.style.transition = 'none';
+    hudKeepTrail.style.width = `${hpPct}%`;
+    void hudKeepTrail.offsetWidth;
+    hudKeepTrail.style.transition = '';
+  }
+  lastKeepHpPct = hpPct;
   hudKeepFill.style.width = `${hpPct}%`;
+  hudKeepTrail.style.width = `${hpPct}%`;
   hudKeepText.textContent = `${Math.round(engine.keepHp)} / ${engine.keepMaxHp}`;
   screenBattle.toggleAttribute('data-keep-danger', !engine.ended && hpPct < 45);
   hudKeepFill.parentElement?.classList.toggle('keep-hp-danger', !engine.ended && hpPct < 45);
@@ -2821,14 +2858,28 @@ function openResultModal(
   const ticketPill = extra && extra.rewardTickets > 0 ? `　+ ${extra.rewardTickets} 虎符` : '';
   const statsEl = $<HTMLElement>('result-stats');
   statsEl.innerHTML = `
-    <div class="res-stat-box res-stat-hero"><span>战功封赏</span><strong>+${rewardJade} 和氏璧${ticketPill}</strong></div>
-    <div class="res-stat-box"><span>${victory ? '推进波次' : '坚守波次'}</span><strong>${waveProgress}${blitz ? ' · 速战' : ''}</strong></div>
-    <div class="res-stat-box"><span>斩杀敌军</span><strong>${stats.enemiesSlain}</strong></div>
-    <div class="res-stat-box"><span>拔除敌营</span><strong>${stats.campsDestroyed} / ${stats.totalCamps}</strong></div>
-    <div class="res-stat-box"><span>作战耗时</span><strong>${Math.round(stats.elapsed)}s</strong></div>
-    <div class="res-stat-box"><span>施展计策</span><strong>${stats.stratagemsUsed} 次</strong></div>
-    <div class="res-stat-box"><span>习得典故</span><strong>${stats.allusionsPicked} 项</strong></div>
+    <div class="res-stat-box res-stat-hero" style="--stat-delay:0.04s"><span>战功封赏</span><strong>+<span class="res-roll-num" data-target="${rewardJade}">${rewardJade}</span> 和氏璧${ticketPill}</strong></div>
+    <div class="res-stat-box" style="--stat-delay:0.09s"><span>${victory ? '推进波次' : '坚守波次'}</span><strong>${waveProgress}${blitz ? ' · 速战' : ''}</strong></div>
+    <div class="res-stat-box" style="--stat-delay:0.14s"><span>斩杀敌军</span><strong><span class="res-roll-num" data-target="${stats.enemiesSlain}">${stats.enemiesSlain}</span></strong></div>
+    <div class="res-stat-box" style="--stat-delay:0.19s"><span>拔除敌营</span><strong>${stats.campsDestroyed} / ${stats.totalCamps}</strong></div>
+    <div class="res-stat-box" style="--stat-delay:0.24s"><span>作战耗时</span><strong><span class="res-roll-num" data-target="${Math.round(stats.elapsed)}">${Math.round(stats.elapsed)}</span>s</strong></div>
+    <div class="res-stat-box" style="--stat-delay:0.29s"><span>施展计策</span><strong>${stats.stratagemsUsed} 次</strong></div>
+    <div class="res-stat-box" style="--stat-delay:0.34s"><span>习得典故</span><strong>${stats.allusionsPicked} 项</strong></div>
   `;
+  const rollEls = Array.from(statsEl.querySelectorAll<HTMLElement>('.res-roll-num'));
+  if (rollEls.length && typeof requestAnimationFrame === 'function') {
+    const startTs = performance.now();
+    const stepRoll = (now: number) => {
+      const p = Math.min(1, (now - startTs) / 520);
+      const eased = 1 - (1 - p) ** 3;
+      for (const el of rollEls) {
+        const target = Number(el.dataset.target || '0');
+        el.textContent = String(Math.round(target * eased));
+      }
+      if (p < 1) requestAnimationFrame(stepRoll);
+    };
+    requestAnimationFrame(stepRoll);
+  }
   const fusions = WAR_SYNERGIES.filter(entry => engine.activeSynergies.has(entry.id));
   const resultSynergies = $('result-synergies');
   resultSynergies.textContent = fusions.map(entry => `${entry.icon} ${entry.name}`).join('　');
@@ -3344,6 +3395,8 @@ trapButton.addEventListener('click', () => {
   }
 });
 $<HTMLButtonElement>('btn-next-wave').addEventListener('click', () => {
+  audio.play('drum');
+  vibrateTap(16);
   engine.triggerNextWaveNow();
   syncBattleHud();
 });
@@ -3357,6 +3410,8 @@ btnGrid.addEventListener('click', () => {
 });
 
 btnAutoBattleEl.addEventListener('click', () => {
+  audio.play('ui');
+  vibrateTap(10);
   engine.toggleAutoBattle();
   rememberBattleMode();
   syncBattleHud();
@@ -3377,8 +3432,10 @@ for (const button of manualStanceButtons) {
 }
 
 $<HTMLButtonElement>('btn-speed').addEventListener('click', (e) => {
+  audio.play('ui');
+  vibrateTap(10);
   engine.speedMult = engine.speedMult === 1 ? 2 : 1;
-  (e.currentTarget as HTMLButtonElement).textContent = `${engine.speedMult}x`;
+  (e.currentTarget as HTMLButtonElement).textContent = engine.speedMult > 1 ? '2x' : '1x';
   (e.currentTarget as HTMLButtonElement).classList.toggle('active', engine.speedMult > 1);
 });
 

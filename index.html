@@ -164,9 +164,11 @@
             </div>
           </div>
           <footer class="lobby-cta-row">
-            <button id="btn-sticky-stages" class="btn-sticky-stages" type="button" title="打开50关选关列表">🗺️ 选关</button>
+            <button id="btn-sticky-stages" class="btn-sticky-stages" type="button" title="打开50关选关列表">
+              <svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 5l4.5-1.5L12.5 5 17 3.5V15l-4.5 1.5-5-1.5L3 16.5V5zm4.5-1.5V15m5-10v11.5"/></svg> 选关
+            </button>
             <button id="btn-start-battle" class="btn-primary-hero" type="button">
-              <span id="start-battle-label">⚔️ 开始征战</span>
+              <span id="start-battle-label">开始征战</span>
               <small id="start-battle-power"></small>
             </button>
           </footer>
@@ -192,12 +194,14 @@
               <div class="keep-hp-box" title="王城耐久">
                 <span class="hp-icon" aria-hidden="true"><svg class="hud-svg-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 8l8-5 8 5M4 8v8h12V8M8 16v-4h4v4M6 11h1M13 11h1"/></svg></span>
                 <div class="hp-track">
+                  <div id="hud-keep-trail" class="hp-trail" style="width: 100%"></div>
                   <div id="hud-keep-fill" class="hp-fill" style="width: 100%"></div>
                   <span id="hud-keep-text" class="hp-text">1000 / 1000</span>
                 </div>
               </div>
               <div class="hud-stat gold" title="黄金刀币">
-                🪙 <strong id="hud-gold">46</strong>
+                <svg class="coin-svg-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="#eab338" stroke="#fff0b0" stroke-width="1.3"/><rect x="6.5" y="6.5" width="5" height="5" rx="0.6" fill="#2c2214" stroke="#ffe58f" stroke-width="0.9"/></svg>
+                <strong id="hud-gold">46</strong>
               </div>
             </div>
 
@@ -207,14 +211,14 @@
                   🤖 自动作战
                 </button>
                 <button id="btn-speed" class="hud-icon-btn" type="button" title="切换倍速">1x</button>
-                <button id="btn-pause" class="hud-icon-btn" type="button" title="暂停" aria-label="暂停" aria-controls="modal-settings">⏸</button>
-                <button id="btn-battle-settings" class="hud-icon-btn" type="button" title="战斗菜单" aria-label="战斗菜单" aria-controls="modal-settings">☰</button>
+                <button id="btn-pause" class="hud-icon-btn" type="button" title="暂停" aria-label="暂停" aria-controls="modal-settings"><svg class="hud-svg-icon" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><rect x="4.5" y="3.5" width="3.2" height="11" rx="0.9"/><rect x="10.3" y="3.5" width="3.2" height="11" rx="0.9"/></svg></button>
+                <button id="btn-battle-settings" class="hud-icon-btn" type="button" title="战斗菜单" aria-label="战斗菜单" aria-controls="modal-settings"><svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 5h11M3.5 9h11M3.5 13h11"/></svg></button>
               </div>
             </div>
             <div class="hud-sub-strip">
               <div class="hud-status-row">
                 <div id="hud-synergies" class="hud-synergies hidden" aria-label="已激活的传奇羁绊"></div>
-                <button id="btn-camera-focus" class="camera-focus-pill hidden" type="button" aria-label="🎥 攻城城楼视角 · 点此回看本城">🎥 <span class="camera-focus-detail">攻城城楼视角 · 点此</span>回看本城</button>
+                <button id="btn-camera-focus" class="camera-focus-pill hidden" type="button" aria-label="攻城城楼视角 · 点此回看本城"><svg class="hud-svg-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><circle cx="9" cy="9" r="2" fill="currentColor"/><path d="M9 1.5v2M9 14.5v2M1.5 9h2M14.5 9h2"/></svg> <span class="camera-focus-detail">攻城城楼视角 · 点此</span>回看本城</button>
               </div>
             </div>
           </header>
