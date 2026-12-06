@@ -126,15 +126,19 @@ export class SoldierBatcher {
             float dither = fract(dot(floor(gl_FragCoord.xy), vec2(0.75487766, 0.56984029)));
             if (dither > vSoldierEffect.y) discard;
           }
-          // Crisp sculpted armor shading + bold saturated crimson/cobalt upper surcoat for instant mobile clarity
-          vec3 baseArmor = diffuseColor.rgb * 1.15 + vec3(0.015);
+          // Preserve real sculpted dark-iron & bronze PBR armor on legs, weapon, helmet & face!
+          vec3 baseArmor = pow(max(diffuseColor.rgb, vec3(0.005)), vec3(0.84)) * 1.42 + vec3(0.028);
           float luma = dot(baseArmor, vec3(0.299, 0.587, 0.114));
-          float factionMask = mix(0.28, 0.72, smoothstep(0.26, 0.84, vArmorHeight));
-          vec3 tintedArmor = vFactionTint * (0.34 + luma * 1.75);
-          diffuseColor.rgb = mix(baseArmor, tintedArmor, factionMask);
+          // Tint ONLY the upper torso/shoulder surcoat & cloak band (0.42..0.82) + helmet plume tip (>0.92), never the whole figure!
+          float cloakBand = smoothstep(0.40, 0.56, vArmorHeight) * (1.0 - smoothstep(0.74, 0.86, vArmorHeight));
+          float plumeTip = smoothstep(0.90, 0.98, vArmorHeight);
+          float factionMask = clamp(cloakBand * 0.62 + plumeTip * 0.55, 0.0, 0.68);
+          vec3 tintedCloth = vFactionTint * (0.28 + luma * 1.55);
+          diffuseColor.rgb = mix(baseArmor, tintedCloth, factionMask);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vSoldierEffect.x);`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += vFactionTint * 0.08 + vec3(0.85) * vSoldierEffect.x;`);
+          float cloakEmissive = smoothstep(0.42, 0.60, vArmorHeight) * (1.0 - smoothstep(0.76, 0.88, vArmorHeight));
+          totalEmissiveRadiance += vFactionTint * (0.04 * cloakEmissive) + vec3(0.014) + vec3(0.85) * vSoldierEffect.x;`);
     };
     mat.needsUpdate = true;
 

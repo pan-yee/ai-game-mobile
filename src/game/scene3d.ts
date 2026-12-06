@@ -1687,6 +1687,30 @@ export class War3DScene {
     this.spawnPopup(x, 1.9, z, text, text === '盾抗' ? 'gold' : 'crit');
   }
 
+  private activeCoinPopup?: { obj: CSS2DObject; el: HTMLElement; amount: number; life: number };
+
+  private spawnHeroCoinPopup(x: number, z: number, delta: number): void {
+    // Coalesce rapid coin pickups within 0.45s into one crisp rolling total instead of 6 overlapping labels
+    if (this.activeCoinPopup && this.activeCoinPopup.life < 0.45 && this.activeCoinPopup.obj.parent) {
+      this.activeCoinPopup.amount += delta;
+      this.activeCoinPopup.el.textContent = `+${this.activeCoinPopup.amount}🪙`;
+      this.activeCoinPopup.obj.position.set(x, 2.5, z);
+      const entry = this.popups.find(p => p.obj === this.activeCoinPopup!.obj);
+      if (entry) {
+        entry.x = x;
+        entry.z = z;
+        entry.life = Math.min(entry.life, 0.12);
+      }
+      this.activeCoinPopup.life = 0;
+      return;
+    }
+    this.spawnPopup(x, 2.45, z, `+${delta}🪙`, 'gold');
+    const latest = this.popups[this.popups.length - 1];
+    if (latest) {
+      this.activeCoinPopup = { obj: latest.obj, el: latest.el, amount: delta, life: 0 };
+    }
+  }
+
   private spawnPopup(x: number, y: number, z: number, text: string, cls = 'gold'): void {
     if (this.popups.length > 22) return;
     const el = document.createElement('div');
@@ -2562,10 +2586,11 @@ export class War3DScene {
     this.heroShieldMesh.visible = this.engine.hero.shieldTimer > 0;
     this.heroShieldMesh.rotation.y = t * 2.2;
 
-    // Gold pickup floating popup
+    // Gold pickup floating popup (coalesced into one clean rolling counter)
+    if (this.activeCoinPopup) this.activeCoinPopup.life += realDt;
     const collected = this.engine.stats.coinsCollected;
     const diff = collected - this.lastCoinsCollected;
-    if (diff > 0) this.spawnPopup(hx, 2.3, hz, `+${diff}🪙`, 'gold');
+    if (diff > 0) this.spawnHeroCoinPopup(hx, hz, diff);
     this.lastCoinsCollected = collected;
     const pickups = this.engine.coinPickups - this.lastCoinPickups;
     if (pickups > 0) this.handlers.onCoinCombo(pickups);
@@ -3262,11 +3287,30 @@ export class War3DScene {
 
   private crowdedPosition(unit: { x: number; z: number; yaw: number; crowdSlot?: number; recoil?: number }) {
     const slot = unit.crowdSlot ?? 0;
-    const radius = Math.min(3.1, Math.sqrt(slot) * 0.68);
+    const radius = Math.min(2.6, Math.sqrt(slot) * 0.62);
     const angle = slot * Math.PI * (3 - Math.sqrt(5));
     const recoil = unit.recoil ?? 0;
-    const x = unit.x + Math.cos(angle) * radius - Math.sin(unit.yaw) * recoil;
-    const z = unit.z + Math.sin(angle) * radius - Math.cos(unit.yaw) * recoil;
+    let x = unit.x + Math.cos(angle) * radius - Math.sin(unit.yaw) * recoil;
+    let z = unit.z + Math.sin(angle) * radius - Math.cos(unit.yaw) * recoil;
+    // Keep visual troop positions strictly outside Keep masonry & built tower/barracks roofs (zero roof clipping!)
+    const keepDist = Math.hypot(x, z);
+    if (keepDist < 4.35 && keepDist > 0.01) {
+      const push = 4.35 / keepDist;
+      x *= push;
+      z *= push;
+    }
+    for (const pad of this.engine.pads) {
+      if (!pad.kind) continue;
+      const dx = x - pad.x;
+      const dz = z - pad.z;
+      const d = Math.hypot(dx, dz);
+      const minClear = pad.elevation >= 2 ? 2.65 : 2.25;
+      if (d < minClear && d > 0.01) {
+        const push = minClear / d;
+        x = pad.x + dx * push;
+        z = pad.z + dz * push;
+      }
+    }
     const nav = this.engine.waterNav;
     return nav.regions.length ? resolveWaterStep(nav, unit.x, unit.z, x, z) : { x, z };
   }
