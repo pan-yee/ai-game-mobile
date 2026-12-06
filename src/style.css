@@ -2417,10 +2417,11 @@ body,
   }
 
   .battle-toast {
-    top: 306px;
+    top: calc(max(8px, env(safe-area-inset-top)) + 92px);
     width: max-content;
-    font-size: 12px;
-    padding: 6px 10px;
+    max-width: min(88vw, 340px);
+    font-size: 11.5px;
+    padding: 5px 10px;
   }
 
   .hud-controls-hint {
@@ -4197,8 +4198,8 @@ body,
     padding: 5px 12px 5px 6px;
   }
   .battle-hud-top {
-    background: linear-gradient(180deg, rgba(16, 22, 18, 0.56), rgba(16, 22, 18, 0.10));
-    backdrop-filter: blur(6px);
+    background: transparent;
+    backdrop-filter: none;
   }
   #screen-battle .strat-btn {
     flex: 1 1 0;

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { computeElevationAdvantage } from '@wardspire/core';
 import {
   CELL_WORLD,
@@ -334,8 +333,8 @@ interface FloatPopup {
 
 const CHAPTER_LOOKS = [
   // Ch.1 Spring Valley (70/25/5 calm sunlit sage meadow + crisp translucent cool sky-jade shadows)
-  // Ch1 Spring Valley: warm weathered Qin slate-limestone plaza (~18% calmer luminance so troops & gold pop cleanly) + sky-tinted translucent shadows
-  { fog: '#dceaf6', sun: '#fff1d8', key: 2.30, sky: '#a8d3f8', fill: 1.66, ground: '#6d8a96', meadow: '#9fb67a', forest: '#789162', plaza: '#c9bfae', road: '#b8ae9c', weather: 'motes', particle: '#ffe5a7', size: 0.16 },
+  // Ch1 Spring Valley: crisp high-contrast sunlit meadow + carved slate plaza + cool translucent shadows (zero milky washout!)
+  { fog: '#cfe2f2', sun: '#fff4dc', key: 2.68, sky: '#8ec4f4', fill: 1.12, ground: '#4a6258', meadow: '#7da158', forest: '#5d7c46', plaza: '#c0b8a8', road: '#afa695', weather: 'motes', particle: '#ffe5a7', size: 0.16 },
   // Ch.2 Autumn Harvest (warm ochre meadow + soft plum-indigo shadows)
   { fog: '#e2d5c4', sun: '#fff0d8', key: 2.42, sky: '#a8c2e4', fill: 1.54, ground: '#6b6f84', meadow: '#b6a77c', forest: '#8c765d', plaza: '#e6cfb6', road: '#d8c2a8', weather: 'leaves', particle: '#ed9b42', size: 0.34 },
   // Ch.3 Winter Pass (clean crisp snow + translucent lavender-blue shadows)
@@ -683,19 +682,8 @@ export class War3DScene {
     sc.far = 84;
     this.sun.shadow.bias = -0.00035;
     this.sun.shadow.normalBias = 0.025;
-    this.sun.shadow.radius = 2.4;
+    this.sun.shadow.radius = MOBILE ? 1.0 : 1.5;
     this.scene.add(this.sun, this.sun.target, ...this.brazierLights);
-
-    // Lightweight PMREM sky-ground IBL activates GLB envMapIntensity on metallic armor, bronze trim & Keep eaves
-    try {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      const envScene = new RoomEnvironment();
-      this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
-      envScene.dispose();
-      pmrem.dispose();
-    } catch {
-      // Safe fallback in headless test environments
-    }
   }
 
   // ==================== 2. LUSH MEADOW, EXACT WARDSPIRE ROADS & INSTANCED FOREST ====================
@@ -2439,8 +2427,8 @@ export class War3DScene {
     const w = Math.max(300, this.container.clientWidth);
     const h = Math.max(300, this.container.clientHeight);
     const aspect = w / h;
-    const minPortraitHalfW = 11.4;
-    const halfH = aspect < 0.8 ? Math.max(20.5, minPortraitHalfW / Math.max(0.36, aspect)) : 15.8;
+    // Keep portrait mobile camera closer (~35% larger & sharper units/towers!) instead of zooming far out
+    const halfH = aspect < 0.8 ? 18.2 : 14.8;
     const halfW = halfH * aspect;
     this.camera.left = -halfW;
     this.camera.right = halfW;
@@ -3231,8 +3219,8 @@ export class War3DScene {
         const feasting = this.engine.armyFeastTimer > 0;
         const liMuAura = this.engine.generalId === 'limu' && a.unitClass === 'cavalry' &&
           Math.hypot(a.x - this.engine.hero.x, a.z - this.engine.hero.z) <= 9.5;
-        // Lock Imperial Qin allies into unified Crimson-Bronze / Gilded-Gold spectrum (never blue!)
-        this.addRegularSoldier(a.unitClass, feasting || a.isElite ? 0xc88a28 : liMuAura ? 0xb84628 : 0xa82a22, a);
+        // Lock Imperial Qin allies into crisp vivid Crimson (never tan/beige which blends into the stone plaza!)
+        this.addRegularSoldier(a.unitClass, feasting || a.isElite ? 0xd92626 : liMuAura ? 0xc23622 : 0xb51f1f, a);
         continue;
       }
       alive.add(a.id);
@@ -3274,7 +3262,7 @@ export class War3DScene {
 
   private crowdedPosition(unit: { x: number; z: number; yaw: number; crowdSlot?: number; recoil?: number }) {
     const slot = unit.crowdSlot ?? 0;
-    const radius = Math.min(2.4, Math.sqrt(slot) * 0.48);
+    const radius = Math.min(3.1, Math.sqrt(slot) * 0.68);
     const angle = slot * Math.PI * (3 - Math.sqrt(5));
     const recoil = unit.recoil ?? 0;
     const x = unit.x + Math.cos(angle) * radius - Math.sin(unit.yaw) * recoil;

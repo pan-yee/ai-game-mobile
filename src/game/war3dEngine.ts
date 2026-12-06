@@ -4211,11 +4211,13 @@ export class War3DEngine {
           continue;
         }
       } else {
-        // Patrol near home pad or hero
+        // Spread idle troops into a crisp disciplined guard ring around their home pad or hero (zero clumping, instant response)
         const pad = this.pads.find((p) => p.id === a.padId);
-        targetX = pad ? pad.x : this.hero.x;
-        targetZ = pad ? pad.z : this.hero.z;
-        if (Math.hypot(targetX - a.x, targetZ - a.z) < 2.2) continue;
+        const slotAngle = (a.id * 2.39996) % (Math.PI * 2);
+        const ringR = 2.4 + (a.id % 2) * 1.05;
+        targetX = (pad ? pad.x : this.hero.x) + Math.cos(slotAngle) * ringR;
+        targetZ = (pad ? pad.z : this.hero.z) + Math.sin(slotAngle) * ringR;
+        if (Math.hypot(targetX - a.x, targetZ - a.z) < 0.75) continue;
       }
 
       const speed = a.speed * this.allySpeedMultiplier(a);

@@ -88,8 +88,8 @@ export class SoldierBatcher {
     geo.computeBoundingBox();
     const box = geo.boundingBox!;
     const h = Math.max(0.1, box.max.y - box.min.y);
-    const scale = 1.48 / h;
-    // Rotate -90 deg so Tripo +X front faces +Z, scale to crisp 1.48u height, ground Y=0
+    const scale = 1.72 / h;
+    // Rotate -90 deg so Tripo +X front faces +Z, scale to crisp 1.72u mobile-readable height, ground Y=0
     const m = new THREE.Matrix4()
       .makeScale(scale, scale, scale)
       .multiply(new THREE.Matrix4().makeTranslation(0, -box.min.y, 0))
@@ -98,9 +98,9 @@ export class SoldierBatcher {
 
     const mat = sourceMat.clone();
     mat.color.setHex(0xffffff);
-    mat.envMapIntensity = 1.15;
-    mat.metalness = Math.min(mat.metalness ?? 0.35, 0.32);
-    mat.roughness = Math.min(mat.roughness ?? 0.75, 0.68);
+    mat.envMapIntensity = 0;
+    mat.metalness = Math.min(mat.metalness ?? 0.35, 0.24);
+    mat.roughness = Math.min(mat.roughness ?? 0.75, 0.62);
     mat.onBeforeCompile = shader => {
       shader.vertexShader = shader.vertexShader
         .replace('#include <color_pars_vertex>', `#include <color_pars_vertex>
@@ -110,7 +110,7 @@ export class SoldierBatcher {
           varying float vArmorHeight;`)
         .replace('#include <color_vertex>', `
           vSoldierEffect = soldierEffect;
-          vArmorHeight = clamp(position.y / 1.48, 0.0, 1.0);
+          vArmorHeight = clamp(position.y / 1.72, 0.0, 1.0);
           #ifdef USE_INSTANCING_COLOR
             vFactionTint = instanceColor;
           #else
@@ -122,18 +122,19 @@ export class SoldierBatcher {
           varying vec3 vFactionTint;
           varying float vArmorHeight;`)
         .replace('#include <color_fragment>', `
-          float dither = fract(dot(floor(gl_FragCoord.xy), vec2(0.75487766, 0.56984029)));
-          if (dither > vSoldierEffect.y) discard;
-          // Preserve sculpted PBR armor shading in linear space (no chalky additive washout!)
-          vec3 baseArmor = diffuseColor.rgb * 1.18 + vec3(0.012);
+          if (vSoldierEffect.y < 0.99) {
+            float dither = fract(dot(floor(gl_FragCoord.xy), vec2(0.75487766, 0.56984029)));
+            if (dither > vSoldierEffect.y) discard;
+          }
+          // Crisp sculpted armor shading + bold saturated crimson/cobalt upper surcoat for instant mobile clarity
+          vec3 baseArmor = diffuseColor.rgb * 1.15 + vec3(0.015);
           float luma = dot(baseArmor, vec3(0.299, 0.587, 0.114));
-          // Multiply-tint sculpted folds with saturated faction hue on upper torso/helmet/cloak
-          float factionMask = mix(0.22, 0.62, smoothstep(0.30, 0.88, vArmorHeight));
-          vec3 tintedArmor = vFactionTint * (0.28 + luma * 1.65);
+          float factionMask = mix(0.28, 0.72, smoothstep(0.26, 0.84, vArmorHeight));
+          vec3 tintedArmor = vFactionTint * (0.34 + luma * 1.75);
           diffuseColor.rgb = mix(baseArmor, tintedArmor, factionMask);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vSoldierEffect.x);`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += vFactionTint * 0.035 + vec3(0.85) * vSoldierEffect.x;`);
+          totalEmissiveRadiance += vFactionTint * 0.08 + vec3(0.85) * vSoldierEffect.x;`);
     };
     mat.needsUpdate = true;
 
@@ -175,9 +176,11 @@ export class SoldierBatcher {
       }
       geometry.setAttribute('soldierEffect', effect);
       larger.count = mesh?.count ?? 0;
+      const isMobileGpu = typeof window !== 'undefined' && window.innerWidth <= 820;
       larger.frustumCulled = false;
-      larger.castShadow = true;
-      larger.receiveShadow = true;
+      // On mobile GPUs, use crisp unitBlobShadows instead of per-soldier shadow map passes (2x smoother FPS!)
+      larger.castShadow = !isMobileGpu;
+      larger.receiveShadow = !isMobileGpu;
       larger.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.scene.add(larger);
       this.batches.set(kind, larger);
