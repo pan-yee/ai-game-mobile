@@ -1,3 +1,5 @@
+import { WAR_EDICTS, type WarEdict, type WarEdictId } from './edicts';
+import type { VoiceId } from './audio';
 import { LEVEL_SCRIPTS } from './levels.ts';
 import type { DialogueLine, DialogueTrigger } from './dialogue.ts';
 import {
@@ -123,7 +125,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'baiqi',
     name: '白起',
     title: '大秦武安君 · 杀神',
-    portrait: './assets/general-baiqi.webp?v=3.0.7',
+    portrait: './assets/general-baiqi.webp?v=3.1.0',
     color: 0xd93829,
     heroAtkMult: 1.25,
     heroSpeedMult: 1.05,
@@ -138,7 +140,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'sunbin',
     name: '孙膑',
     title: '齐国军师 · 兵圣',
-    portrait: './assets/general-sunbin.webp?v=3.0.7',
+    portrait: './assets/general-sunbin.webp?v=3.1.0',
     color: 0x3c8ce7,
     heroAtkMult: 1.08,
     heroSpeedMult: 1.1,
@@ -153,7 +155,7 @@ export const GENERAL_PROFILES: Record<GeneralId, GeneralProfile> = {
     id: 'limu',
     name: '李牧',
     title: '大赵武安君 · 军神',
-    portrait: './assets/general-limu.webp?v=3.0.7',
+    portrait: './assets/general-limu.webp?v=3.1.0',
     color: 0x2fa4b8,
     heroAtkMult: 1.14,
     heroSpeedMult: 1.24,
@@ -294,6 +296,11 @@ export interface EnemyUnit {
   isBoss?: boolean;
   crowdSlot?: number;
   heavyHitCount?: number;
+  damageCount?: number;
+  floodSlowTimer?: number;
+  trampleSlowTimer?: number;
+  beaconBurnTimer?: number;
+  supplyConvoy?: boolean;
   id: number;
   entityId: string; // @wardspire/core EntityId
   archetype: EnemyArchetype;
@@ -449,6 +456,9 @@ export interface War3DCallbacks {
   onToast?: (tag: string, text: string) => void;
   onBossSpawn?: (bossName: string, maxHp: number) => void;
   onUltimateCast?: (generalName: string, ultName: string, desc: string, heroUltimate?: boolean) => void;
+  onEdictOffer?: (choices: WarEdict[]) => void;
+  onVoice?: (id: VoiceId) => void;
+  onCombatFeedback?: (x: number, z: number, text: string) => void;
   onDamageFloat?: (x: number, z: number, amount: number, isCrit: boolean) => void;
   onBattleEnd?: (
     victory: boolean,
@@ -477,7 +487,91 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+type DamageSource = 'arrow' | 'catapult' | 'beacon' | 'fire' | 'cleave' | 'siege';
 export class War3DEngine {
+  activeEdicts = new Set<WarEdictId>();
+  pendingEdictChoices: WarEdict[] | null = null;
+  interactiveEdicts = false;
+  enemySupplyConvoy: EnemyUnit | null = null;
+  stageTrapCooldown = 0;
+  coinPickups = 0;
+  private stageWaterVoiceAt = -Infinity;
+
+  private edict(id: WarEdictId): boolean {
+    return this.activeEdicts.has(id);
+  }
+
+  chooseEdict(id: WarEdictId): boolean {
+    const choice = this.pendingEdictChoices?.find(offer => offer.id === id);
+    if (!choice || this.ended || this.edict(id)) return false;
+    this.activeEdicts.add(id);
+    this.pendingEdictChoices = null;
+    if (id === 'keep_aegis') this.keepHp = Math.min(this.keepMaxHp, this.keepHp + this.keepMaxHp * 0.25);
+    if (id === 'iron_vanguard') {
+      for (const ally of this.allies) {
+        if (ally.hp > 0 && this.isBarracksTroop(ally)) {
+          ally.hp *= 1.45;
+          ally.maxHp *= 1.45;
+        }
+      }
+    }
+    if (id === 'stratagem_master') {
+      for (const key of Object.keys(this.stratagemCooldowns)) this.stratagemCooldowns[key] *= 0.7;
+    }
+    this.spawnVfx(this.hero.x, 0.4, this.hero.z, 0xffd783, 5, 0.8, 'ring');
+    this.callbacks.onToast?.('军令已下', choice.name);
+    this.callbacks.onSfx?.('capture');
+    return true;
+  }
+
+  private offerEdicts(): void {
+    const pool = WAR_EDICTS.filter(edict => !this.edict(edict.id));
+    const choices = Array.from({ length: 3 }, () => pool.splice(Math.floor(this.rand() * pool.length), 1)[0]);
+    this.pendingEdictChoices = choices;
+    this.callbacks.onEdictOffer?.(choices);
+  }
+
+  private isBarracksTroop(ally: AllyUnit): boolean {
+    return this.pads.some(pad => pad.id === ally.padId && pad.kind === 'barracks');
+  }
+
+  private cutSupply(): void {
+    if (this.supplyCutActive || !this.narrative.supplyCut) return;
+    this.supplyCutActive = true;
+    this.emitDialogue('wave_alert', [this.narrative.supplyCut.line]);
+    this.callbacks.onVoice?.('stage2_supply');
+  }
+
+  private get stageTrapRoad(): SiegePoint[] {
+    const camp = this.camps.find(camp => camp.roadId === this.stageTrap?.roadId);
+    if (!camp) return [];
+    return this.enemyWaterRoutes.get(camp.roadId)?.flat() ?? [...this.siegeRoad(camp)].reverse();
+  }
+
+  get stageTrap() {
+    return this.mode === 'campaign' ? this.narrative.stageTrap : undefined;
+  }
+
+  get stageTrapPosition(): SiegePoint | undefined {
+    const road = this.stageTrapRoad;
+    return road.length ? siegeRoadPoint(road, 0.24) : undefined;
+  }
+
+  triggerStageTrap(): boolean {
+    const trap = this.stageTrap;
+    if (!trap || !this.canOrderSiege() || this.wave < 1 || this.stageTrapCooldown > 0) return false;
+    const fullRoad = this.stageTrapRoad;
+    if (!fullRoad.length) return false;
+    const road = Array.from({ length: 24 }, (_, i) => siegeRoadPoint(fullRoad, 0.24 + i / 23 * 0.66));
+    const kind = trap.id === 'hangu_boulders' ? 'logs' : 'flood';
+    this.stageTrapCooldown = trap.cooldown;
+    this.siegeZones.push({ kind, road, time: 0, duration: kind === 'logs' ? 2.4 : 2.8, trapHits: new Set() });
+    this.emitSiege({ kind, from: road[0], road, burningBoulders: kind === 'logs' });
+    this.callbacks.onSfx?.(kind === 'logs' ? 'boom' : 'fire');
+    if (kind === 'flood') this.playWaterVoice();
+    return true;
+  }
+
   oilBarrels: OilBarrel[] = [];
   preBattleBriefingHold = false;
   supplyCutActive = false;
@@ -516,16 +610,24 @@ export class War3DEngine {
     });
   }
 
+  private playWaterVoice(): void {
+    if (this.time - this.stageWaterVoiceAt < 3) return;
+    this.stageWaterVoiceAt = this.time;
+    this.callbacks.onVoice?.('stage3_water');
+  }
+
   detonateOilBarrel(barrelId: string): boolean {
     if (!this.canOrderSiege()) return false;
+    const oil = this.edict('oil_inferno');
     const barrel = this.oilBarrels.find(item => item.id === barrelId);
     if (!barrel || barrel.detonated) return false;
     barrel.detonated = true;
     this.stats.stratagemsUsed++;
     barrel.fuseTimer = null;
+    const radius = barrel.radius * (oil ? 1.55 : 1);
     for (const enemy of this.enemies) {
-      if (enemy.hp <= 0 || Math.hypot(enemy.x - barrel.x, enemy.z - barrel.z) > barrel.radius) continue;
-      this.queueEnemyDamage(enemy, barrel.damage, false, true);
+      if (enemy.hp <= 0 || Math.hypot(enemy.x - barrel.x, enemy.z - barrel.z) > radius) continue;
+      this.queueEnemyDamage(enemy, barrel.damage * (oil ? 1.6 : 1), false, true, 'fire');
       enemy.burnTimer = Math.max(enemy.burnTimer, 4);
       enemy.stunTimer = Math.max(enemy.stunTimer, 0.75);
     }
@@ -533,15 +635,16 @@ export class War3DEngine {
     let delay = barrel.chainDelay;
     for (const neighbor of this.oilBarrels) {
       if (neighbor.detonated || neighbor.fuseTimer !== null ||
-          Math.hypot(neighbor.x - barrel.x, neighbor.z - barrel.z) > 7.8) continue;
+          Math.hypot(neighbor.x - barrel.x, neighbor.z - barrel.z) > 7.8 * (oil ? 1.55 : 1)) continue;
       neighbor.fuseTimer = delay;
       delay += barrel.chainDelay;
     }
 
-    this.spawnVfx(barrel.x, 0.85, barrel.z, 0xff772d, barrel.radius, 0.65, 'oil_blast');
-    this.spawnVfx(barrel.x, 0.12, barrel.z, 0xffbf5e, barrel.radius, 0.45, 'ring');
+    this.spawnVfx(barrel.x, 0.85, barrel.z, 0xff772d, radius, 0.65, 'oil_blast');
+    this.spawnVfx(barrel.x, 0.12, barrel.z, 0xffbf5e, radius, 0.45, 'ring');
     this.shake = Math.max(this.shake, 0.85);
     this.callbacks.onSfx?.('boom');
+    if (this.stage.id === 3) this.playWaterVoice();
     this.callbacks.onOilBlast?.(barrel.x, barrel.z);
     return true;
   }
@@ -720,6 +823,7 @@ export class War3DEngine {
   }
 
   private damageKeep(amount: number): void {
+    if (this.edict('keep_aegis')) amount *= 0.7;
     const absorbed = Math.min(this.keepShieldEnergy, amount);
     this.keepShieldEnergy -= absorbed;
     this.keepHp = Math.max(0, this.keepHp - (amount - absorbed));
@@ -774,7 +878,7 @@ export class War3DEngine {
   tacticCooldowns: Record<string, number> = {};
   private siegeVfxEvents: SiegeVfxEvent[] = [];
   private siegeImpacts: { remaining: number; apply: () => void }[] = [];
-  private siegeZones: { kind: 'logs' | 'oil' | 'traps' | 'flood'; road: SiegePoint[]; time: number; duration: number; camp?: EnemyCamp }[] = [];
+  private siegeZones: { kind: 'logs' | 'oil' | 'traps' | 'flood'; road: SiegePoint[]; time: number; duration: number; camp?: EnemyCamp; trapHits?: Set<number> }[] = [];
   private enemyWaterRoutes = new Map<string, WaterPoint[][]>();
   private caravanWaterRoutes = new Map<string, WaterPoint[]>();
   private siegeRoads = new Map<string, SiegePoint[]>();
@@ -985,6 +1089,12 @@ export class War3DEngine {
     this.preBattleBriefingHold = false;
     this.garrisonReinforcementTimer = null;
     this.supplyCutActive = false;
+    this.activeEdicts.clear();
+    this.pendingEdictChoices = null;
+    this.enemySupplyConvoy = null;
+    this.stageTrapCooldown = 0;
+    this.coinPickups = 0;
+    this.stageWaterVoiceAt = -Infinity;
     this.bondCounts = { military: 0, defense: 0, economy: 0, scheme: 0, hegemon: 0 };
     this.stratagemCooldowns = {};
     this.tacticCooldowns = {};
@@ -1332,7 +1442,7 @@ export class War3DEngine {
       const unitClass = choices.find(kind => !present.has(kind)) ?? choices[pad.trainIndex++ % choices.length];
       present.add(unitClass);
       const role = ALLIED_CLASSES[unitClass];
-      const hp = Math.round((75 + pad.level * 30) * mods.allyPower * role.hp * this.forgeRecruitHealthMultiplier);
+      const hp = Math.round((75 + pad.level * 30) * mods.allyPower * role.hp * this.forgeRecruitHealthMultiplier * (this.edict('iron_vanguard') ? 1.45 : 1));
       this.allies.push({
         unitClass,
         range: role.range,
@@ -1353,7 +1463,7 @@ export class War3DEngine {
   }
 
   triggerNextWaveNow(): void {
-    if (this.waveActive || this.ended || this.awaitingDraft || this.endlessOccupationTimer > 0 || !this.hasUpcomingWave) return;
+    if (this.waveActive || this.ended || this.awaitingDraft || this.pendingEdictChoices || this.endlessOccupationTimer > 0 || !this.hasUpcomingWave) return;
     this.setPreBattleBriefingHold(false);
     this.prepTimer = 0;
     this.startNextWave();
@@ -1523,7 +1633,7 @@ export class War3DEngine {
 
   private homeTaxRate(): number {
     let rate = 2.4 + (this.cityLevel - 1) * 2.2;
-    for (const pad of this.pads) if (pad.kind === 'farm') rate += 1.8 * pad.level;
+    for (const pad of this.pads) if (pad.kind === 'farm') rate += 1.8 * pad.level * (this.edict('gold_harvest') ? 1.5 : 1);
     return rate;
   }
 
@@ -1757,7 +1867,7 @@ export class War3DEngine {
   }
 
   private canOrderSiege(): boolean {
-    return !this.ended && !this.paused && !this.awaitingDraft && this.keepHp > 0;
+    return !this.ended && !this.paused && !this.awaitingDraft && !this.pendingEdictChoices && this.keepHp > 0;
   }
 
   private canAfford(cost: number): boolean {
@@ -1867,6 +1977,7 @@ export class War3DEngine {
   }
 
   private updateSiege(dt: number): void {
+    this.stageTrapCooldown = Math.max(0, this.stageTrapCooldown - dt);
     this.grandSiegeCd = Math.max(0, this.grandSiegeCd - dt);
     this.siegeSmokeTimer = Math.max(0, this.siegeSmokeTimer - dt);
     this.siegePowerTimer = Math.max(0, this.siegePowerTimer - dt);
@@ -1890,7 +2001,13 @@ export class War3DEngine {
         const near = moving ? Math.hypot(e.x - front.x, e.z - front.z) < 3.6 :
           distanceToSiegeRoad(zone.road, e) < 2.5 && Math.hypot(e.x, e.z) < 13;
         if (!near) continue;
-        if (zone.kind === 'traps') {
+        if (zone.trapHits) {
+          if (zone.trapHits.has(e.id)) continue;
+          zone.trapHits.add(e.id);
+          this.queueEnemyDamage(e, zone.kind === 'logs' ? 95 : 52, false, true);
+          if (zone.kind === 'logs') e.stunTimer = Math.max(e.stunTimer, 1.2);
+          else e.floodSlowTimer = 5;
+        } else if (zone.kind === 'traps') {
           e.siegeSlowTimer = 0.25;
           if (e.archetype === 'cavalry' || e.archetype === 'chariot') this.queueEnemyDamage(e, 72 * dt);
         } else {
@@ -2003,7 +2120,7 @@ export class War3DEngine {
       const enemy = this.findNearestEnemy(a.x, a.z, a.range,
         e => e.hp > 0 && e.charmTimer <= 0 && (e.x - a.x) ** 2 + (e.z - a.z) ** 2 < a.range ** 2);
       if (enemy) {
-        this.queueEnemyDamage(enemy, this.attackWithAlly(a, enemy.x, enemy.z));
+        this.queueEnemyDamage(enemy, this.attackWithAlly(a, enemy.x, enemy.z), false, false, this.allyDamageSource(a));
         a.attackCd = 0.8;
       }
     }
@@ -2103,13 +2220,15 @@ export class War3DEngine {
     if (cd > 0 || !this.canAfford(s.cost)) return false;
 
     const mods = this.getMods();
+    const master = this.edict('stratagem_master');
     this.gold -= s.cost;
-    this.stratagemCooldowns[stratagemId] = Math.max(4, s.cooldown * (1 - mods.stratagemCd));
+    this.stratagemCooldowns[stratagemId] = Math.max(4, s.cooldown * (1 - mods.stratagemCd)) * (master ? 0.7 : 1);
     this.stats.stratagemsUsed += 1;
     this.meta.totalStratagems = (this.meta.totalStratagems || 0) + 1;
     this.meta.dailyProgress.stratagems += 1;
 
-    this.executeStratagemEffect(s, mods.burnBonus);
+    const durationIsPower = s.effectKind === 'tower_overdrive' || s.effectKind === 'ward_shield';
+    this.executeStratagemEffect(master ? { ...s, power: s.power * 1.3, duration: s.duration * (durationIsPower ? 1.3 : 1) } : s, mods.burnBonus);
     this.triggerSunbinChain();
 
     // 纵横诡道 6-bond synergy bonus: trigger bonus Fire Storm!
@@ -2122,7 +2241,7 @@ export class War3DEngine {
   }
 
   castHeroUltimate(): boolean {
-    if (this.ended || this.awaitingDraft || this.heroRage < 100) return false;
+    if (!this.canOrderSiege() || this.heroRage < 100) return false;
     this.heroRage = 0;
     this.shout(1);
     this.meta.totalUltimates = (this.meta.totalUltimates || 0) + 1;
@@ -2190,6 +2309,8 @@ export class War3DEngine {
     }
 
     this.shake = Math.max(this.shake, 0.95);
+    this.hitstopTimer = 0.055;
+    if (this.generalId === 'baiqi') this.callbacks.onVoice?.('baiqi_ult');
     this.callbacks.onSfx?.('ultimate');
     this.callbacks.onUltimateCast?.(g.name, g.ultimateName, g.ultimateDesc, true);
     this.callbacks.onToast?.('主公无双', `🔥 ${g.name}施展【${g.ultimateName}】！${g.ultimateDesc}`);
@@ -2343,11 +2464,13 @@ export class War3DEngine {
 
   private triggerFireStorm(dmg: number): void {
     this.shake = Math.max(this.shake, 0.75);
+    const oil = this.edict('oil_inferno');
+    const radius = 2.8 * (oil ? 1.55 : 1);
     for (const e of this.enemies) {
-      this.queueEnemyDamage(e, Math.round(dmg));
+      this.queueEnemyDamage(e, dmg * (oil ? 1.6 : 1), false, false, 'fire');
       e.burnTimer = Math.max(e.burnTimer, 4.5);
-      this.spawnVfx(e.x, 1.0, e.z, 0xff5a1f, 2.8, 0.55, 'explosion');
-      this.igniteOilNear(e.x, e.z, 2.8);
+      this.spawnVfx(e.x, 1.0, e.z, 0xff5a1f, radius, 0.55, 'explosion');
+      this.igniteOilNear(e.x, e.z, radius);
     }
     for (let i = 0; i < 6; i++) {
       const ang = (Math.PI * 2 * i) / 6;
@@ -2435,13 +2558,32 @@ export class War3DEngine {
     }
   }
 
-  private adjustedEnemyDamage(e: EnemyUnit, rawDmg: number): number {
+  private adjustedEnemyDamage(e: EnemyUnit, rawDmg: number, source?: DamageSource): number {
+    const armored = this.stage.id >= 2 && e.archetype === 'heavy';
+    if (armored && source === 'arrow') {
+      rawDmg *= 0.45;
+      if (e.hitFlash <= 0.4) this.callbacks.onCombatFeedback?.(e.x, e.z, '盾抗');
+    } else if (armored && (source === 'catapult' || source === 'cleave' || source === 'fire' || source === 'beacon')) {
+      rawDmg *= 2.2;
+      if (e.hitFlash <= 0.4) this.callbacks.onCombatFeedback?.(e.x, e.z, '破甲!');
+    }
+    if (source === 'catapult' && this.edict('shatter_catapult') && e.archetype === 'heavy') {
+      rawDmg *= 1.85;
+      e.stunTimer = Math.max(e.stunTimer, 0.8);
+    }
+    if ((source === 'cleave' || source === 'siege') && this.edict('cavalry_trample')) {
+      rawDmg *= 1.3;
+      e.trampleSlowTimer = 2;
+      this.spawnVfx(e.x, 0.2, e.z, 0xe8a66b, 1.6, 0.24, 'ring');
+    }
+    e.hitFlash = 1;
+    e.damageCount = (e.damageCount ?? 0) + 1;
     const armor = (this.endlessMutator === 'iron_wall' ? 1.25 : 1) * this.enemySupplyMultiplier;
     return Math.max(1, Math.round(rawDmg * (e.sunderTimer > 0 ? 1.3 : 1) / armor));
   }
 
-  private queueEnemyDamage(e: EnemyUnit, rawDmg: number, heroHit = false, heavyHit = false): void {
-    const dmg = this.adjustedEnemyDamage(e, rawDmg);
+  private queueEnemyDamage(e: EnemyUnit, rawDmg: number, heroHit = false, heavyHit = false, source?: DamageSource): void {
+    const dmg = this.adjustedEnemyDamage(e, rawDmg, source);
     if (heroHit && this.generalId === 'baiqi') {
       const queued = this.pendingCommands.reduce((sum, command) =>
         command.type === 'damage-enemy' && command.enemyId === e.entityId ? sum + command.amount : sum, 0);
@@ -2477,6 +2619,7 @@ export class War3DEngine {
     camp.hitFlash = 1;
     if (!camp.gateBreached && camp.hp <= camp.maxHp * 0.48) {
       camp.gateBreached = true;
+      this.hitstopTimer = 0.04;
       this.slowMoTimer = 0.35;
       const gate = this.fortressGate(camp);
       this.spawnVfx(gate.x, 0.35, gate.z, 0xffaf58, 4.8, 0.65, 'ring');
@@ -2496,10 +2639,7 @@ export class War3DEngine {
       this.queueTaxTick({ x: camp.x, z: camp.z, amount: 35, kind: 'capture' });
       this.emitSiege({ kind: 'collapse', from: camp });
       this.stats.campsDestroyed += 1;
-      if (this.narrative.supplyCut && !this.supplyCutActive) {
-        this.supplyCutActive = true;
-        this.emitDialogue('wave_alert', [this.narrative.supplyCut.line]);
-      }
+      if (this.stage.id === 2 && !this.enemySupplyConvoy) this.cutSupply();
       this.meta.totalCampsDestroyed = (this.meta.totalCampsDestroyed ?? 0) + 1;
       this.shake = Math.max(this.shake, 1.0);
       this.spawnVfx(camp.x, 1.8, camp.z, 0xff6d2e, 5.5, 0.8, 'explosion');
@@ -2604,9 +2744,9 @@ export class War3DEngine {
 
   stepFrame(rawDt: number): void {
     const realDt = Math.max(0, Math.min(rawDt, 0.05));
-    if (!this.ended && (this.paused || this.awaitingDraft)) return;
-    const slowTime = Math.min(realDt, this.slowMoTimer);
     this.hitstopTimer = Math.max(0, this.hitstopTimer - realDt);
+    if (!this.ended && (this.paused || this.awaitingDraft || this.pendingEdictChoices)) return;
+    const slowTime = Math.min(realDt, this.slowMoTimer);
     this.slowMoTimer = Math.max(0, this.slowMoTimer - realDt);
     this.step(this.ended ? realDt : realDt - slowTime * 0.58);
   }
@@ -2616,13 +2756,13 @@ export class War3DEngine {
       this.updateSiegeCameraHold(Math.max(0, Math.min(rawDt, 0.05)));
       return;
     }
-    if (this.paused || this.awaitingDraft) return;
+    if (this.paused || this.awaitingDraft || this.pendingEdictChoices) return;
     const scaled = Math.min(rawDt, 0.05) * this.speedMult;
     if (!Number.isFinite(scaled) || scaled <= 0) return;
 
     this.tickAcc += scaled;
     let guard = 0;
-    while (this.tickAcc >= FIXED_DT && guard < 6 && !this.ended && !this.awaitingDraft) {
+    while (this.tickAcc >= FIXED_DT && guard < 6 && !this.ended && !this.awaitingDraft && !this.pendingEdictChoices) {
       this.tickAcc -= FIXED_DT;
       this.stepping = true;
       try {
@@ -2945,20 +3085,21 @@ export class War3DEngine {
         e => e.hp > 0 && e.charmTimer <= 0 && (e.x - this.hero.x) ** 2 + (e.z - this.hero.z) ** 2 < range * range);
 
       if (nearestEnemy) {
-        const isCrit = this.rand() < mods.critChance + weapon.critBonus;
+        const isCrit = this.rand() < mods.critChance + weapon.critBonus + (this.edict('baiqi_frenzy') ? 0.2 : 0);
         const dmg = Math.round(28 * mods.heroAtk * weapon.atkMult * (isCrit ? 1.85 : 1));
         if (isCrit) this.hitstopTimer = 0.04;
         this.strikeWithWeapon(nearestEnemy, dmg, isCrit);
         this.callbacks.onDamageFloat?.(nearestEnemy.x, nearestEnemy.z, dmg, isCrit);
-        this.hero.attackCd = Math.max(0.2, 0.42 / (mods.heroSpeed * weapon.rateMult));
+        this.hero.attackCd = Math.max(0.2, 0.42 / (mods.heroSpeed * weapon.rateMult * (this.edict('baiqi_frenzy') ? 1.3 : 1)));
         this.hero.swingFlash = 1;
         this.hero.yaw = Math.atan2(nearestEnemy.x - this.hero.x, nearestEnemy.z - this.hero.z);
 
         // Military 6-bond sword wave AoE!
-        if (this.bondCounts.military >= 6) {
-          for (const other of this.queryEnemies(nearestEnemy.x, nearestEnemy.z, 3.4, this.enemyNeighbors)) {
-            if (other.id !== nearestEnemy.id && other.hp > 0 && other.charmTimer <= 0 && Math.hypot(other.x - nearestEnemy.x, other.z - nearestEnemy.z) < 3.4) {
-              this.queueEnemyDamage(other, Math.round(dmg * 0.55), true, isCrit);
+        if (this.bondCounts.military >= 6 || this.edict('baiqi_frenzy')) {
+          const cleaveRadius = 3.4 * (this.edict('baiqi_frenzy') ? 1.45 : 1);
+          for (const other of this.queryEnemies(nearestEnemy.x, nearestEnemy.z, cleaveRadius, this.enemyNeighbors)) {
+            if (other.id !== nearestEnemy.id && other.hp > 0 && other.charmTimer <= 0 && Math.hypot(other.x - nearestEnemy.x, other.z - nearestEnemy.z) < cleaveRadius) {
+              this.queueEnemyDamage(other, Math.round(dmg * 0.55), true, isCrit, 'cleave');
             }
           }
         }
@@ -2973,7 +3114,7 @@ export class War3DEngine {
           const dmg = Math.round(32 * mods.heroAtk * weapon.atkMult);
           this.igniteOilNear(camp.x, camp.z, 2.4);
           this.damageCamp(camp, dmg, true);
-          this.hero.attackCd = Math.max(0.2, 0.42 / (mods.heroSpeed * weapon.rateMult));
+          this.hero.attackCd = Math.max(0.2, 0.42 / (mods.heroSpeed * weapon.rateMult * (this.edict('baiqi_frenzy') ? 1.3 : 1)));
           this.hero.yaw = Math.atan2(camp.x - this.hero.x, camp.z - this.hero.z);
           this.hero.swingFlash = 1;
           this.launchProjectile(weapon.projectileStyle, this.hero.x, this.hero.y + 1.4, this.hero.z, camp.x, camp.z, weapon.colorHex);
@@ -3007,7 +3148,7 @@ export class War3DEngine {
       shotCount++;
       const siege = hit.archetype === 'chariot' || hit.archetype === 'ram';
       if (id === 'battle_axe' && siege) hit.stunTimer = Math.max(hit.stunTimer, 1.15);
-      this.queueEnemyDamage(hit, damage * (i ? 0.65 : 1) * (id === 'battle_axe' && siege ? 1.8 : 1), true, isCrit);
+      this.queueEnemyDamage(hit, damage * (i ? 0.65 : 1) * (id === 'battle_axe' && siege ? 1.8 : 1), true, isCrit, id === 'qin_crossbow' ? 'arrow' : id === 'mohist_flame' ? 'fire' : 'cleave');
       this.igniteOilNear(hit.x, hit.z, 2.4);
       if (id === 'iron_mace') hit.sunderTimer = 4;
       if (id === 'mohist_flame' || id === 'ganjiang_twin') hit.burnTimer = Math.max(hit.burnTimer, 3);
@@ -3016,7 +3157,7 @@ export class War3DEngine {
       if (id === 'ganjiang_twin') this.launchProjectile('flame', source.x, source.y + 0.2, source.z, hit.x, hit.z, 0xff6938);
       if (id === 'thunder_scroll') source = { x: hit.x, y: 1, z: hit.z };
       const nearby = this.enemies.filter(e => !targets.has(e) && e.hp > 0 && e.charmTimer <= 0 &&
-        Math.hypot(e.x - hit.x, e.z - hit.z) <= (id === 'thunder_scroll' ? 5 : 3) &&
+        Math.hypot(e.x - hit.x, e.z - hit.z) <= (id === 'thunder_scroll' ? 5 : 3) * (this.edict('baiqi_frenzy') ? 1.45 : 1) &&
         (id !== 'qin_crossbow' || Math.cos(Math.atan2(e.x - source.x, e.z - source.z) - yaw) >= 0.88) &&
         (id === 'thunder_scroll' || Math.hypot(e.x - this.hero.x, e.z - this.hero.z) <= 6.4 + weapon.rangeBonus));
       target = nearby.sort((a, b) => Math.hypot(a.x - hit.x, a.z - hit.z) - Math.hypot(b.x - hit.x, b.z - hit.z))[0];
@@ -3030,6 +3171,12 @@ export class War3DEngine {
           source.x + Math.sin(spread) * length, source.z + Math.cos(spread) * length, weapon.colorHex);
       }
     }
+  }
+
+  private allyDamageSource(ally: AllyUnit): DamageSource | undefined {
+    if (ally.unitClass === 'mohist_pyro') return 'fire';
+    if (ally.siegeCamp || ['siege_ram', 'siege_tower', 'chariot', 'cavalry'].includes(ally.unitClass)) return 'siege';
+    return undefined;
   }
 
   private attackWithAlly(a: AllyUnit, x: number, z: number): number {
@@ -3073,7 +3220,7 @@ export class War3DEngine {
         computeElevationAdvantage(pad.elevation, first.e.elevation).damageMultiplier;
       const muzzleY = (pad.elevation >= 3 ? 1.45 : 0.38) + 1.12 + pad.level * 0.13;
       for (const { e } of targets) {
-        this.queueEnemyDamage(e, damage * (!flame && ARMORED_ENEMIES.includes(e.archetype) ? 1.6 : 1), false, !flame);
+        this.queueEnemyDamage(e, damage * (!flame && ARMORED_ENEMIES.includes(e.archetype) ? 1.6 : 1), false, !flame, flame ? 'fire' : undefined);
         if (flame) {
           e.burnTimer = Math.max(e.burnTimer, 3.4);
           this.igniteOilNear(e.x, e.z, 2.4);
@@ -3117,9 +3264,10 @@ export class War3DEngine {
       e.auraBuff = e.charmTimer <= 0 && (indexed
         ? this.standardGrid.findNearest(e.x, e.z, 5.2, otherStandard)
         : this.findNearestUnit(this.activeStandards, e.x, e.z, 5.2, otherStandard)) !== undefined;
-      const baseSpeed = ENEMY_ARCHETYPES[e.archetype].speed * (this.endlessMutator === 'swift_steeds' ? 1.22 : 1);
+      const baseSpeed = ENEMY_ARCHETYPES[e.archetype].speed * (e.supplyConvoy ? 0.47 : 1) * (this.endlessMutator === 'swift_steeds' ? 1.22 : 1);
       e.siegeSlowTimer = Math.max(0, (e.siegeSlowTimer ?? 0) - dt);
-      let speed = Math.round(baseSpeed * (e.auraBuff ? 1.25 : 1) * (e.slowTimer > 0 ? 0.55 : 1) * (e.siegeSlowTimer > 0 ? 0.35 : 1));
+      let speed = Math.round(baseSpeed * (e.auraBuff ? 1.25 : 1) * (e.slowTimer > 0 ? 0.55 : 1) * (e.siegeSlowTimer > 0 ? 0.35 : 1) *
+        ((e.floodSlowTimer ?? 0) > 0 ? 0.5 : 1) * ((e.trampleSlowTimer ?? 0) > 0 ? 0.65 : 1));
       if (e.stunTimer > 0) speed = 0;
 
       if (e.charmTimer <= 0 && e.stunTimer <= 0) {
@@ -3136,6 +3284,7 @@ export class War3DEngine {
           const damage = e.atk * (ranged && this.endlessMutator === 'flame_arrows' ? 1.3 : 1) * this.siegeEnemyDamageScale() * (e.auraBuff ? 1.25 : 1);
           if (ally) {
             ally.hp -= damage;
+            if (!ranged && this.edict('iron_vanguard') && this.isBarracksTroop(ally)) this.queueEnemyDamage(e, damage * 0.25);
             ally.hitFlash = 1;
           } else if (this.hero.shieldTimer <= 0) {
             this.damageKeep(damage * (1 - this.getKeepGuardArmor()) * (this.siegeBarrierTimer > 0 ? 0.35 : 1));
@@ -3410,13 +3559,13 @@ export class War3DEngine {
         c.z += (dz / (d || 1)) * pull;
         c.y = Math.max(0.8, c.y + (1.2 - c.y) * dt * 8);
         if (d < 1.1) {
-          const gain = Math.max(1, Math.round(c.value * mods.goldGain));
+          const gain = Math.max(1, Math.round(c.value * mods.goldGain * (this.edict('gold_harvest') ? 1.5 : 1)));
           this.gold += gain;
           this.stats.coinsCollected += gain;
           this.meta.totalCoins = (this.meta.totalCoins || 0) + gain;
           this.heroRage = Math.min(100, this.heroRage + 3);
           this.coins.splice(i, 1);
-          this.callbacks.onSfx?.('coin');
+          this.coinPickups++;
           continue;
         }
       } else {
@@ -3437,7 +3586,6 @@ export class War3DEngine {
   private evaluateWardspireTowers(): void {
     if (this.towerManager.size === 0) return;
     const snap = this.simulation.snapshot();
-    if (snap.enemies.length === 0) return;
     const mods = this.getMods();
 
     const candidates = snap.enemies
@@ -3452,8 +3600,6 @@ export class War3DEngine {
       })
       .filter((c): c is NonNullable<typeof c> => c !== null);
 
-    if (candidates.length === 0) return;
-
     const { commands, attacks } = this.towerManager.stepTick(
       this.simulation.tick + 1,
       candidates,
@@ -3463,13 +3609,40 @@ export class War3DEngine {
         damageMult:
           mods.towerDmg * (this.bondCounts.defense >= 6 ? 1.45 : 1),
         extraBolts: this.wave >= 4 ? 1 : 0,
-        splashMult: 1.15
+        splashMult: 1.15,
+        splitBolts: this.edict('split_crossbow') ? 2 : 0,
+        beaconSplashMult: this.edict('wildfire_beacon') ? 1.4 : 1,
+        onDamage: (kind, id, damage) => {
+          const unit = this.enemyByEntityId.get(id);
+          if (!unit) return damage;
+          if (kind === 'beacon') {
+            if (this.edict('wildfire_beacon')) {
+              unit.beaconBurnTimer = 3;
+              unit.burnTimer = Math.max(unit.burnTimer, unit.beaconBurnTimer);
+            }
+          }
+          return this.adjustedEnemyDamage(unit, damage, kind === 'crossbow' ? 'arrow' : kind);
+        }
       })
     );
 
-    for (const cmd of commands) {
-      const unit = cmd.type === 'damage-enemy' ? this.enemyByEntityId.get(cmd.enemyId) : undefined;
-      this.pendingCommands.push(unit ? { ...cmd, amount: this.adjustedEnemyDamage(unit, cmd.amount) } : cmd);
+    this.pendingCommands.push(...commands);
+    if (this.edict('shatter_catapult')) {
+      for (const pad of this.pads) {
+        if (pad.kind !== 'catapult') continue;
+        pad.shotCooldown = Math.max(0, pad.shotCooldown - FIXED_DT);
+        if (attacks.some(attack => attack.towerId === pad.wardspireTowerId)) {
+          pad.shotCooldown = 1.8;
+          continue;
+        }
+        if (pad.shotCooldown > 0) continue;
+        const camp = this.nearestEnemyCity(pad.x, pad.z);
+        if (!camp || Math.hypot(camp.x - pad.x, camp.z - pad.z) > 18 * mods.towerRange) continue;
+        pad.shotCooldown = 1.8 / mods.towerRate;
+        pad.fireFlash = 1;
+        this.emitSiege({ kind: 'trebuchet', from: { x: pad.x, z: pad.z, y: 2.4 }, to: camp });
+        this.damageCamp(camp, (42 + (pad.level - 1) * 5) * mods.towerDmg * 1.85);
+      }
     }
 
     for (const atk of attacks) {
@@ -3526,6 +3699,13 @@ export class War3DEngine {
         const u = this.enemyByEntityId.get(ev.enemyId);
         this.stats.enemiesSlain += 1;
         if (u) {
+          if (u === this.enemySupplyConvoy) {
+            this.enemySupplyConvoy = null;
+            this.gold += 30;
+            this.cutSupply();
+            this.callbacks.onToast?.('断敌粮道 +30 刀币', '敌军攻防 -25%');
+            this.spawnVfx(u.x, 0.6, u.z, 0xffce70, 3.5, 0.7, 'explosion');
+          }
           if (this.generalId === 'baiqi') this.baiqiBloodlustStacks = Math.min(24, this.baiqiBloodlustStacks + 1);
           this.meta.totalKills = (this.meta.totalKills || 0) + 1;
           this.meta.dailyProgress.kills += 1;
@@ -3559,7 +3739,7 @@ export class War3DEngine {
         this.enemyByEntityId.delete(ev.enemyId);
       } else if (ev.type === 'enemy-reached-goal') {
         const u = this.enemyByEntityId.get(ev.enemyId);
-        if (u && u.hp > 0 && u.charmTimer <= 0) {
+        if (u && u !== this.enemySupplyConvoy && u.hp > 0 && u.charmTimer <= 0) {
           if (this.hero.shieldTimer <= 0) {
             if (u.archetype === 'ram') {
               this.hitstopTimer = 0.04;
@@ -3617,10 +3797,13 @@ export class War3DEngine {
       u.slowTimer = Math.max(0, u.slowTimer - dt);
       u.charmTimer = Math.max(0, u.charmTimer - dt);
 
+      u.floodSlowTimer = Math.max(0, (u.floodSlowTimer ?? 0) - dt);
+      u.trampleSlowTimer = Math.max(0, (u.trampleSlowTimer ?? 0) - dt);
+      u.beaconBurnTimer = Math.max(0, (u.beaconBurnTimer ?? 0) - dt);
       if (u.burnTimer > 0) {
         u.burnTimer -= dt;
         if (this.simulation.tick % 5 === 0) {
-          this.queueEnemyDamage(u, Math.round(3 * burnMult));
+          this.queueEnemyDamage(u, 3 * burnMult * ((u.beaconBurnTimer ?? 0) > 0 && this.edict('wildfire_beacon') ? 1.35 : 1), false, false, 'fire');
         }
       }
 
@@ -3661,6 +3844,7 @@ export class War3DEngine {
       }
     }
 
+    if (this.enemySupplyConvoy && !this.enemyByEntityId.has(this.enemySupplyConvoy.entityId)) this.enemySupplyConvoy = null;
     let remaining = 0;
     let liveBoss: EnemyUnit | undefined;
     for (const enemy of this.enemies) {
@@ -3735,7 +3919,7 @@ export class War3DEngine {
         if (bestDistanceSquared < a.range * a.range) {
           a.yaw = Math.atan2(targetX - a.x, targetZ - a.z);
           if (a.attackCd <= 0) {
-            this.queueEnemyDamage(nearestEnemy, this.attackWithAlly(a, targetX, targetZ), false, a.unitClass === 'siege_ram');
+            this.queueEnemyDamage(nearestEnemy, this.attackWithAlly(a, targetX, targetZ), false, a.unitClass === 'siege_ram', this.allyDamageSource(a));
             if (a.unitClass === 'chariot' || a.unitClass === 'mohist_pyro') {
               const radius = a.unitClass === 'chariot' ? 1.9 : 2.4;
               for (const e of this.queryEnemies(targetX, targetZ, radius, this.enemyNeighbors)) {
@@ -3800,22 +3984,24 @@ export class War3DEngine {
 
   private updateFireOxen(dt: number): void {
     if (this.fireOxen.length === 0) return;
+    const oil = this.edict('oil_inferno');
+    const radius = 2.8 * (oil ? 1.55 : 1);
     for (let i = this.fireOxen.length - 1; i >= 0; i--) {
       const ox = this.fireOxen[i];
       ox.remaining -= dt;
       ox.x += ox.vx * dt;
       ox.z += ox.vz * dt;
-      this.igniteOilNear(ox.x, ox.z, 3.4);
+      this.igniteOilNear(ox.x, ox.z, 3.4 * (oil ? 1.55 : 1));
 
-      for (const e of this.queryEnemies(ox.x, ox.z, 2.8, this.enemyNeighbors)) {
-        if (e.hp > 0 && Math.hypot(e.x - ox.x, e.z - ox.z) < 2.8) {
-          this.queueEnemyDamage(e, Math.round(ox.damage * dt * 5));
+      for (const e of this.queryEnemies(ox.x, ox.z, radius, this.enemyNeighbors)) {
+        if (e.hp > 0 && Math.hypot(e.x - ox.x, e.z - ox.z) < radius) {
+          this.queueEnemyDamage(e, ox.damage * dt * 5 * (oil ? 1.6 : 1), false, false, 'fire');
           e.burnTimer = Math.max(e.burnTimer, 3.5);
         }
       }
       for (const c of this.camps) {
-        if (!c.destroyed && Math.hypot(c.x - ox.x, c.z - ox.z) < 3.4) {
-          this.damageCamp(c, ox.damage * dt * 3);
+        if (!c.destroyed && Math.hypot(c.x - ox.x, c.z - ox.z) < 3.4 * (oil ? 1.55 : 1)) {
+          this.damageCamp(c, ox.damage * dt * 3 * (oil ? 1.6 : 1));
         }
       }
 
@@ -3989,12 +4175,17 @@ export class War3DEngine {
     }
 
     this.spawnQueue.sort((a, b) => a.delay - b.delay);
+    if (this.mode === 'campaign' && this.stage.id === 2 && this.wave === 1) {
+      const route = sourceCamps.find(camp => camp.roadId === 'road_south') ?? sourceCamps[0];
+      this.spawnWaveEnemy(route.id, 'infantry', true);
+    }
     if (!hasBoss) this.announceWave();
+    if (this.interactiveEdicts && this.mode === 'campaign' && !this.ended && (this.wave === 2 || this.wave === 3)) this.offerEdicts();
     this.callbacks.onSfx?.('horn');
     if (rollMutation && this.endlessMutator) this.callbacks.onToast?.('无尽变异', ENDLESS_MUTATORS[this.endlessMutator]);
   }
 
-  private spawnWaveEnemy(campId: string, archetype: EnemyArchetype): void {
+  private spawnWaveEnemy(campId: string, archetype: EnemyArchetype, supplyConvoy = false): void {
     const camp = this.camps.find(c => c.id === campId && !c.destroyed) ?? this.camps.find(c => !c.destroyed);
     if (!camp) return;
     const mutHpMult = this.activeMutators.reduce((a, m) => a * (m.enemyHpMult || 1), 1);
@@ -4004,8 +4195,8 @@ export class War3DEngine {
     const atkScale = (1 + (this.wave - 1) * 0.12) * this.stage.enemyAtkScale * screeningForce;
 
     const st = ENEMY_ARCHETYPES[archetype];
-    const hp = Math.round(st.hp * scale);
-    const speed = Math.round(st.speed * (this.endlessMutator === 'swift_steeds' ? 1.22 : 1));
+    const hp = Math.round(st.hp * scale * (supplyConvoy ? 1.45 : 1));
+    const speed = Math.round(st.speed * (supplyConvoy ? 0.47 : 1) * (this.endlessMutator === 'swift_steeds' ? 1.22 : 1));
     const id = this.nextId++;
     const entityId = `ws_e_${id}`;
 
@@ -4021,6 +4212,7 @@ export class War3DEngine {
       id,
       entityId,
       archetype,
+      supplyConvoy,
       factionShort: camp.factionShort,
       color: camp.color,
       roadId: camp.roadId,
@@ -4029,7 +4221,7 @@ export class War3DEngine {
       yaw: 0,
       hp,
       maxHp: hp,
-      atk: Math.round(st.atk * atkScale),
+      atk: supplyConvoy ? 0 : Math.round(st.atk * atkScale),
       coinValue: st.coin,
       hitFlash: 0,
       burnTimer: 0,
@@ -4043,11 +4235,13 @@ export class War3DEngine {
       bossSkillCd: archetype === 'boss' ? 6.5 : undefined
     };
     this.enemies.push(unit);
+    if (supplyConvoy) this.enemySupplyConvoy = unit;
     this.enemyByEntityId.set(entityId, unit);
     if (archetype === 'boss') {
       this.announceWave(true);
       this.queueShout({ text: `「${this.stage.bossName}：来者何人，敢挡大军！」`, bossId: id });
       this.callbacks.onSfx?.('boss');
+      this.callbacks.onVoice?.('boss_arrive');
       this.callbacks.onBossSpawn?.(this.stage.bossName, hp);
     }
   }
@@ -4082,6 +4276,7 @@ export class War3DEngine {
     const rewardJade = victory
       ? this.stage.rewardJade + this.wave * 18 + stars * 25
       : 35 + this.wave * 14 + this.stats.campsDestroyed * 25;
+    if (victory) this.callbacks.onVoice?.('victory_cheer');
     this.callbacks.onSfx?.(victory ? 'victory' : 'defeat');
     this.emitDialogue(victory ? 'victory' : 'defeat', [victory ? this.narrative.victory : this.narrative.defeat]);
     this.callbacks.onBattleEnd?.(
@@ -4115,6 +4310,9 @@ export class War3DEngine {
       keepHp: Math.round(this.keepHp),
       keepMaxHp: this.keepMaxHp,
       enemiesCount: this.enemies.length,
+      shieldbearers: this.enemies.filter(enemy => enemy.archetype === 'heavy').length,
+      supplyConvoy: this.enemySupplyConvoy !== null,
+      oilBarrelsRemaining: this.oilBarrels.filter(barrel => !barrel.detonated).length,
       wardspireEntities: this.simulation.snapshot().enemies.length,
       alliesCount: this.allies.length,
       towersBuilt: this.stats.towersBuilt,

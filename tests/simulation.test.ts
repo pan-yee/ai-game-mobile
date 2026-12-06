@@ -97,12 +97,13 @@ describe('20-tester roadmap phase one', () => {
     engine.hero.hp = engine.hero.maxHp - 30;
     const hp = engine.hero.hp;
     engine['strikeWithWeapon'](enemy, 60);
-    expect(engine.hero.hp - hp).toBeCloseTo(2.4);
-    expect(engine.keepShieldEnergy).toBeCloseTo(2.4);
+    const lifeSteal = Math.min(enemy.hp, 60 * 2.2) * 0.04;
+    expect(engine.hero.hp - hp).toBeCloseTo(lifeSteal);
+    expect(engine.keepShieldEnergy).toBeCloseTo(lifeSteal);
     const keepHp = engine.keepHp;
     engine['damageKeep'](6);
     expect(engine.keepShieldEnergy).toBe(0);
-    expect(engine.keepHp).toBeCloseTo(keepHp - 3.6);
+    expect(engine.keepHp).toBeCloseTo(keepHp - (6 - lifeSteal));
     engine['queueEnemyDamage'](enemy, 99999);
     engine.step(0.05);
     expect(engine.baiqiBloodlustStacks).toBe(1);
@@ -265,6 +266,7 @@ describe('20-tester roadmap phase one', () => {
   it('triggers ram hitstop and fortress slow motion on the frame clock', () => {
     const { engine, sfx } = setup();
     const [enemy] = spawn(engine, 'heavy');
+    engine.spawnQueue.push({ delay: 20, campId: engine.camps[0].id, archetype: 'infantry' });
     vi.spyOn(engine, 'rand').mockReturnValue(0);
     engine.hero.x = enemy.x;
     engine.hero.z = enemy.z;

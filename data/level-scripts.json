@@ -1,5 +1,6 @@
 {
   "1": {
+    "stageTrap": { "id": "hangu_boulders", "name": "高崖滚石", "label": "🪨 放滚石", "cooldown": 18, "roadId": "road_north" },
     "name": "函谷险关 · 拒敌于外",
     "subtitle": "魏韩两路试探函谷关，高台架弩，火破重甲。",
     "preBattle": [
@@ -35,7 +36,7 @@
       ["advisor", "北哨可诱，南路宜截。岔口须留一队，以防中道突骑。"]
     ],
     "waves": [
-      { "formation": [["road_north", "infantry"], ["road_south", "infantry"], ["road_north", "archer"], ["road_south", "infantry"]] },
+      { "formation": [["road_north", "infantry"], ["road_south", "heavy"], ["road_north", "archer"], ["road_south", "infantry"]] },
       { "formation": [["road_north", "heavy"], ["road_south", "cavalry"], ["road_north", "infantry"], ["road_south", "archer"]] },
       { "formation": [["road_east", "cavalry"], ["road_north", "infantry"], ["road_east", "cavalry"], ["road_south", "infantry"]], "alert": ["advisor", "中道伏骑已出！收拢前军，截其归路。"] },
       { "formation": [["road_north", "heavy"], ["road_south", "heavy"], ["road_north", "ram"], ["road_south", "bannerman"]] },
@@ -45,6 +46,7 @@
     "defeat": ["advisor", "孤军追北哨，反失岔口。留兵守中道，再遣骑断南粮。"]
   },
   "3": {
+    "stageTrap": { "id": "gudu_sluice", "name": "开闸水攻", "label": "🌊 开闸水攻", "cooldown": 20, "roadId": "road_north" },
     "name": "古渡水寨 · 火攻连环",
     "subtitle": "敌军争渡，火油分伏于桥头与道口，聚敌而燃。",
     "preBattle": [

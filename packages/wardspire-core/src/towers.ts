@@ -78,6 +78,9 @@ export interface TowerTickModifiers {
   readonly damageMult?: number;
   readonly extraBolts?: number;
   readonly splashMult?: number;
+  readonly beaconSplashMult?: number;
+  readonly splitBolts?: number;
+  readonly onDamage?: (kind: GridTowerKind, enemyId: EntityId, damage: number) => number;
 }
 
 export const MAX_GRID_TOWER_LEVEL = 3;
@@ -341,7 +344,8 @@ export class WardspireTowerManager {
           ? tower.level + (mods.extraBolts ?? 0)
           : 1;
 
-      for (let s = 0; s < shots; s += 1) {
+      const split = tower.kind === "crossbow" ? Math.min(mods.splitBolts ?? 0, Math.max(0, inRange.length - shots)) : 0;
+      for (let s = 0; s < shots + split; s += 1) {
         const picked = inRange[s % inRange.length];
         if (!picked) break;
         const rawDmg =
@@ -351,7 +355,7 @@ export class WardspireTowerManager {
         const damage = Math.max(1, Math.round(rawDmg));
         const splashRadiusCells =
           base.splashCells > 0
-            ? (base.splashCells + (tower.level - 1) * 0.32) * splashMult
+            ? (base.splashCells + (tower.level - 1) * 0.32) * splashMult * (tower.kind === "beacon" ? mods.beaconSplashMult ?? 1 : 1)
             : 0;
 
         attacks.push(
@@ -392,7 +396,7 @@ export class WardspireTowerManager {
               commands.push({
                 type: "damage-enemy",
                 enemyId: other.enemy.id,
-                amount: Math.max(1, Math.round(damage * falloff)),
+                amount: mods.onDamage?.(tower.kind, other.enemy.id, Math.max(1, Math.round(damage * falloff))) ?? Math.max(1, Math.round(damage * falloff)),
               });
             }
           }
@@ -400,7 +404,7 @@ export class WardspireTowerManager {
           commands.push({
             type: "damage-enemy",
             enemyId: picked.candidate.enemy.id,
-            amount: damage,
+            amount: mods.onDamage?.(tower.kind, picked.candidate.enemy.id, damage) ?? damage,
           });
         }
       }

@@ -19,12 +19,21 @@ interface BarrelPlacement {
   z: number;
 }
 
+export interface StageTrapSpec {
+  id: 'hangu_boulders' | 'gudu_sluice';
+  name: string;
+  label: string;
+  cooldown: number;
+  roadId: string;
+}
+
 interface HandcraftedLevel extends Partial<Pick<CampaignStage, 'eraYear' | 'bossName'>> {
   name: string;
   subtitle: string;
   camps?: Readonly<Partial<Record<string, Pick<CampaignCampSpec, 'name' | 'factionShort' | 'color'>>>>;
   preBattle: readonly LineSpec[];
   waves: readonly WaveScript[];
+  stageTrap?: StageTrapSpec;
   barrels?: readonly BarrelPlacement[];
   supplyCut?: { multiplier: number; announcement: string; line: LineSpec };
   victory: LineSpec;
@@ -38,6 +47,7 @@ export interface LevelNarrativeConfig {
   victory: DialogueLine;
   defeat: DialogueLine;
   waves: readonly WaveScript[];
+  stageTrap?: StageTrapSpec;
   barrels: readonly BarrelPlacement[];
   supplyCut?: { multiplier: number; line: DialogueLine };
 }
@@ -71,8 +81,8 @@ function buildLevelScript(stage: CampaignStage): LevelNarrativeConfig {
   const { name } = stage;
   const milestone = milestones[stage.id];
   const voices = {
-    baiqi: { speaker: '白起', title: '秦军主将', portrait: './assets/general-baiqi.webp?v=3.0.7', tone: 'ally' },
-    sunbin: { speaker: '孙膑', title: '齐军军师', portrait: './assets/general-sunbin.webp?v=3.0.7', tone: 'ally' },
+    baiqi: { speaker: '白起', title: '秦军主将', portrait: './assets/general-baiqi.webp?v=3.1.0', tone: 'ally' },
+    sunbin: { speaker: '孙膑', title: '齐军军师', portrait: './assets/general-sunbin.webp?v=3.1.0', tone: 'ally' },
     advisor: { speaker: '军师', title: '中军参谋', portrait: './assets/dialogue-banner-seal.svg', tone: 'advisor' },
     enemy: { speaker: stage.bossName, title: '敌军统帅', portrait: './assets/dialogue-banner-seal.svg', tone: 'enemy' }
   } satisfies Record<Voice, Omit<DialogueLine, 'text'>>;
@@ -95,6 +105,7 @@ function buildLevelScript(stage: CampaignStage): LevelNarrativeConfig {
     victory: line(script?.victory ?? ['advisor', `${name}一役既定，敌旌尽卷。此战当载入军书。`]),
     defeat: line(script?.defeat ?? ['advisor', `${name}失守。整军再至，${tacticalAdvice[stage.battleRole]}`]),
     waves,
+    stageTrap: script?.stageTrap,
     barrels: script?.barrels ?? [],
     supplyCut: script?.supplyCut && {
       multiplier: script.supplyCut.multiplier,

@@ -542,7 +542,7 @@ function bellRack(g: THREE.Group, x: number, y: number, z: number, count: number
 }
 
 export function buildWarringRoyalKeep(
-  a: VisualArchetype, flags: THREE.Object3D[], items: AnimatedSceneProp[], winter = a === 'snow_pass'
+  a: VisualArchetype, flags: THREE.Object3D[], items: AnimatedSceneProp[], winter = a === 'snow_pass', rankTier = 0
 ): THREE.Group {
   const g = new THREE.Group();
   const s = styles[a];
@@ -626,6 +626,15 @@ export function buildWarringRoyalKeep(
       sign * 2.27, 0.29, -0.78, 0.39, 0.58, 1.25);
     brazier(g, sign * 0.94, imperial ? 0.32 : 0, imperial ? 2.38 : 1.7, imperial ? 0.62 : 0.49, items);
     lantern(g, sign * 1.2, imperial ? 1.72 : 1.94, imperial ? 1.28 : 0.94, 0.20);
+  }
+  const crownHeight = imperial ? 3.85 : coast || qi ? 2.56 : 3.69;
+  for (let rank = 1; rank <= Math.min(rankTier, 3); rank++) {
+    for (const side of [-1, 1]) {
+      const x = side * (0.38 + rank * 0.2);
+      beam(g, gild, [x, crownHeight - 0.09, -0.18], [x + side * 0.16, crownHeight + rank * 0.11, -0.18], 0.07, true);
+      box(g, gild, side * 1.48, 1.4 + rank * 0.19, 0.73, 0.40, 0.04, 0.08);
+      flag(g, flags, 0xa12834, side * (1.22 + rank * 0.31), 0.69 + (rank % 2) * 0.34, -0.86 + rank * 0.36, 0.57, '秦');
+    }
   }
   g.add(contactShadow(6, 4.6));
   batch(g, matte, undefined, true);
@@ -1201,7 +1210,30 @@ export function buildMountedWarringGeneral(generalId: GeneralId): {
   return { root, weaponSlot, legPivots, cape, flag: flags[0], auraRing, swingPivot };
 }
 
-export function buildTaxCaravan3D() {
+export function buildStageTrapBeacon(sluice: boolean): THREE.Group {
+  const g = new THREE.Group();
+  g.name = sluice ? 'gudu-sluice-beacon' : 'hangu-boulder-chute';
+  masonry(g, stone, 0, 0, 0, 2.3, 0.28, 1.85);
+  for (const side of [-1, 1]) {
+    beam(g, timber, [side * 0.87, 0.22, -0.68], [side * 0.87, 1.95, -0.68], 0.21, true);
+    beam(g, wood, [side * 0.87, 1.42, -0.67], [side * 0.87, 0.45, 0.82], 0.17, true);
+  }
+  beam(g, timber, [-1.05, 1.82, -0.68], [1.05, 1.82, -0.68], 0.22, true);
+  for (let i = -2; i <= 2; i++) {
+    const x = i * 0.29;
+    if (sluice) beam(g, wood, [x, 0.27, -0.68], [x, 1.55, -0.68], 0.145, true);
+    else beam(g, wood, [x, 1.22, -0.61], [x, 0.34, 0.68], 0.145, true);
+  }
+  if (!sluice) for (const x of [-0.54, 0, 0.54]) part(g, rockGeo, stone, x, 1.35, -0.49, 0.63, 0.62, 0.62);
+  const insignia = new THREE.Mesh(new THREE.OctahedronGeometry(0.33),
+    new THREE.MeshStandardMaterial({ color: sluice ? 0x65e2ec : 0xffb657, emissive: sluice ? 0x27adcb : 0xf79724, emissiveIntensity: 0.8 }));
+  insignia.position.set(0, 2.12, -0.68);
+  g.add(insignia);
+  batch(g, matte, undefined, true);
+  return g;
+}
+
+export function buildTaxCaravan3D(glyph = '钱', bannerColor = 0x986015) {
   const root = new THREE.Group();
   root.name = 'tax-caravan';
   const horseLegs: THREE.Group[] = [];
@@ -1244,7 +1276,7 @@ export function buildTaxCaravan3D() {
     return wheel(axle, 0, 0, 0, 0.86, bronze);
   }));
   const pennants: THREE.Object3D[] = [];
-  flag(root, pennants, 0x986015, -0.58, 0.85, -1.25, 0.86, '粮');
+  flag(root, pennants, bannerColor, -0.58, 0.85, -1.25, 0.86, glyph);
   return { root, wheels, horseLegs, pennant: pennants[0] };
 }
 

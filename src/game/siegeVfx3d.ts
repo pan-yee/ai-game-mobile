@@ -146,9 +146,10 @@ export class SiegeVfxSystem {
     for (let i = 0; i < count; i++) this.add('stone', 'arc', from, to, 1.35, 0.84, 8.5, i * 0.08);
   }
 
-  spawnRollingLogs(road: readonly SiegePoint[]): void {
+  spawnRollingLogs(road: readonly SiegePoint[], burningBoulders = false): void {
     for (let i = 0; i < 6; i++) {
-      this.add(i % 3 === 2 ? 'stone' : 'log', 'road', road[0], road[road.length - 1], 2.4, 1.1, i % 2 ? -0.8 : 0.8, i * 0.085, road);
+      this.add(burningBoulders || i % 3 === 2 ? 'stone' : 'log', 'road', road[0], road[road.length - 1], 2.4, 1.1, i % 2 ? -0.8 : 0.8, i * 0.085, road);
+      if (burningBoulders) this.add('fire', 'road', road[0], road[road.length - 1], 2.4, 1.35, i % 2 ? -0.8 : 0.8, i * 0.085, road);
     }
   }
 
@@ -248,7 +249,7 @@ export class SiegeVfxSystem {
     switch (kind) {
       case 'arrow': this.spawnArrowVolley(from, to, count); break;
       case 'trebuchet': this.spawnTrebuchetBarrage(from, to, count); break;
-      case 'logs': this.spawnRollingLogs(road); break;
+      case 'logs': this.spawnRollingLogs(road, event.burningBoulders); break;
       case 'oil': this.spawnOilFireCarpet(road); break;
       case 'breach': this.spawnGateBreachBurst(from, count); break;
       case 'collapse':

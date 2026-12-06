@@ -269,12 +269,41 @@ for (const control of [threeStage, $('joystick-zone'), minimapCanvas]) {
   control.addEventListener('pointerdown', dismissBriefing, true);
 }
 
+const edictModal = $<HTMLDialogElement>('edict-modal');
+const trapButton = $<HTMLButtonElement>('btn-stage-trap');
 const engine = new War3DEngine(meta, {
+  onEdictOffer: choices => {
+    $('edict-choices').replaceChildren(...choices.map(choice => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'edict-card';
+      button.dataset.rarity = choice.rarity;
+      button.dataset.edictId = choice.id;
+      const name = document.createElement('strong');
+      name.textContent = `${choice.icon} ${choice.name}`;
+      const rarity = document.createElement('span');
+      rarity.className = 'edict-tag';
+      rarity.textContent = `${{ rare: '稀有', epic: '史诗', legendary: '传说' }[choice.rarity]} · ${choice.tag}`;
+      const summary = document.createElement('span');
+      summary.textContent = choice.summary;
+      button.append(name, rarity, summary);
+      button.onclick = () => {
+        if (!engine.chooseEdict(choice.id)) return;
+        edictModal.close();
+        syncBattleHud();
+      };
+      return button;
+    }));
+    if (!edictModal.open) edictModal.showModal();
+  },
+  onVoice: id => audio.playVoice(id),
+  onCombatFeedback: (x, z, label) => scene3d?.spawnCombatFeedback(x, z, label),
   onDialogue: (trigger, lines) => {
     if (!inBattle) return;
     if (trigger !== 'wave_alert') dialogue.clear();
     if (trigger === 'pre_battle' && lines.length) {
       engine.setPreBattleBriefingHold(true);
+      if (engine.stage.id === 1) audio.playVoice('baiqi_briefing');
       dialogue.enqueue(lines.map(line => ({ ...line, durationSec: 2.8 })));
     } else {
       dialogue.enqueue(lines);
@@ -359,6 +388,7 @@ function loadScene3D() {
 function ensureScene3D(Scene: typeof War3DScene): War3DScene {
   if (!scene3d) {
     scene3d = new Scene(threeStage, engine, {
+      onCoinCombo: count => audio.playCoinCombo(count),
       onSelectPad: (padId) => {
         standingSelection = false;
         engine.selectedPadId = padId;
@@ -854,12 +884,15 @@ function enterBattle(Scene: typeof War3DScene, general: GeneralId, level: number
   padDrawerEl.classList.add('hidden');
   renderBattleStratagemDock();
   syncBattleHud();
-  if (guideStep === 1 || guideStep === 2 || (!meta.onboardingDone && guideStep === 0)) {
+  if (level === 1) showGuideStep(0);
+  else if (guideStep === 1 || guideStep === 2 || (!meta.onboardingDone && guideStep === 0)) {
     showGuideStep(3);
   }
 }
 
 function returnToLobby(): void {
+  edictModal.close();
+  audio.stopVoice();
   clearDraftAutoTimer();
   inBattle = false;
   scene3d?.clearOilBarrelVisuals();
@@ -1112,6 +1145,14 @@ function padDrawerKey(pad: (typeof engine.pads)[number]): string {
 }
 
 function syncBattleHud(): void {
+  const trap = engine.stageTrap;
+  trapButton.classList.toggle('hidden', !trap || engine.wave < 1);
+  if (trap) {
+    trapButton.disabled = engine.stageTrapCooldown > 0 || engine.ended;
+    const cooldown = Math.ceil(engine.stageTrapCooldown);
+    trapButton.textContent = cooldown ? `${trap.label} · ${cooldown}s` : trap.label;
+    trapButton.title = `${trap.name}（E）`;
+  }
   syncFortressHud();
   btnCameraFocus.classList.toggle('hidden', engine.siegeFocusCampId === null);
   const hpPct = Math.max(0, Math.min(100, (engine.keepHp / Math.max(1, engine.keepMaxHp)) * 100));
@@ -1990,6 +2031,7 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
 }
 
 function closeAllModals(): void {
+  edictModal.close();
   modalSettings.classList.add('hidden');
   settingsTrigger = null;
   modalStratagems.classList.add('hidden');
@@ -2043,7 +2085,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   const target = e.target instanceof HTMLElement ? e.target : undefined;
-  if (!inBattle || engine.ended || fieldGuide.open ||
+  if (!inBattle || engine.ended || fieldGuide.open || edictModal.open ||
       isBattleTypingTarget(target?.tagName, target?.isContentEditable) || e.ctrlKey || e.metaKey || e.altKey) return;
   const buttonId = getBattleHotkeyButton(e.code, false);
   if (buttonId) {
@@ -2060,6 +2102,7 @@ window.addEventListener('keydown', (e) => {
     card?.click();
   }
   if (e.code === 'KeyQ') engine.castHeroUltimate();
+  if (e.code === 'KeyE' && !e.repeat) trapButton.click();
 });
 
 window.addEventListener('keyup', (e) => {
@@ -2279,6 +2322,11 @@ minimapCanvas.addEventListener('pointerdown', (e) => {
   syncBattleHud();
 });
 
+engine.interactiveEdicts = true;
+edictModal.addEventListener('cancel', event => event.preventDefault());
+trapButton.addEventListener('click', () => {
+  if (engine.triggerStageTrap()) syncBattleHud();
+});
 $<HTMLButtonElement>('btn-next-wave').addEventListener('click', () => {
   engine.triggerNextWaveNow();
   syncBattleHud();
@@ -2547,7 +2595,7 @@ $<HTMLButtonElement>('btn-export-replay').addEventListener('click', () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `zhanguo-3d-v3.0.7-replay-w${engine.wave}.json`;
+  a.download = `zhanguo-3d-v3.1.0-replay-w${engine.wave}.json`;
   a.click();
   URL.revokeObjectURL(url);
 });
@@ -2629,6 +2677,7 @@ declare global {
       castHeroUltimate: () => boolean;
       fillRage: () => void;
       triggerWave: () => void;
+      triggerStageTrap: () => boolean;
       toggleCounterAttack: () => boolean;
       toggleElevationGrid: () => boolean;
       getPads: () => BuildPad[];
@@ -2734,6 +2783,11 @@ window.__OHMYGAME_PLAYTEST__ = {
   fillRage: () => {
     engine.heroRage = 100;
     syncBattleHud();
+  },
+  triggerStageTrap: () => {
+    const triggered = engine.triggerStageTrap();
+    syncBattleHud();
+    return triggered;
   },
   triggerWave: () => {
     engine.triggerNextWaveNow();

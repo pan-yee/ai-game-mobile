@@ -19,7 +19,7 @@ import type { GraphicsQuality } from './storage.ts';
 import { hasGoldenRankInsignia } from './ranks20';
 import {
   buildFireOx, buildHeroWeapon, buildMountedWarringGeneral, buildTaxCaravan3D, buildHillBastion, buildWarringUnit, factionGlyph,
-  buildCourtyardTerrace, buildEnemyCampPlinth, buildTreasureChest, buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep,
+  buildCourtyardTerrace, buildEnemyCampPlinth, buildTreasureChest, buildWarringEnemyCamp, buildWarringPadStructure, buildWarringRoyalKeep, buildStageTrapBeacon,
   buildWarringSceneTerrain, buildOilBarrel3D, clearScenePropGroup, texturedStone, updateAnimatedSceneProps,
   type AnimatedSceneProp, type UnitRig, type VisualArchetype
 } from './zhanguoProps3d.ts';
@@ -36,6 +36,7 @@ export interface Scene3DHandlers {
   onSelectPad: (padId: string | null) => void;
   onGroundTap: (worldX: number, worldZ: number) => void;
   onSelectCamp: (campId: string) => void;
+  onCoinCombo: (count: number) => void;
 }
 
 const CAM_OFFSET = new THREE.Vector3(16, 19, 16);
@@ -139,7 +140,7 @@ interface EnemyVisual {
   lastX: number;
   lastZ: number;
   stride: number;
-  heavyHitCount: number;
+  damageCount: number;
   flashUntil: number;
 }
 
@@ -319,7 +320,7 @@ export class War3DScene {
   private rank: { tier: number; name: string } = { tier: 0, name: '' };
   private bloodlust = new THREE.Group();
   private chainRunes = new THREE.Group();
-  private flashMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.7 });
+  private flashMaterial = new THREE.MeshStandardMaterial({ color: 0xfff4dd, emissive: 0xffe1b3, emissiveIntensity: 1.3 });
   private flashedMeshes = new Map<THREE.Mesh, THREE.Material>();
 
   // Performance: throttle shadow map recompute on mobile (2x faster GPU frame time!)
@@ -341,6 +342,12 @@ export class War3DScene {
   // Dynamic entities
   private keepGroup = new THREE.Group();
   private animatedSceneProps: AnimatedSceneProp[] = [];
+  private stageTrapBeacon?: THREE.Group;
+  private baiqiModel?: {
+    legs: THREE.Object3D[];
+    cloak: THREE.Object3D;
+    arm: THREE.Object3D;
+  };
   private mountedHero?: ReturnType<typeof buildMountedWarringGeneral>;
   private renderedGeneral?: GeneralId;
   private slashArcMesh!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
@@ -351,6 +358,7 @@ export class War3DScene {
   private heroLastX = 0;
   private heroLastZ = 5;
   private lastCoinsCollected = 0;
+  private lastCoinPickups = 0;
   private dustCooldown = 0;
 
   // Tactical Wardspire high-ground range indicator ring & Autonomous Route Trail
@@ -756,7 +764,12 @@ export class War3DScene {
       this.mountedHero.root.removeFromParent();
       clearScenePropGroup(this.mountedHero.root);
     }
+    this.baiqiModel = undefined;
     const hero = buildMountedWarringGeneral(this.engine.generalId);
+    const fallback = hero.root.children.filter(child => child !== hero.flag.parent && child !== hero.auraRing);
+    if (this.engine.generalId === 'baiqi' && typeof window !== 'undefined') {
+      void this.loadBaiqiModel(hero, fallback).catch(() => {});
+    }
     this.mountedHero = hero;
     this.rankCrest = undefined;
     this.setRank(this.rank);
@@ -818,6 +831,36 @@ export class War3DScene {
     hero.root.add(this.heroStackMesh);
 
     this.scene.add(hero.root);
+  }
+
+  private async loadBaiqiModel(hero: NonNullable<War3DScene['mountedHero']>, fallback: THREE.Object3D[]): Promise<void> {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const { scene: model } = await new GLTFLoader().loadAsync('./assets/models/hero-baiqi.glb?v=3.1.0');
+    const legs = ['LegFL', 'LegFR', 'LegBL', 'LegBR'].map(name => model.getObjectByName(name));
+    const cloak = model.getObjectByName('HeroCloak');
+    const arm = model.getObjectByName('WeaponArm');
+    if (this.mountedHero !== hero || !cloak || !arm || !legs.every(leg => leg !== undefined)) {
+      clearScenePropGroup(model);
+      return;
+    }
+    const fallbackBounds = new THREE.Box3().setFromObject(fallback[0], true);
+    const mount = model.getObjectByName('HorseBody')!;
+    const modelBounds = new THREE.Box3().setFromObject(mount, true);
+    const scale = (fallbackBounds.max.y - fallbackBounds.min.y) / modelBounds.max.y;
+    model.scale.setScalar(scale);
+    model.position.y = -new THREE.Box3().setFromObject(model, true).min.y;
+    model.name = 'hero-baiqi-glb';
+    model.traverse(node => {
+      if (node instanceof THREE.Mesh) node.castShadow = node.receiveShadow = true;
+    });
+    const cloakPivot = new THREE.Group();
+    cloakPivot.position.set(0, 1.66, -0.14);
+    model.add(cloakPivot);
+    cloak.position.sub(cloakPivot.position);
+    cloakPivot.add(cloak);
+    for (const object of fallback) object.visible = false;
+    hero.root.add(model);
+    this.baiqiModel = { legs, cloak: cloakPivot, arm };
   }
 
   setRank(rank: { tier: number; name: string }): void {
@@ -1209,6 +1252,10 @@ export class War3DScene {
     attr.needsUpdate = true;
   }
 
+  spawnCombatFeedback(x: number, z: number, text: string): void {
+    this.spawnPopup(x, 1.9, z, text, text === '盾抗' ? 'gold' : 'crit');
+  }
+
   private spawnPopup(x: number, y: number, z: number, text: string, cls = 'gold'): void {
     if (this.popups.length > 22) return;
     const el = document.createElement('div');
@@ -1256,7 +1303,8 @@ export class War3DScene {
       programs: this.renderer.info.programs?.length ?? 0,
       labels: this.labelRenderer.domElement.querySelectorAll('*').length,
       chapter: this.engine.stage.chapter,
-      weather: this.weatherMode
+      weather: this.weatherMode,
+      baiqiGlbLoaded: !!this.baiqiModel
     };
   }
 
@@ -1269,6 +1317,18 @@ export class War3DScene {
   }
 
   rebuildWorldHooks(): void {
+    if (this.stageTrapBeacon) {
+      this.stageTrapBeacon.removeFromParent();
+      clearScenePropGroup(this.stageTrapBeacon);
+      this.stageTrapBeacon = undefined;
+    }
+    const trap = this.engine.stageTrap;
+    const position = this.engine.stageTrapPosition;
+    if (trap && position) {
+      this.stageTrapBeacon = buildStageTrapBeacon(trap.id === 'gudu_sluice');
+      this.stageTrapBeacon.position.set(position.x, 0, position.z);
+      this.scene.add(this.stageTrapBeacon);
+    }
     this.siegeVfx.reset();
     this.unitBlobShadows.count = 0;
     this.clearOilBarrelVisuals();
@@ -1330,11 +1390,12 @@ export class War3DScene {
     const { theme } = this.engine.stage;
     const sceneArchetype = this.visualArchetype;
     const winter = this.chapter === 3;
-    const keepKey = winter ? sceneArchetype + '-winter' : sceneArchetype;
+    const rankTier = Math.min(3, Math.floor(this.rank.tier / 5));
+    const keepKey = `${sceneArchetype}-${winter}-${rankTier}`;
     let keep = this.keepCache.get(keepKey);
     if (!keep) {
       const props: AnimatedSceneProp[] = [];
-      keep = { group: buildWarringRoyalKeep(sceneArchetype, [], props, winter), props };
+      keep = { group: buildWarringRoyalKeep(sceneArchetype, [], props, winter, rankTier), props };
       this.keepCache.set(keepKey, keep);
     }
     this.keepGroup = keep.group;
@@ -1376,6 +1437,7 @@ export class War3DScene {
     }
 
     this.lastCoinsCollected = this.engine.stats.coinsCollected;
+    this.lastCoinPickups = this.engine.coinPickups;
     this.renderer.shadowMap.needsUpdate = true;
 
     for (const pad of this.engine.pads) {
@@ -1745,6 +1807,11 @@ export class War3DScene {
           tappedBarrel = id;
         }
       }
+      const trapHit = this.stageTrapBeacon && this.raycaster.intersectObject(this.stageTrapBeacon, true)[0];
+      if (trapHit && trapHit.distance < closestHit) {
+        this.engine.triggerStageTrap();
+        return;
+      }
       if (tappedBarrel) {
         this.engine.detonateOilBarrel(tappedBarrel);
         return;
@@ -1901,7 +1968,18 @@ export class War3DScene {
     const sweep = 1 - swing;
     hero.swingPivot.rotation.set(-0.7 * Math.sin(Math.PI * sweep) * (swing > 0 ? 1 : 0),
       swing > 0 ? -1.4 + 2.8 * sweep : 0, 0.12);
-    this.slashArcMesh.visible = swing > 0.15;
+    if (this.baiqiModel) {
+      const { legs, cloak, arm } = this.baiqiModel;
+      legs.forEach((leg, i) => {
+        const phase = t * 19 + (i % 2 ? 2.3 : 0) + (i < 2 ? 0 : 0.68);
+        leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, moving ? Math.sin(phase) * 0.52 : 0, ease);
+      });
+      cloak.rotation.set(Math.sin(t * 11) * 0.045 + (moving ? 0.24 : 0), 0, Math.sin(t * 7) * 0.055);
+      arm.rotation.copy(hero.swingPivot.rotation);
+      arm.visible = !this.engine.meta.weaponCustomized || this.engine.heroWeaponId === 'bronze_ge';
+      hero.swingPivot.visible = !arm.visible;
+    }
+    this.slashArcMesh.visible = swing > 0.15 && !['qin_crossbow', 'thunder_scroll', 'mohist_flame'].includes(this.engine.heroWeaponId);
     this.slashArcMesh.position.set(0, 1.75, 0.25);
     this.slashArcMesh.rotation.set(-1.4, -2.05 + 3.1 * sweep, 0);
     this.slashArcMesh.material.opacity = Math.sin(Math.PI * sweep) * 0.95;
@@ -1917,6 +1995,9 @@ export class War3DScene {
     const diff = collected - this.lastCoinsCollected;
     if (diff > 0) this.spawnPopup(hx, 2.3, hz, `+${diff}🪙`, 'gold');
     this.lastCoinsCollected = collected;
+    const pickups = this.engine.coinPickups - this.lastCoinPickups;
+    if (pickups > 0) this.handlers.onCoinCombo(pickups);
+    this.lastCoinPickups = this.engine.coinPickups;
     for (const tick of this.engine.consumeTaxTicks()) {
       if (tick.amount <= 0) continue;
       const caravan = tick.kind === 'caravan';
@@ -2418,7 +2499,10 @@ export class War3DScene {
       alive.add(e.id);
       let vis = this.enemyVisuals.get(e.id);
       if (!vis) {
-        const rig = buildWarringUnit(e.archetype, e.color, factionGlyph(e.factionShort));
+        const convoy = e.supplyConvoy ? buildTaxCaravan3D('粮', 0xa25727) : undefined;
+        const rig = convoy
+          ? { root: convoy.root, body: convoy.root, flags: [convoy.pennant], wheels: convoy.wheels, legs: convoy.horseLegs }
+          : buildWarringUnit(e.archetype, e.color, factionGlyph(e.factionShort));
         const meter = new THREE.Group();
         meter.position.y = boss ? 2.95 : e.archetype === 'chariot' || e.archetype === 'cavalry' ? 2.25 : 1.87;
         const width = boss ? 1.55 : 0.94;
@@ -2451,15 +2535,15 @@ export class War3DScene {
           rig.root.add(aura);
         }
         this.scene.add(rig.root);
-        vis = { rig, meter, hpBar, aura, lastX: e.x, lastZ: e.z, stride: e.id, heavyHitCount: 0, flashUntil: 0 };
+        vis = { rig, meter, hpBar, aura, lastX: e.x, lastZ: e.z, stride: e.id, damageCount: 0, flashUntil: 0 };
         this.enemyVisuals.set(e.id, vis);
       }
       this.animateCrowdedUnit(vis, e);
       this.addUnitBlob(vis.rig.root, e.archetype);
-      const heavyHits = e.heavyHitCount ?? 0;
-      if (heavyHits !== vis.heavyHitCount) {
-        vis.heavyHitCount = heavyHits;
-        vis.flashUntil = this.lastRenderTime + 80;
+      const damageCount = e.damageCount ?? 0;
+      if (damageCount !== vis.damageCount) {
+        vis.damageCount = damageCount;
+        vis.flashUntil = this.lastRenderTime + 85;
       }
       if (this.lastRenderTime < vis.flashUntil) {
         vis.rig.root.traverse(object => {

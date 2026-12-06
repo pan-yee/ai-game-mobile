@@ -18,6 +18,7 @@ export const SIEGE_TACTIC_MAP: Partial<Record<string, SiegeTactic>> = Object.ass
 
 export interface SiegePoint { x: number; z: number; y?: number }
 export interface SiegeVfxEvent {
+  burningBoulders?: boolean;
   kind: 'arrow' | 'trebuchet' | 'logs' | 'oil' | 'breach' | 'collapse' | 'flood' | 'smoke' | 'horn' | 'traps' | 'morale' | 'barrier' | 'tunnel' | 'oxen';
   from: SiegePoint;
   to?: SiegePoint;
