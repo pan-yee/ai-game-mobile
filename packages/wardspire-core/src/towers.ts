@@ -251,6 +251,15 @@ export class WardspireTowerManager {
     if (tower) tower.owner = newOwner;
   }
 
+  public setTargeting(towerIdRaw: string, mode: TargetingMode): boolean {
+    const idRes = createEntityId(towerIdRaw);
+    if (!idRes.ok) return false;
+    const tower = this.#towers.get(idRes.value);
+    if (!tower) return false;
+    tower.targeting = mode;
+    return true;
+  }
+
   public getAtCell(cell: CellAddress): GridTowerSnapshot | undefined {
     const id = this.#occupiedCells.get(cellKey(cell));
     if (!id) return undefined;

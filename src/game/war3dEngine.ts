@@ -263,6 +263,7 @@ export interface BuildPad {
   kind: PadBuildingKind | null;
   level: number;
   wardspireTowerId: string | null;
+  targetMode?: 'first' | 'strongest' | 'closest';
   sabotageUntil?: number;
   standProgress: number; // 0..1 Thronefall stand-to-build progress
   fireFlash: number;
@@ -1105,19 +1106,29 @@ export class War3DEngine {
       if (a.mod.burnBonus) burnBonus += a.mod.burnBonus;
     }
 
-    // Bond Synergies!
+    // Bond Synergies! (2-piece early mini-bond + 3-piece & 6-piece major breakpoints)
     if (this.bondCounts.military >= 3) {
       heroAtk += 0.25;
       allyPower += 0.25;
+    } else if (this.bondCounts.military >= 2) {
+      heroAtk += 0.10;
+      allyPower += 0.10;
     }
     if (this.bondCounts.defense >= 3) towerRate += 0.25;
+    else if (this.bondCounts.defense >= 2) towerRate += 0.10;
     if (this.bondCounts.economy >= 3) goldGain += 0.35;
+    else if (this.bondCounts.economy >= 2) goldGain += 0.12;
     if (this.bondCounts.economy >= 6) buildDiscount += 0.25;
     if (this.bondCounts.scheme >= 3) stratagemCd += 0.25;
+    else if (this.bondCounts.scheme >= 2) stratagemCd += 0.12;
     if (this.bondCounts.hegemon >= 6) {
       heroAtk += 0.3;
       towerDmg += 0.3;
       allyPower += 0.3;
+    } else if (this.bondCounts.hegemon >= 2) {
+      heroAtk += 0.08;
+      towerDmg += 0.08;
+      allyPower += 0.08;
     }
 
     if (this.towerOverdriveTimer > 0) {
@@ -1457,16 +1468,18 @@ export class War3DEngine {
     if (!pad.kind) {
       if (isWardspireTower) {
         const tid = `wt_${pad.id}_${this.nextId++}`;
+        const initialMode = targetKind === 'catapult' ? 'strongest' : 'first';
         const res = this.towerManager.deploy({
           id: tid,
           owner: 'player',
           kind: targetKind as GridTowerKind,
           cell: { x: pad.gx, y: pad.gy },
           level: 1,
-          targeting: targetKind === 'catapult' ? 'strongest' : 'first'
+          targeting: initialMode
         });
         if (!res.ok) return false;
         pad.wardspireTowerId = tid;
+        pad.targetMode = initialMode;
       }
       pad.kind = targetKind;
       pad.level = 1;
@@ -1516,12 +1529,24 @@ export class War3DEngine {
       if (troop.padId === pad.id) troop.padId = 'summon';
     }
     pad.kind = pad.wardspireTowerId = null;
+    pad.targetMode = undefined;
     pad.sabotageUntil = 0;
     pad.level = pad.standProgress = pad.fireFlash = pad.shotCooldown = pad.aimYaw = pad.trainIndex = 0;
     this.gold += refund;
     this.callbacks.onSfx?.('sell');
     this.callbacks.onToast?.('拆除', `${pad.name} · 返还 ${refund}🪙`);
     return refund;
+  }
+
+  cyclePadTargeting(padId: string): 'first' | 'strongest' | 'closest' | null {
+    const pad = this.pads.find(p => p.id === padId);
+    if (!pad?.wardspireTowerId) return null;
+    const order: Array<'first' | 'strongest' | 'closest'> = ['first', 'strongest', 'closest'];
+    const current = pad.targetMode ?? (pad.kind === 'catapult' ? 'strongest' : 'first');
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    if (!this.towerManager.setTargeting(pad.wardspireTowerId, next)) return null;
+    pad.targetMode = next;
+    return next;
   }
 
   feastArmy(): boolean {
@@ -4211,7 +4236,7 @@ export class War3DEngine {
           continue;
         }
       } else {
-        // Spread idle troops into a crisp disciplined guard ring around their home pad or hero (zero clumping, instant response)
+        // Spread idle troops into a crisp disciplined guard ring cleanly outside any barracks plinth
         const pad = this.pads.find((p) => p.id === a.padId);
         const slotAngle = (a.id * 2.39996) % (Math.PI * 2);
         const ringR = 2.4 + (a.id % 2) * 1.05;

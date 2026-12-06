@@ -2822,12 +2822,20 @@ body,
   }
 
   #siege-ready-banner {
-    top: calc(max(8px, env(safe-area-inset-top)) + 98px);
-    padding: 7px 10px;
-    font-size: 11.5px;
-    background: linear-gradient(120deg, rgba(44, 30, 16, 0.84), rgba(22, 26, 18, 0.84));
-    backdrop-filter: blur(8px);
-    box-shadow: 0 6px 18px rgba(10, 14, 10, 0.35);
+    top: calc(max(8px, env(safe-area-inset-top)) + 96px);
+    padding: 5px 9px;
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    border-radius: 999px;
+    background: linear-gradient(120deg, rgba(44, 28, 14, 0.88), rgba(22, 24, 18, 0.88));
+    box-shadow: 0 4px 14px rgba(10, 14, 10, 0.35);
+  }
+
+  #siege-ready-banner strong {
+    display: none;
   }
 
   /* Keep stage trap (Boulder Chute) clearly visible and prominent inside mobile top bar (avoid backdrop-filter fixed clipping) */
@@ -2838,15 +2846,37 @@ body,
   }
 
   .siege-ready-banner p {
-    margin: 2px 0 6px;
-    font-size: 11.5px;
-    line-height: 1.35;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .siege-ready-actions {
+    flex-wrap: nowrap;
+    gap: 4px;
+    flex-shrink: 0;
   }
 
   .siege-ready-actions button {
-    min-height: 32px;
-    padding: 4px 10px;
-    font-size: 12px;
+    min-height: 28px;
+    padding: 3px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .battle-toast {
+    top: calc(max(8px, env(safe-area-inset-top)) + 96px) !important;
+    left: max(8px, env(safe-area-inset-left)) !important;
+    right: 90px !important;
+    transform: none !important;
+    padding: 4px 10px !important;
+    font-size: 11px !important;
+    max-width: calc(100vw - 98px) !important;
+    border-radius: 999px !important;
+    background: rgba(18, 22, 18, 0.80) !important;
   }
 
   #expand-drawer,
@@ -4216,4 +4246,36 @@ body,
     top: -128px;
     font-size: 11px;
   }
+}
+
+/* Card 1 & 2 Commercial Polish: 2-piece mini-synergy, tactical stratagem callout, tower targeting & bronze radar */
+.bond-pill.active-mini {
+  border-color: rgba(132, 232, 184, 0.72);
+  background: linear-gradient(135deg, rgba(28, 62, 48, 0.90), rgba(18, 36, 28, 0.90));
+  color: #c8ffe4;
+  box-shadow: 0 0 10px rgba(96, 220, 160, 0.25);
+}
+
+.draft-bond-unlock {
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(242, 200, 108, 0.35);
+  color: #ffe394;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.pad-target-btn {
+  border-color: rgba(134, 198, 238, 0.45);
+  background: linear-gradient(135deg, rgba(22, 36, 48, 0.88), rgba(16, 24, 34, 0.88));
+}
+
+.strat-btn.tactical-pulse:not(:disabled) {
+  border-color: rgba(255, 214, 102, 0.88);
+  box-shadow: 0 0 12px rgba(255, 196, 72, 0.35);
+}
+
+.minimap-wrap {
+  border-color: rgba(212, 174, 96, 0.55);
+  background: rgba(24, 36, 32, 0.88);
 }

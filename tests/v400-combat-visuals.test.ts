@@ -41,7 +41,7 @@ describe('v6.0.0 commercial assets', () => {
     const scene = new THREE.Scene();
     const batch = new SoldierBatcher(scene);
     batch.begin();
-    for (let i = 0; i < 40; i++) batch.add('heavy', i ? 0x603f2d : 0xaf2020, i, 0, 0, 0, i === 0 ? 1 : 0, 1, 0, i * 0.5, i === 0 ? 0.85 : 0);
+    for (let i = 0; i < 40; i++) batch.add('heavy', i ? 0x603f2d : 0xaf2020, i, 0, 0, 0, i === 0 ? 1 : 0, 1, 0, i * 0.5, i === 0 ? 0.85 : 0, i === 0 ? 0.5 : 0);
     batch.finish();
     expect(batch.count).toBe(40);
     expect(scene.children).toHaveLength(1);
@@ -52,11 +52,14 @@ describe('v6.0.0 commercial assets', () => {
     mesh.getColorAt(0, color);
     expect(color.getHex()).toBe(0xaf2020);
     const effect = mesh.geometry.getAttribute('soldierEffect');
+    const action = mesh.geometry.getAttribute('soldierAction');
     expect(effect.getX(0)).toBe(1);
     expect(effect.getX(39)).toBe(0);
     expect(effect.getZ(2)).toBeCloseTo(1.0, 5);
     expect(effect.getW(0)).toBeCloseTo(0.85, 5);
     expect(effect.getW(39)).toBe(0);
+    expect(action.getX(0)).toBeCloseTo(0.5, 5);
+    expect(action.getX(39)).toBe(0);
     batch.begin();
     batch.finish();
     expect(mesh.visible).toBe(false);

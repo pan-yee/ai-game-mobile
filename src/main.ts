@@ -561,6 +561,14 @@ function ensureScene3D(Scene: typeof War3DScene): War3DScene {
   return scene3d;
 }
 
+function vibrateTap(pattern: number | number[]): void {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch { /* ignore unsupported haptics */ }
+}
+
 // ==================== TOAST ====================
 function showToast(tag: string, msg: string): void {
   if (
@@ -575,7 +583,7 @@ function showToast(tag: string, msg: string): void {
   toastTagEl.textContent = tag;
   toastMsgEl.textContent = msg;
   battleToastEl.classList.remove('hidden');
-  toastTimer = 2.8;
+  toastTimer = 1.85;
 }
 
 function hideAppNotice(): void {
@@ -605,9 +613,9 @@ function showCutIn(tag: string, title: string, sub: string): void {
 function drawMinimap(): void {
   const w = minimapCanvas.width;
   const h = minimapCanvas.height;
-  const theme = engine.stage.theme;
 
-  minimapCtx.fillStyle = theme.forestColor;
+  // Cohesive Warring States muted slate-jade parchment radar (matches bronze HUD instead of neon green!)
+  minimapCtx.fillStyle = '#22332c';
   minimapCtx.fillRect(0, 0, w, h);
 
   const toMap = (wx: number, wz: number) => ({
@@ -615,11 +623,14 @@ function drawMinimap(): void {
     y: ((wz + 24) / 48) * h
   });
 
-  // Central courtyard circle
-  minimapCtx.fillStyle = theme.courtColor;
+  // Central courtyard circle with subtle antique bronze ring
+  minimapCtx.fillStyle = '#484a3e';
   minimapCtx.beginPath();
   minimapCtx.arc(w * 0.5, h * 0.5, w * 0.23, 0, Math.PI * 2);
   minimapCtx.fill();
+  minimapCtx.strokeStyle = 'rgba(218, 178, 96, 0.36)';
+  minimapCtx.lineWidth = 1;
+  minimapCtx.stroke();
 
   // Build Pads
   for (const p of engine.pads) {
@@ -1172,7 +1183,9 @@ function renderBattleStratagemDock(): void {
 }
 
 function castDockCard(id: string): boolean {
-  return SIEGE_TACTIC_MAP[id] ? engine.castTactic(id) : engine.castStratagem(id);
+  return SIEGE_TACTIC_MAP[id]
+    ? (() => { const ok = engine.castTactic(id); if (ok) vibrateTap(16); return ok; })()
+    : (() => { const ok = engine.castStratagem(id); if (ok) vibrateTap(16); return ok; })();
 }
 
 function setTacticTab(tab: TacticTab): void {
@@ -1341,16 +1354,25 @@ function renderPadDrawer(): void {
     padDrawerElev.textContent = `🌾 平原 · 适合屯田与兵营`;
   }
 
-  // Tactile level progress & Before >> After stat comparison for built towers
+  // Real per-building Before >> After stat comparison for built towers
   if (pad.kind) {
     const curLv = Math.max(1, Math.min(3, pad.level));
     padDrawerProgress.classList.remove('hidden');
     padDrawerProgressFill.style.width = `${Math.round((curLv / 3) * 100)}%`;
-    const curMult = 100 + (curLv - 1) * 35;
-    const nextMult = curLv < 3 ? 100 + curLv * 35 : curMult;
+    const elevMult = pad.elevation >= 3 ? 1.3 : pad.elevation === 2 ? 1.15 : 1;
+    const formatTowerStat = (kind: PadBuildingKind, lv: number): string => {
+      if (kind === 'crossbow') return `伤${Math.round((24 + lv * 10) * elevMult)} · 速射`;
+      if (kind === 'ballista') return `穿甲${Math.round((46 + lv * 22) * elevMult)} · 远射`;
+      if (kind === 'catapult') return `炮伤${Math.round((42 + lv * 18) * elevMult)} · 溅射`;
+      if (kind === 'beacon') return `灼伤${Math.round((16 + lv * 8) * elevMult)} · 减速`;
+      if (kind === 'flamethrower') return `猛火${Math.round((28 + lv * 13) * elevMult)} · 爆燃`;
+      if (kind === 'barracks') return `锐士${1 + lv}名 · 血${75 + lv * 30}`;
+      return `波产+${10 + lv * 8}🪙`;
+    };
+    const curStat = formatTowerStat(pad.kind, curLv);
     padDrawerCompare.innerHTML = curLv < 3
-      ? `<span>战力 ${curMult}%</span><span class="pdp-arrow">≫≫</span><span>Lv.${curLv + 1} 战力 ${nextMult}%</span>`
-      : `<span>👑 已达满级巅峰</span><span>战力 ${curMult}%</span>`;
+      ? `<span>Lv.${curLv} ${curStat}</span><span class="pdp-arrow">≫</span><span>Lv.${curLv + 1} ${formatTowerStat(pad.kind, curLv + 1)}</span>`
+      : `<span>👑 满级巅峰</span><span>${curStat}</span>`;
   } else {
     padDrawerProgress.classList.add('hidden');
   }
@@ -1383,6 +1405,7 @@ function renderPadDrawer(): void {
       `;
       const doBuild = () => purchaseClick(`pad:${pad.id}`, () => {
         if (engine.buildOrUpgradePad(pad.id, kind)) {
+          vibrateTap(10);
           lastPadDrawerKey = '';
           renderPadDrawer();
           syncBattleHud();
@@ -1401,6 +1424,27 @@ function renderPadDrawer(): void {
     padDrawerActions.appendChild(btn);
   }
   if (pad.kind) {
+    if (pad.wardspireTowerId) {
+      const modeLabels: Record<'first' | 'strongest' | 'closest', string> = {
+        first: '先头敌军',
+        strongest: '最强重甲',
+        closest: '最近威胁'
+      };
+      const curMode = pad.targetMode ?? (pad.kind === 'catapult' ? 'strongest' : 'first');
+      const targetBtn = document.createElement('button');
+      targetBtn.type = 'button';
+      targetBtn.className = 'pad-build-btn pad-target-btn';
+      targetBtn.innerHTML = `<div class="pb-top"><span>🎯 索敌：${modeLabels[curMode]}</span><span class="pb-cost">点击切换</span></div>`;
+      targetBtn.disabled = engine.ended || engine.paused || engine.awaitingDraft;
+      targetBtn.addEventListener('click', () => {
+        if (engine.cyclePadTargeting(pad.id)) {
+          vibrateTap(8);
+          lastPadDrawerKey = '';
+          renderPadDrawer();
+        }
+      });
+      padDrawerActions.appendChild(targetBtn);
+    }
     const refund = engine.getDemolitionRefund(pad);
     const demolish = document.createElement('button');
     demolish.id = 'btn-demolish-pad';
@@ -1505,16 +1549,25 @@ function syncQuestGuidePill(): void {
   })());
 
   let label = '';
+  let isBuildHint = false;
   if (builtTowers < 1 && affordableEmpty) {
     label = `建造防御塔 (${builtTowers}/1) · 点此直达`;
+    isBuildHint = true;
   } else if (affordableUpgrade) {
     label = `升级 ${PAD_CONFIGS[affordableUpgrade.kind!].shortName} 至 Lv.${affordableUpgrade.level + 1}`;
+    isBuildHint = true;
   } else if (builtTowers < 3 && affordableEmpty) {
     label = `扩建高台防线 (${builtTowers}/3)`;
+    isBuildHint = true;
   } else if (aliveCamps.length > 0) {
     label = `荡平敌军营寨 (${engine.camps.length - aliveCamps.length}/${engine.camps.length})`;
   } else {
     label = `固守咸阳王城 · 迎击决战`;
+  }
+  // On mobile portrait, hide duplicate upgrade/build guide pill when the 1-tap quick-build button right below it is already ready!
+  if (isBuildHint && window.innerWidth <= 768 && !btnQuickBuildEl.disabled) {
+    questGuidePillEl.classList.add('hidden');
+    return;
   }
   questGuideTextEl.textContent = label;
   questGuidePillEl.classList.remove('hidden');
@@ -1664,7 +1717,8 @@ function syncBattleHud(): void {
     : engine.grandSiegeCd > 0 ? `⚑ 攻城 ${Math.ceil(engine.grandSiegeCd)}s`
       : `⚑ 攻城大军 · ${GRAND_SIEGE_COST}🪙`;
 
-  // Stratagem cooldowns & affordability
+  // Stratagem cooldowns, affordability & tactical moment pulse
+  const liveEnemyPressure = engine.activeBoss !== null || engine.enemies.filter(e => e.hp > 0 && e.charmTimer <= 0).length >= 4;
   const buttons = stratagemSlotsEl.querySelectorAll<HTMLButtonElement>('.strat-btn');
   buttons.forEach((btn) => {
     const sid = btn.dataset.stratId!;
@@ -1676,21 +1730,25 @@ function syncBattleHud(): void {
       cdOverlay.textContent = `${Math.ceil(cd)}s`;
       cdOverlay.classList.remove('hidden');
       btn.disabled = true;
+      btn.classList.remove('tactical-pulse');
     } else {
       cdOverlay.classList.add('hidden');
-      btn.disabled = engine.gold < s.cost || engine.ended || engine.paused || engine.awaitingDraft;
+      const disabled = engine.gold < s.cost || engine.ended || engine.paused || engine.awaitingDraft;
+      btn.disabled = disabled;
+      btn.classList.toggle('tactical-pulse', !disabled && liveEnemyPressure);
     }
   });
 
-  // Bond pills
+  // Bond pills (highlight both 2-piece early mini-synergy AND 3/6-piece full synergy!)
   const bondHtml: string[] = [];
   (Object.keys(BOND_INFO) as AllusionBond[]).forEach((b) => {
     const count = engine.bondCounts[b];
     if (count > 0) {
       const info = BOND_INFO[b];
-      const active = count >= 3 ? ' active-synergy' : '';
+      const cls = count >= 3 ? ' active-synergy' : count >= 2 ? ' active-mini' : '';
+      const tip = count >= 6 ? info.synergy6 : count >= 3 ? info.synergy3 : info.synergy2;
       bondHtml.push(
-        `<button class="bond-pill${active}" data-bond="${b}" type="button">${info.icon} ${info.name} ${count}/3</button>`
+        `<button class="bond-pill${cls}" data-bond="${b}" type="button" title="${tip}">${info.icon} ${info.name} ${count}/${count < 2 ? 2 : 3}</button>`
       );
     }
   });
@@ -1852,7 +1910,7 @@ function renderAllusionsModal(): void {
       '五大羁绊：强兵锐士 / 墨守雄关 / 变法富国 / 纵横诡道 / 霸主天命（3件与6件触发质变共鸣）';
   } else {
     const bi = BOND_INFO[activeBondFilter];
-    summaryEl.textContent = `${bi.icon} ${bi.name} —— ${bi.synergy3} ｜ ${bi.synergy6}`;
+    summaryEl.textContent = `${bi.icon} ${bi.name} —— ${bi.synergy2} ｜ ${bi.synergy3} ｜ ${bi.synergy6}`;
   }
 
   const query = ($<HTMLInputElement>('allusion-search').value || '').trim().toLowerCase();
@@ -1925,14 +1983,16 @@ function openDraftModal(choices: WarringAllusion[]): void {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `draft-card${isRec ? ' recommended' : ''}`;
+    const nextCount = curCount + 1;
+    const unlockHint = nextCount === 2 ? `🔥 激活小羁绊：${bi.synergy2}` : nextCount === 3 ? `🔥 激活羁绊：${bi.synergy3}` : nextCount === 6 ? `👑 激活终极羁绊：${bi.synergy6}` : '';
     btn.innerHTML = `
       <div class="cc-head">
-        <span class="badge-pill gold">${bi.icon} ${bi.name} (${curCount}→${curCount + 1})</span>
+        <span class="badge-pill gold">${bi.icon} ${bi.name} (${curCount}→${nextCount})</span>
         <span class="cc-tag">${isRec ? '⭐ 推荐 · ' : ''}${a.era} · ${a.rarity}${isNew ? ' · NEW' : ''}</span>
       </div>
       <h3>#${String(a.id).padStart(3, '0')} ${a.name}</h3>
       <div class="draft-story">${a.story}</div>
-      <div class="draft-effect">✨ ${a.effectDesc}</div>
+      <div class="draft-effect">✨ ${a.effectDesc}${unlockHint ? `<div class="draft-bond-unlock">${unlockHint}</div>` : ''}</div>
     `;
     btn.addEventListener('click', () => choose(a));
     container.appendChild(btn);
@@ -2938,6 +2998,7 @@ $<HTMLButtonElement>('btn-daily-supply').addEventListener('click', () => {
 
 btnHeroUlt.addEventListener('click', () => {
   if (engine.castHeroUltimate()) {
+    vibrateTap([18, 22, 34]);
     scene3d?.triggerHitstop(0.085);
     syncBattleHud();
   }
@@ -2969,7 +3030,10 @@ minimapCanvas.addEventListener('pointerdown', (e) => {
 engine.interactiveEdicts = true;
 edictModal.addEventListener('cancel', event => event.preventDefault());
 trapButton.addEventListener('click', () => {
-  if (engine.triggerStageTrap()) syncBattleHud();
+  if (engine.triggerStageTrap()) {
+    vibrateTap(26);
+    syncBattleHud();
+  }
 });
 $<HTMLButtonElement>('btn-next-wave').addEventListener('click', () => {
   engine.triggerNextWaveNow();

@@ -1812,20 +1812,22 @@ function makeCliffRockShape(detail = 4) {
     const y = vertices.getY(i);
     const z = vertices.getZ(i);
     const height = THREE.MathUtils.clamp(y + 0.5, 0, 1);
-    const radialScale = 1.24 - Math.pow(height, 1.38) * 0.50;
-    // Compress the shoulders against a few tilted rock faces.
-    const shoulder = Math.max(x * 0.83 + z * 0.56, -x * 0.75 + z * 0.66, -z + x * 0.14);
-    const bevel = Math.max(0, shoulder - (0.30 + 0.13 * y));
-    const faceScale = radialScale * (1 - bevel * 2.0);
+    // Terraced limestone strata steps + crisp chiseled shoulder planes (Warring States gorge aesthetic, no round blobs!)
+    const strata = Math.sin(height * Math.PI * 3.0) * 0.045;
+    const radialScale = 1.24 - Math.pow(height, 1.32) * 0.48 + strata;
+    // Compress the shoulders against tilted chiseled cliff faces.
+    const shoulder = Math.max(x * 0.85 + z * 0.54, -x * 0.78 + z * 0.64, -z + x * 0.16, x * 0.42 - z * 0.88);
+    const bevel = Math.max(0, shoulder - (0.27 + 0.13 * y));
+    const faceScale = radialScale * (1 - bevel * 2.15);
     const peak = 0.34 + 0.22 * x - 0.14 * z;
-    const cappedY = y > peak ? peak + (y - peak) * 0.22 : y;
-    const groundedY = cappedY < -0.44 ? -0.44 + (cappedY + 0.44) * 0.25 : cappedY;
+    const cappedY = y > peak ? peak + (y - peak) * 0.16 : y;
+    const groundedY = cappedY < -0.44 ? -0.44 + (cappedY + 0.44) * 0.22 : cappedY;
     const crestShift = 0.09 * height * height;
     vertices.setXYZ(i, x * faceScale + crestShift, groundedY, z * faceScale - crestShift * 0.4);
   }
   const nonIndexed = rockShape.toNonIndexed();
   rockShape.dispose();
-  return toCreasedNormals(nonIndexed, Math.PI * 0.21);
+  return toCreasedNormals(nonIndexed, Math.PI * 0.14);
 }
 
 let hillsideRockShape: THREE.BufferGeometry | undefined;
@@ -2132,14 +2134,15 @@ function streamBanks(g: THREE.Group, ctx: TerrainBuildContext, { axis, width, ic
     if (!landmark(ctx, x, z, 0.25)) continue;
     const scale = 0.16 + ctx.rand() * 0.42;
     part(g, rockGeo, ice ? 0xd3e1e8 : i % 2 ? 0x8f8b7a : 0x646f6e, x, 0.04, z, scale, scale * 0.52, scale * 0.91, 0, t * 7).castShadow = false;
-    // Organic riverbank reed & sedge tufts break up the straight canal edge in non-winter scenes
-    if (!ice && i % 4 === 0) {
-      const reedH = 0.36 + ctx.rand() * 0.32;
-      for (let b = 0; b < 3; b++) {
-        const ox = (ctx.rand() - 0.5) * 0.28;
-        const oz = (ctx.rand() - 0.5) * 0.24;
-        part(g, taperGeo, b % 2 ? 0x4e7a43 : 0x6b9252, x + ox, reedH * 0.45, z + oz,
-          0.07, reedH, 0.07, (ctx.rand() - 0.5) * 0.24, t * 5 + b, (ctx.rand() - 0.5) * 0.24).castShadow = false;
+    // Organic riverbank reed & sedge clusters break up the straight canal edge in non-winter scenes
+    if (!ice && i % 3 === 0) {
+      const reedH = 0.42 + ctx.rand() * 0.38;
+      for (let b = 0; b < 5; b++) {
+        const ox = (ctx.rand() - 0.5) * 0.36;
+        const oz = (ctx.rand() - 0.5) * 0.30;
+        const bladeH = reedH * (0.68 + ctx.rand() * 0.42);
+        part(g, taperGeo, b % 2 ? 0x4a763f : 0x678f4f, x + ox, bladeH * 0.45, z + oz,
+          0.075, bladeH, 0.075, (ctx.rand() - 0.5) * 0.30, t * 5 + b, (ctx.rand() - 0.5) * 0.30).castShadow = false;
       }
     }
   }

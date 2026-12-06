@@ -46,12 +46,13 @@ export interface WarringAllusion {
 
 export const BOND_INFO: Record<
   AllusionBond,
-  { name: string; icon: string; color: string; synergy3: string; synergy6: string }
+  { name: string; icon: string; color: string; synergy2: string; synergy3: string; synergy6: string }
 > = {
   military: {
     name: '强兵锐士',
     icon: '⚔️',
     color: '#ef5340',
+    synergy2: '2件：主公与友军攻击+10%',
     synergy3: '3件：主公与己方士兵攻击+25%',
     synergy6: '6件：每次斩杀额外爆发范围剑气'
   },
@@ -59,6 +60,7 @@ export const BOND_INFO: Record<
     name: '墨守雄关',
     icon: '🏯',
     color: '#f5ce7a',
+    synergy2: '2件：高台防御塔射速+10%',
     synergy3: '3件：所有高台防御塔射速+25%',
     synergy6: '6件：高地居高临下伤害再翻倍'
   },
@@ -66,6 +68,7 @@ export const BOND_INFO: Record<
     name: '变法富国',
     icon: '🪙',
     color: '#ffd859',
+    synergy2: '2件：全图掉落刀币收益+12%',
     synergy3: '3件：全图掉落刀币收益+35%',
     synergy6: '6件：所有建筑升级费用-25%'
   },
@@ -73,6 +76,7 @@ export const BOND_INFO: Record<
     name: '纵横诡道',
     icon: '📜',
     color: '#67d8ef',
+    synergy2: '2件：三十六计冷却缩减-12%',
     synergy3: '3件：三十六计冷却缩减-25%',
     synergy6: '6件：释放计策后额外触发一次火焰风暴'
   },
@@ -80,6 +84,7 @@ export const BOND_INFO: Record<
     name: '霸主天命',
     icon: '👑',
     color: '#d48cff',
+    synergy2: '2件：全军全塔伤害+8%',
     synergy3: '3件：王城最大耐久+400且每波回血',
     synergy6: '6件：全军全塔全属性+30%'
   }

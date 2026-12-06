@@ -514,7 +514,8 @@ export class War3DScene {
   private readonly soldiers: SoldierBatcher;
   private readonly soldierMotion = new Map<number, {
     x: number; z: number; yaw: number;
-    walkPhase: number; moveIntensity: number; lastFrame: number;
+    walkPhase: number; moveIntensity: number;
+    lastAttackCd: number; attackTimer: number; lastFrame: number;
   }>();
   private lastRenderRealDt = 1 / 60;
   private lastRenderAnimDt = 1 / 60;
@@ -692,7 +693,7 @@ export class War3DScene {
     sc.far = 84;
     this.sun.shadow.bias = -0.00035;
     this.sun.shadow.normalBias = 0.025;
-    this.sun.shadow.radius = MOBILE ? 1.0 : 1.5;
+    this.sun.shadow.radius = MOBILE ? 1.8 : 2.4;
     this.scene.add(this.sun, this.sun.target, ...this.brazierLights);
   }
 
@@ -799,10 +800,15 @@ export class War3DScene {
     forestFloor.holes.push(new THREE.Path(blobPts(22.5, 0.85, 2.4 + this.engine.levelId * 0.7, 36)));
     flatLayer(new THREE.ShapeGeometry(forestFloor), forest, 0.004);
 
-    // Warm sunlit royal courtyard + earth trim rim
+    // Warm sunlit royal courtyard + soft feathered earth/gravel transition apron + stone curb rim
     const cSeed = 1.7 + this.engine.levelId * 0.5;
-    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.6, 0.42, cSeed))), courtRim, 0.01);
-    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.1, 0.42, cSeed))), plaza, 0.016);
+    const apronMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(look.meadow).lerp(new THREE.Color(look.road), 0.45),
+      roughness: 0.98
+    });
+    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(12.25, 0.52, cSeed, 40))), apronMat, 0.006);
+    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.65, 0.42, cSeed, 40))), courtRim, 0.011);
+    flatLayer(new THREE.ShapeGeometry(new THREE.Shape(blobPts(11.1, 0.42, cSeed, 40))), plaza, 0.016);
 
     // Crisp roads traced EXACTLY along @wardspire/core Path waypoints!
     const discRimGeo = new THREE.CylinderGeometry(1.55, 1.55, 0.02, 14);
@@ -1883,7 +1889,7 @@ export class War3DScene {
     this.keepGroup = keep.group;
     for (const { hearth } of keep.props) if (hearth) hearth.nextPuff = 0;
     this.animatedSceneProps.push(...keep.props);
-    this.keepGroup.scale.setScalar(1.42);
+    this.keepGroup.scale.setScalar(1.54);
     this.scene.add(this.keepGroup);
     this.keepFire = this.keepGroup.getObjectByName('brazier-fire');
     this.gateFires.length = 0;
@@ -2519,7 +2525,7 @@ export class War3DScene {
     uWindTime.value = t;
     this.unitBlobShadows.count = 0;
     updateAnimatedSceneProps(this.animatedSceneProps, t);
-    this.keepGroup.scale.setScalar(this.engine.keepHitFlash > 0.1 ? 1.45 : 1.42);
+    this.keepGroup.scale.setScalar(this.engine.keepHitFlash > 0.1 ? 1.57 : 1.54);
 
     // 2. Rigged Animated Hero + Dust Puffs + Back Gold Stack (smooth 60fps interpolation over 20Hz sim)
     const rawHx = this.engine.hero.x;
@@ -2712,8 +2718,12 @@ export class War3DScene {
     );
     activeCamera.lookAt(this.camLookTarget.x, this.cameraMode === 'perspective' ? (focusCamp ? 0.85 : 1.25) : 0, this.camLookTarget.z);
 
-    this.sun.position.set(this.camLookTarget.x - 23, 20, this.camLookTarget.z + 17);
-    this.sun.target.position.set(this.camLookTarget.x, 0, this.camLookTarget.z);
+    // Texel-snap directional shadow frustum to eliminate shimmering shadow edges while panning
+    const shadowTexel = 48 / (MOBILE ? 1024 : 2048);
+    const snapSunX = Math.round(this.camLookTarget.x / shadowTexel) * shadowTexel;
+    const snapSunZ = Math.round(this.camLookTarget.z / shadowTexel) * shadowTexel;
+    this.sun.position.set(snapSunX - 23, 20, snapSunZ + 17);
+    this.sun.target.position.set(snapSunX, 0, snapSunZ);
     this.sun.target.updateMatrixWorld();
 
     if (this.engine.stageMechanic === 'night_fog') {
@@ -3365,15 +3375,18 @@ export class War3DScene {
 
   private addRegularSoldier(
     kind: EnemyArchetype | AllyUnitClass, color: number,
-    unit: Parameters<War3DScene['crowdedPosition']>[0] & { id: number; hitFlash: number }
+    unit: Parameters<War3DScene['crowdedPosition']>[0] & { id: number; hitFlash: number; attackCd?: number }
   ): void {
     const { x: tx, z: tz } = this.crowdedPosition(unit);
+    const atkCd = unit.attackCd ?? 0;
     let motion = this.soldierMotion.get(unit.id);
     if (!motion) {
       motion = {
         x: tx, z: tz, yaw: unit.yaw,
         walkPhase: (unit.id * 1.73) % (Math.PI * 2),
         moveIntensity: 0,
+        lastAttackCd: atkCd,
+        attackTimer: 0,
         lastFrame: this.frameNo
       };
       this.soldierMotion.set(unit.id, motion);
@@ -3393,6 +3406,14 @@ export class War3DScene {
         const dYaw = Math.atan2(Math.sin(unit.yaw - motion.yaw), Math.cos(unit.yaw - motion.yaw));
         motion.yaw += dYaw * yawFollow;
       }
+      if (atkCd > motion.lastAttackCd + 0.14) {
+        motion.attackTimer = 0.26;
+        if (kind !== 'archer' && kind !== 'mohist_pyro' && this.dustPuffs.length < 36 && (this.frameNo + unit.id) % 2 === 0) {
+          this.spawnDust(motion.x + Math.sin(motion.yaw) * 0.72, motion.z + Math.cos(motion.yaw) * 0.72);
+        }
+      }
+      motion.lastAttackCd = atkCd;
+      motion.attackTimer = Math.max(0, motion.attackTimer - this.lastRenderAnimDt);
       const speed = Math.hypot(motion.x - prevX, motion.z - prevZ) / Math.max(0.004, this.lastRenderRealDt);
       const targetMove = THREE.MathUtils.clamp((speed - 0.12) / 1.35, 0, 1);
       const moveFollow = 1 - Math.exp(-this.lastRenderRealDt * 10);
@@ -3402,10 +3423,11 @@ export class War3DScene {
       motion.lastFrame = this.frameNo;
     }
     const ground = getBridgeSurfaceHeight(this.engine.waterNav, motion.x, motion.z);
+    const attackPulse = motion.attackTimer > 0 ? 1 - motion.attackTimer / 0.26 : 0;
     this.soldiers.add(
       kind, color, motion.x, ground, motion.z, motion.yaw,
       THREE.MathUtils.smoothstep(unit.hitFlash, 0.63, 0.9), 1, 0,
-      motion.walkPhase, motion.moveIntensity
+      motion.walkPhase, motion.moveIntensity, attackPulse
     );
     this.troopShadow.position.set(motion.x, ground, motion.z);
     this.troopShadow.rotation.y = motion.yaw;
@@ -3465,11 +3487,23 @@ export class War3DScene {
           effect.add(bolt);
         } else {
           const siege = p.kind === 'siege_bolt';
-          const shaft = new THREE.Mesh(new THREE.CylinderGeometry(siege ? 0.087 : 0.035, siege ? 0.068 : 0.026, siege ? 1.32 : 0.73, 5), color);
-          const head = new THREE.Mesh(new THREE.ConeGeometry(siege ? 0.16 : 0.078, 0.29, 5), color);
+          const shaft = new THREE.Mesh(new THREE.CylinderGeometry(siege ? 0.087 : 0.038, siege ? 0.068 : 0.028, siege ? 1.32 : 0.78, 5), color);
+          const head = new THREE.Mesh(new THREE.ConeGeometry(siege ? 0.16 : 0.085, 0.30, 5), color);
           shaft.rotation.x = head.rotation.x = Math.PI / 2;
-          head.position.z = siege ? 0.68 : 0.43;
-          effect.add(shaft, head);
+          head.position.z = siege ? 0.68 : 0.44;
+          // Crisp luminous wind-streak trail fins so volleys read clearly across mobile & desktop views
+          const trailGeo = new THREE.PlaneGeometry(siege ? 0.28 : 0.12, siege ? 1.95 : 1.18);
+          const trailMat = new THREE.MeshBasicMaterial({
+            color: p.color, transparent: true, opacity: siege ? 0.56 : 0.42,
+            depthWrite: false, side: THREE.DoubleSide
+          });
+          const trailH = new THREE.Mesh(trailGeo, trailMat);
+          trailH.rotation.x = Math.PI / 2;
+          trailH.position.z = siege ? -0.92 : -0.58;
+          const trailV = new THREE.Mesh(trailGeo, trailMat);
+          trailV.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+          trailV.position.z = siege ? -0.92 : -0.58;
+          effect.add(shaft, head, trailH, trailV);
           if (siege) effect.add(glowHalo(1.08));
           if (p.synergy === 'fire_arrow_rain') {
             shaft.scale.set(1.8, 2.9, 1.8);
@@ -3489,6 +3523,9 @@ export class War3DScene {
       }
       if (p.kind === 'lightning') mesh.position.set(p.startX, p.startY, p.startZ);
       else mesh.position.set(p.x, p.y, p.z);
+      if (p.kind === 'boulder' && (this.frameNo + p.id) % 2 === 0 && this.dustPuffs.length < 44) {
+        this.spawnDust(p.x, p.z);
+      }
       mesh.lookAt(p.targetX, p.targetY, p.targetZ);
     }
     for (const [id, m] of this.projMeshes) {
