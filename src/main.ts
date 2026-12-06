@@ -268,6 +268,7 @@ function renderDialogue(): void {
   $('dialogue-speaker').textContent = line.speaker;
   $('dialogue-title').textContent = line.title;
   $('dialogue-text').textContent = line.text;
+  syncQuestGuidePill();
 }
 
 function dismissBriefing(): void {
@@ -531,11 +532,17 @@ function ensureScene3D(Scene: typeof War3DScene): War3DScene {
 
 // ==================== TOAST ====================
 function showToast(tag: string, msg: string): void {
-  if (!dialogueBanner.classList.contains('hidden')) return;
+  if (
+    !dialogueBanner.classList.contains('hidden') ||
+    !padRadialWheelEl.classList.contains('hidden') ||
+    !padDrawerEl.classList.contains('hidden') ||
+    !expandDrawer.classList.contains('hidden') ||
+    !siegeReadyBanner.classList.contains('hidden')
+  ) return;
   toastTagEl.textContent = tag;
   toastMsgEl.textContent = msg;
   battleToastEl.classList.remove('hidden');
-  toastTimer = 3.2;
+  toastTimer = 2.8;
 }
 
 function hideAppNotice(): void {
@@ -1188,7 +1195,7 @@ function syncFortressHud(): void {
   const canAct = !engine.ended && !engine.paused && !engine.awaitingDraft;
   const showPrompt = ready && engine.siegeReadyNotified && !engine.siegePromptDismissed && canAct;
   if (showPrompt) {
-    const message = `🏰 家里已固若金汤（稳固度 ${readiness.score}% · 税入 +${income}🪙/秒）！兵精粮足，是否亲率大军攻取敌城？`;
+    const message = `壁垒稳固 ${readiness.score}% · 税入 +${income}🪙/s，可亲率大军攻城！`;
     if (siegeReadyMessage.textContent !== message) siegeReadyMessage.textContent = message;
   }
   siegeReadyBanner.classList.toggle('hidden', !showPrompt);
@@ -1247,13 +1254,23 @@ function renderPadDrawer(): void {
   if (!pad) {
     padDrawerEl.classList.add('hidden');
     padRadialWheelEl.classList.add('hidden');
+    syncQuestGuidePill();
     return;
   }
   scene3d?.cancelIntroSweep();
   setExpandDrawer(false);
   setArmoryPopover(false);
-  padDrawerEl.classList.remove('hidden');
+  battleToastEl.classList.add('hidden');
+  toastTimer = 0;
   lastPadDrawerKey = padDrawerKey(pad);
+
+  const isEmptyPad = !pad.kind;
+  const elevShort = pad.elevation >= 3 ? '⛰️高地+30%伤' : pad.elevation === 2 ? '🧱高台+15%伤' : '🌾平原';
+
+  // Never show both the radial build wheel AND the rectangular drawer at the same time!
+  // Empty build pad -> crisp 3D world-anchored radial wheel ONLY; Built tower -> compact upgrade card ONLY.
+  padDrawerEl.classList.toggle('hidden', isEmptyPad);
+  padRadialWheelEl.classList.toggle('hidden', !isEmptyPad);
 
   const curTitle = pad.kind
     ? `${pad.name} · ${PAD_CONFIGS[pad.kind].name} Lv.${pad.level}`
@@ -1268,7 +1285,7 @@ function renderPadDrawer(): void {
     padDrawerElev.textContent = `🌾 平原 · 适合屯田与兵营`;
   }
 
-  // Whiteout-style tactile level progress & Before >> After stat comparison
+  // Tactile level progress & Before >> After stat comparison for built towers
   if (pad.kind) {
     const curLv = Math.max(1, Math.min(3, pad.level));
     padDrawerProgress.classList.remove('hidden');
@@ -1285,9 +1302,6 @@ function renderPadDrawer(): void {
   padDrawerActions.innerHTML = '';
   const options: PadBuildingKind[] = pad.kind ? [pad.kind] : pad.allowedKinds;
 
-  // Render 3D World-Anchored Radial Build Wheel right over the selected stone pad
-  padRadialWheelEl.innerHTML = '<div class="radial-ring-halo"></div>';
-  padRadialWheelEl.classList.remove('hidden');
   const radialItems: Array<{ icon: string; label: string; cost: string; disabled: boolean; cls: string; onClick: () => void }> = [];
 
   for (const kind of options) {
@@ -1341,32 +1355,41 @@ function renderPadDrawer(): void {
     const doDemolish = () => purchaseClick(`pad:${pad.id}`, () => demolishPad(pad.id));
     demolish.addEventListener('click', doDemolish);
     padDrawerActions.appendChild(demolish);
-    radialItems.push({
-      icon: '♻️',
-      label: '拆除',
-      cost: `+${refund}`,
-      disabled: demolish.disabled,
-      cls: 'demolish',
-      onClick: doDemolish
-    });
   }
-  const radius = 68;
-  radialItems.forEach((item, idx) => {
-    const angle = -Math.PI / 2 + (idx * Math.PI * 2) / Math.max(1, radialItems.length);
-    const w = document.createElement('button');
-    w.type = 'button';
-    w.className = `radial-wedge${item.cls ? ` ${item.cls}` : ''}`;
-    w.disabled = item.disabled;
-    w.style.left = `${Math.round(Math.cos(angle) * radius)}px`;
-    w.style.top = `${Math.round(Math.sin(angle) * radius)}px`;
-    w.innerHTML = `<span class="rw-icon">${item.icon}</span><span class="rw-name">${item.label}</span><span class="rw-cost">${item.cost}</span>`;
-    w.addEventListener('click', (ev) => {
+
+  if (isEmptyPad) {
+    padRadialWheelEl.innerHTML = '<div class="radial-ring-halo"></div>';
+    const header = document.createElement('div');
+    header.className = 'radial-pad-header';
+    header.innerHTML = `<span>${pad.name} · ${elevShort}</span><button type="button" class="radial-close-btn" aria-label="关闭建造轮盘">✕</button>`;
+    header.querySelector('.radial-close-btn')?.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      item.onClick();
+      engine.selectedPadId = null;
+      standingSelection = false;
+      renderPadDrawer();
     });
-    padRadialWheelEl.appendChild(w);
-  });
-  positionRadialWheel(pad);
+    padRadialWheelEl.appendChild(header);
+
+    const compact = window.innerWidth <= 480;
+    const radius = compact ? 62 : 68;
+    radialItems.forEach((item, idx) => {
+      const angle = -Math.PI / 2 + (idx * Math.PI * 2) / Math.max(1, radialItems.length);
+      const w = document.createElement('button');
+      w.type = 'button';
+      w.className = `radial-wedge${item.cls ? ` ${item.cls}` : ''}`;
+      w.disabled = item.disabled;
+      w.style.left = `${Math.round(Math.cos(angle) * radius)}px`;
+      w.style.top = `${Math.round(Math.sin(angle) * radius)}px`;
+      w.innerHTML = `<span class="rw-icon">${item.icon}</span><span class="rw-name">${item.label}</span><span class="rw-cost">${item.cost}</span>`;
+      w.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        item.onClick();
+      });
+      padRadialWheelEl.appendChild(w);
+    });
+    positionRadialWheel(pad);
+  }
+  syncQuestGuidePill();
 }
 
 function positionRadialWheel(pad: BuildPad | undefined): void {
@@ -1377,14 +1400,21 @@ function positionRadialWheel(pad: BuildPad | undefined): void {
     padRadialWheelEl.style.opacity = '0';
     return;
   }
-  const clampedX = Math.max(94, Math.min(window.innerWidth - 94, pt.x));
-  const clampedY = Math.max(118, Math.min(window.innerHeight - 230, pt.y));
+  const marginX = window.innerWidth <= 480 ? 102 : 112;
+  const clampedX = Math.max(marginX, Math.min(window.innerWidth - marginX, pt.x));
+  const clampedY = Math.max(182, Math.min(window.innerHeight - 236, pt.y));
   padRadialWheelEl.style.opacity = '1';
   padRadialWheelEl.style.transform = `translate3d(${Math.round(clampedX)}px, ${Math.round(clampedY)}px, 0)`;
 }
 
 function syncQuestGuidePill(): void {
-  if (!inBattle || engine.ended || engine.awaitingDraft) {
+  const blocked = !inBattle || engine.ended || engine.awaitingDraft ||
+    !dialogueBanner.classList.contains('hidden') ||
+    !padRadialWheelEl.classList.contains('hidden') ||
+    !padDrawerEl.classList.contains('hidden') ||
+    !expandDrawer.classList.contains('hidden') ||
+    !siegeReadyBanner.classList.contains('hidden');
+  if (blocked) {
     questGuidePillEl.classList.add('hidden');
     return;
   }
@@ -2287,7 +2317,7 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
 
   const statsEl = $<HTMLElement>('result-stats');
   statsEl.innerHTML = `
-    <div class="res-stat-box"><span>${victory ? '推进波次' : '坚守波次'}</span><strong>${waveProgress}${blitz ? '（速战破营）' : ''}</strong></div>
+    <div class="res-stat-box"><span>${victory ? '推进波次' : '坚守波次'}</span><strong>${waveProgress}${blitz ? ' · 速战' : ''}</strong></div>
     <div class="res-stat-box"><span>斩杀敌军</span><strong>${stats.enemiesSlain}</strong></div>
     <div class="res-stat-box"><span>拔除敌营</span><strong>${stats.campsDestroyed} / ${stats.totalCamps}</strong></div>
     <div class="res-stat-box"><span>作战耗时</span><strong>${Math.round(stats.elapsed)}s</strong></div>

@@ -970,7 +970,7 @@ export class War3DScene {
       inst.castShadow = true;
       inst.receiveShadow = true;
       list.forEach((p, idx) => {
-        pose.position.set(p.x, 0, p.z);
+        pose.position.set(p.x, p.y ?? 0, p.z);
         pose.rotation.set(0, p.yaw, 0);
         pose.scale.setScalar(p.scale);
         pose.updateMatrix();
@@ -1106,6 +1106,17 @@ export class War3DScene {
       model.rotation.y = -Math.PI / 2;
       model.scale.setScalar(2.62);
       model.position.y = 0;
+      // Lift dark armor PBR albedo/fill slightly so our Hero never reads as a black silhouette on mobile
+      model.traverse(node => {
+        if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
+          node.material = node.material.clone();
+          node.material.envMapIntensity = 1.65;
+          node.material.metalness = Math.min(node.material.metalness ?? 0.35, 0.36);
+          node.material.emissive.setHex(0x2a2016);
+          node.material.emissiveIntensity = 0.26;
+          node.material.needsUpdate = true;
+        }
+      });
     } else if (rig.horse) {
       const fallbackBounds = new THREE.Box3().setFromObject(fallback[0], true);
       const horseBounds = new THREE.Box3().setFromObject(rig.horse, true);
@@ -1133,6 +1144,16 @@ export class War3DScene {
       model.rotation.y = -Math.PI / 2;
       model.scale.setScalar(3.35);
       model.position.y = 0;
+      model.traverse(node => {
+        if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
+          node.material = node.material.clone();
+          node.material.envMapIntensity = 1.55;
+          node.material.metalness = Math.min(node.material.metalness ?? 0.35, 0.38);
+          node.material.emissive.setHex(0x321410);
+          node.material.emissiveIntensity = 0.28;
+          node.material.needsUpdate = true;
+        }
+      });
       if (rig.weaponAnchor) {
         const glaive = buildHeroWeapon('bronze_ge');
         glaive.scale.setScalar(0.36);

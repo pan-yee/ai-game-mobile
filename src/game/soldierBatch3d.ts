@@ -98,17 +98,19 @@ export class SoldierBatcher {
 
     const mat = sourceMat.clone();
     mat.color.setHex(0xffffff);
-    mat.envMapIntensity = 1.45;
-    mat.metalness = Math.min(mat.metalness ?? 0.35, 0.28);
-    mat.roughness = Math.min(mat.roughness ?? 0.75, 0.65);
+    mat.envMapIntensity = 1.65;
+    mat.metalness = Math.min(mat.metalness ?? 0.35, 0.22);
+    mat.roughness = Math.min(mat.roughness ?? 0.75, 0.62);
     mat.onBeforeCompile = shader => {
       shader.vertexShader = shader.vertexShader
         .replace('#include <color_pars_vertex>', `#include <color_pars_vertex>
           attribute vec2 soldierEffect;
           varying vec2 vSoldierEffect;
-          varying vec3 vFactionTint;`)
+          varying vec3 vFactionTint;
+          varying float vArmorHeight;`)
         .replace('#include <color_vertex>', `
           vSoldierEffect = soldierEffect;
+          vArmorHeight = clamp(position.y / 1.48, 0.0, 1.0);
           #ifdef USE_INSTANCING_COLOR
             vFactionTint = instanceColor;
           #else
@@ -117,15 +119,20 @@ export class SoldierBatcher {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>
           varying vec2 vSoldierEffect;
-          varying vec3 vFactionTint;`)
+          varying vec3 vFactionTint;
+          varying float vArmorHeight;`)
         .replace('#include <color_fragment>', `
           float dither = fract(dot(floor(gl_FragCoord.xy), vec2(0.75487766, 0.56984029)));
           if (dither > vSoldierEffect.y) discard;
-          vec3 liftTint = clamp(vFactionTint * 1.45 + vec3(0.28), 0.35, 1.35);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * liftTint, 0.34);
+          // Lift dark charcoal Qin armor texture so sculpted details never crush to black on mobile
+          vec3 liftedAlbedo = pow(max(diffuseColor.rgb, vec3(0.004)), vec3(0.58)) * 1.55 + vec3(0.09);
+          // Blend vivid faction surcoat/shoulder/helmet colors strongly on upper torso for instant ally vs enemy readability
+          float factionWeight = mix(0.36, 0.64, smoothstep(0.28, 0.85, vArmorHeight));
+          vec3 factionAccent = clamp(vFactionTint * 1.18 + vec3(0.10), 0.14, 1.35);
+          diffuseColor.rgb = mix(liftedAlbedo, liftedAlbedo * 0.42 + factionAccent * 0.78, factionWeight);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vSoldierEffect.x);`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += vec3(0.85) * vSoldierEffect.x;`);
+          totalEmissiveRadiance += vFactionTint * (0.14 + 0.10 * vArmorHeight) + vec3(0.045) + vec3(0.85) * vSoldierEffect.x;`);
     };
     mat.needsUpdate = true;
 

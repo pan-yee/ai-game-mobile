@@ -1404,7 +1404,11 @@ body,
   pointer-events: auto;
 }
 
-#app:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden), #guide-bar:not(.hidden)) #siege-ready-banner {
+#app:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden), #pad-radial-wheel:not(.hidden), #guide-bar:not(.hidden)) #siege-ready-banner {
+  display: none;
+}
+
+#screen-battle:has(#siege-ready-banner:not(.hidden), #cutin-banner:not(.hidden), #pad-radial-wheel:not(.hidden), #pad-drawer:not(.hidden)) .battle-toast {
   display: none;
 }
 
@@ -1724,7 +1728,7 @@ body,
 #screen-battle:has(#dialogue-banner:not(.hidden)) .battle-toast { display: none; }
 
 #dialogue-banner[data-tone="enemy"] { border-color: #c3825a; }
-#screen-battle:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden)) #dialogue-banner { visibility: hidden; }
+#screen-battle:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden), #pad-radial-wheel:not(.hidden)) #dialogue-banner { visibility: hidden; }
 
 #dialogue-advance {
   display: flex;
@@ -2727,7 +2731,7 @@ body,
     font-size: 11px;
   }
 
-  #screen-battle:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden)) #joystick-zone {
+  #screen-battle:has(#expand-drawer:not(.hidden), #pad-drawer:not(.hidden), #pad-radial-wheel:not(.hidden)) #joystick-zone {
     visibility: hidden;
   }
 }
@@ -2757,15 +2761,33 @@ body,
   }
 
   #hud-combo {
-    top: 176px;
-    right: 6px;
+    top: 174px;
+    right: 8px;
     left: auto;
-    padding: 4px 6px;
+    padding: 4px 9px;
     font-size: 11px;
-    max-width: 68px;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  }
+
+  .cutin-banner {
+    top: 102px;
+    left: 12px;
+    right: 92px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: linear-gradient(90deg, rgba(28, 12, 8, 0.78), rgba(148, 30, 20, 0.84), rgba(28, 12, 8, 0.78));
+    backdrop-filter: blur(6px);
+  }
+
+  .cutin-title {
+    font-size: 16px;
+    letter-spacing: 1px;
+    margin-top: 2px;
+  }
+
+  .cutin-sub {
+    font-size: 11px;
+    margin-top: 2px;
   }
 
   #guide-bar.in-battle { top: 108px; }
@@ -2774,18 +2796,31 @@ body,
   #siege-ready-banner {
     bottom: auto;
     left: 8px;
-    right: 82px;
+    right: 88px;
     width: auto;
     transform: none;
   }
 
   #siege-ready-banner {
-    top: 112px;
-    padding: 8px 10px;
-    font-size: 12px;
+    top: 104px;
+    padding: 7px 10px;
+    font-size: 11.5px;
+    background: linear-gradient(120deg, rgba(44, 30, 16, 0.84), rgba(22, 26, 18, 0.84));
+    backdrop-filter: blur(8px);
+    box-shadow: 0 6px 18px rgba(10, 14, 10, 0.35);
   }
 
-  .siege-ready-banner p { font-size: inherit; }
+  .siege-ready-banner p {
+    margin: 2px 0 6px;
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+
+  .siege-ready-actions button {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
 
   #expand-drawer,
   #pad-drawer {
@@ -3798,7 +3833,7 @@ body,
   margin-top: -31px;
   border-radius: 50%;
   border: 2px solid #ffd875;
-  background: linear-gradient(160deg, rgba(26, 46, 68, 0.95), rgba(14, 24, 38, 0.96));
+  background: linear-gradient(160deg, rgba(36, 46, 36, 0.95), rgba(18, 22, 18, 0.96));
   color: #fff6dc;
   display: flex;
   flex-direction: column;
@@ -3813,7 +3848,8 @@ body,
 
 .radial-wedge:hover:not(:disabled) {
   transform: scale(1.12);
-  border-color: #82e3ff;
+  border-color: #fff2b2;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55), 0 0 14px rgba(255, 224, 126, 0.55);
 }
 
 .radial-wedge:disabled {
@@ -3909,16 +3945,92 @@ body,
   margin-top: 10px;
 }
 
+.radial-pad-header {
+  position: absolute;
+  left: 0;
+  top: -138px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 12px;
+  border-radius: 999px;
+  background: rgba(20, 26, 20, 0.9);
+  border: 1.5px solid rgba(244, 204, 114, 0.8);
+  color: #fff4d6;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: auto;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+}
+
+.radial-close-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 224, 146, 0.45);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff4d6;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.result-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.result-cta-full {
+  width: 100% !important;
+  flex: none !important;
+}
+
+.result-actions-main {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.result-actions-utils {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.result-actions-utils .btn-secondary {
+  padding: 6px 10px;
+  font-size: 12px;
+  min-height: 34px;
+}
+
 /* Mobile Clean Breathing Layout */
 @media (max-width: 720px) {
   .quest-guide-pill {
     left: 10px;
-    bottom: 112px;
+    bottom: 118px;
     font-size: 12px;
     padding: 5px 12px 5px 6px;
   }
   .battle-hud-top {
-    background: linear-gradient(180deg, rgba(16, 28, 42, 0.62), rgba(16, 28, 42, 0.14));
+    background: linear-gradient(180deg, rgba(16, 22, 18, 0.56), rgba(16, 22, 18, 0.10));
     backdrop-filter: blur(6px);
+  }
+  .radial-wedge {
+    width: 56px;
+    height: 56px;
+    margin-left: -28px;
+    margin-top: -28px;
+  }
+  .radial-pad-header {
+    top: -126px;
+    font-size: 11px;
   }
 }

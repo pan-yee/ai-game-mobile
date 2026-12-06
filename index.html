@@ -588,16 +588,18 @@
           <p id="result-synergies" class="result-synergies hidden"></p>
           <textarea id="result-share-summary" class="result-share-summary hidden" aria-label="战报摘要" readonly></textarea>
           <div class="result-actions">
-            <button id="btn-result-leaderboard" class="btn-secondary hidden" type="button" aria-haspopup="dialog">🏆 全服榜</button>
-            <button id="btn-next-stage" class="btn-primary-hero hidden" type="button">🚩 挑战下一关</button>
-            <button id="btn-export-replay" class="btn-secondary" type="button">
-              📜 导出战报
-            </button>
-            <button id="btn-share-poster" class="btn-secondary hidden" type="button">🖼️ 生成战报海报</button>
-            <button id="btn-copy-poster" class="btn-secondary hidden" type="button">📋 复制战报摘要</button>
-            <button id="btn-copy-challenge" class="btn-secondary hidden" type="button">🤝 发起同局挑战</button>
-            <button id="btn-retry-battle" class="btn-primary-hero" type="button">⚔️ 再战本关</button>
-            <button id="btn-result-lobby" class="btn-secondary" type="button">返回主营</button>
+            <button id="btn-next-stage" class="btn-primary-hero result-cta-full hidden" type="button">🚩 挑战下一关</button>
+            <div class="result-actions-main">
+              <button id="btn-retry-battle" class="btn-primary-hero" type="button">⚔️ 再战本关</button>
+              <button id="btn-result-lobby" class="btn-secondary" type="button">返回主营</button>
+            </div>
+            <div class="result-actions-utils">
+              <button id="btn-result-leaderboard" class="btn-secondary hidden" type="button" aria-haspopup="dialog">🏆 全服榜</button>
+              <button id="btn-share-poster" class="btn-secondary hidden" type="button">🖼️ 战报海报</button>
+              <button id="btn-copy-poster" class="btn-secondary hidden" type="button">📋 复制摘要</button>
+              <button id="btn-copy-challenge" class="btn-secondary hidden" type="button">🤝 同局挑战</button>
+              <button id="btn-export-replay" class="btn-secondary" type="button">📜 导出战报</button>
+            </div>
           </div>
           <img id="poster-preview-img" class="hidden" alt="大捷战报预览" width="720" height="1080">
         </div>

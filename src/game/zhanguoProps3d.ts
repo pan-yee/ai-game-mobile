@@ -21,6 +21,7 @@ type XYZ = [number, number, number];
 
 export interface SculptedTreePlacement {
   x: number;
+  y?: number;
   z: number;
   scale: number;
   yaw: number;
@@ -1824,7 +1825,7 @@ function makeCliffRockShape(detail = 4) {
   }
   const nonIndexed = rockShape.toNonIndexed();
   rockShape.dispose();
-  return toCreasedNormals(nonIndexed, Math.PI * 0.28);
+  return toCreasedNormals(nonIndexed, Math.PI * 0.21);
 }
 
 let hillsideRockShape: THREE.BufferGeometry | undefined;
@@ -1846,12 +1847,9 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
   const snow = !ctx.storm && (ctx.snow || a === 'snow_pass');
   const [base, seam, rock, ledgeCap] = (ctx.storm ? [0x202d38, 0x384a58, 0x4b6070, 0x627785]
     : snow ? [0x3d4450, 0x5c6878, 0x7b8899, 0xe2eef7]
-    : a === 'coast' ? [0x4b4238, 0x736656, 0x9c896d, 0x68805d]
-    : a === 'maling' ? [0x4a3d32, 0x72604b, 0x968062, 0x5b764d]
-    : [0x4c473b, 0x786852, 0xa48e6e, 0x5c734b]).map(color => new THREE.Color(color));
-  const pineColors = ctx.storm ? [0x153a31, 0x235144]
-    : snow ? [0x2d4843, 0x3e5c55]
-    : [0x2c472f, 0x405d3a];
+    : a === 'coast' ? [0x544b40, 0x7c6f5e, 0xa89478, 0x6c875e]
+    : a === 'maling' ? [0x544639, 0x7e6a54, 0xa58d6d, 0x648054]
+    : [0x595245, 0x86755e, 0xb39c7b, 0x6a8655]).map(color => new THREE.Color(color));
   cliffRockShape ??= makeCliffRockShape();
   const rockShape = cliffRockShape;
   const ray = new THREE.Raycaster();
@@ -1868,12 +1866,16 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
     for (let i = 0; i < 7; i++) {
       const angle = (sector + i / 7) * Math.PI / 3;
       if (a === 'coast' && Math.cos(angle) < 0.18) continue;
-      const radius = (a === 'hangu' ? 26 : 27.5) + ctx.rand() * 5;
+      // Keep southern foreground ridges lower & slightly further out so portrait mobile camera sees a clean river & valley edge
+      const southForeground = Math.sin(angle) > 0.32;
+      const radius = (a === 'hangu' ? 26 : 27.5) + (southForeground ? 3.8 : 0) + ctx.rand() * 5;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
-      const width = 5 + ctx.rand() * 4;
+      const width = (southForeground ? 4.4 : 5) + ctx.rand() * (southForeground ? 2.6 : 4);
       if (!landmark(ctx, x, z, width * 0.56)) continue;
-      const height = (a === 'coast' ? 3.4 : 7) + ctx.rand() * 6;
+      const height = southForeground
+        ? 2.8 + ctx.rand() * 2.1
+        : (a === 'coast' ? 3.4 : 7) + ctx.rand() * 6;
       const shadow = contactShadow(width * 1.65, width * 1.4);
       shadow.position.set(x, 0.034, z);
       rocks.add(shadow);
@@ -1922,8 +1924,8 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
         geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       }
-      // Scatter miniature gnarled pines on upper ledges & crag shoulders for unmistakable mountain scale
-      if (i % 2 === 0 && height > 4.2) {
+      // Place unified Tripo PBR sculpted pines on background cliff ledges (never tiny dark procedural blobs in foreground!)
+      if (!southForeground && i % 2 === 0 && height > 4.2 && ctx.treePlacements) {
         cliffMeshes.forEach(mesh => mesh.updateMatrixWorld(true));
         for (let p = 0; p < 2; p++) {
           const offsetSide = (p === 0 ? -1 : 1) * width * (0.22 + ctx.rand() * 0.16);
@@ -1931,17 +1933,15 @@ function cliffs(g: THREE.Group, a: VisualArchetype, ctx: TerrainBuildContext) {
           const pz = z - radialZ * (width * (0.18 + p * 0.16)) + radialX * offsetSide;
           ray.set(new THREE.Vector3(px, height * 1.6, pz), new THREE.Vector3(0, -1, 0));
           const hit = ray.intersectObjects(cliffMeshes)[0];
-          if (!hit || hit.point.y < 1.1) continue;
-          const s = 0.48 + ctx.rand() * 0.32;
-          beam(cliffFoliage, wood, [px, hit.point.y - 0.18, pz], [px - radialX * 0.18, hit.point.y + s * 0.95, pz - radialZ * 0.18], s * 0.17, true);
-          part(cliffFoliage, rockGeo, canopyMaterial(pineColors[p % pineColors.length]),
-            px - radialX * 0.2, hit.point.y + s * 0.95, pz - radialZ * 0.2, s * 1.35, s * 0.56, s * 1.25, 0, angle + p);
-          part(cliffFoliage, rockGeo, canopyMaterial(pineColors[(p + 1) % pineColors.length]),
-            px - radialX * 0.14, hit.point.y + s * 1.32, pz - radialZ * 0.14, s * 0.92, s * 0.44, s * 0.88, 0, angle - p);
-          if (snow) {
-            part(cliffFoliage, rockGeo, canopyMaterial(0xe2ecf4),
-              px - radialX * 0.15, hit.point.y + s * 1.48, pz - radialZ * 0.15, s * 0.78, s * 0.22, s * 0.74);
-          }
+          if (!hit || hit.point.y < 1.3) continue;
+          ctx.treePlacements.push({
+            x: px,
+            y: hit.point.y - 0.16,
+            z: pz,
+            scale: 0.48 + ctx.rand() * 0.28,
+            yaw: angle + p * 2.1,
+            variant: p % 2 === 0 ? 'pine' : 'cypress'
+          });
         }
       }
       if (a === 'hangu' && i % 3 === 0) {
