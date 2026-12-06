@@ -2127,10 +2127,21 @@ function streamBanks(g: THREE.Group, ctx: TerrainBuildContext, { axis, width, ic
     const k = Math.floor(ctx.rand() * (axis.length - 1));
     const t = ctx.rand();
     const x = THREE.MathUtils.lerp(axis[k].x, axis[k + 1].x, t);
-    const z = THREE.MathUtils.lerp(axis[k].z, axis[k + 1].z, t) + (ctx.rand() < 0.5 ? -1 : 1) * (width * 0.49 + ctx.rand() * 0.74);
+    const side = ctx.rand() < 0.5 ? -1 : 1;
+    const z = THREE.MathUtils.lerp(axis[k].z, axis[k + 1].z, t) + side * (width * 0.49 + ctx.rand() * 0.74);
     if (!landmark(ctx, x, z, 0.25)) continue;
-    const scale = 0.14 + ctx.rand() * 0.38;
-    part(g, rockGeo, ice ? 0xd3e1e8 : i % 2 ? 0x9d9988 : 0x6e7979, x, 0.04, z, scale, scale * 0.54, scale * 0.91, 0, t * 7).castShadow = false;
+    const scale = 0.16 + ctx.rand() * 0.42;
+    part(g, rockGeo, ice ? 0xd3e1e8 : i % 2 ? 0x8f8b7a : 0x646f6e, x, 0.04, z, scale, scale * 0.52, scale * 0.91, 0, t * 7).castShadow = false;
+    // Organic riverbank reed & sedge tufts break up the straight canal edge in non-winter scenes
+    if (!ice && i % 4 === 0) {
+      const reedH = 0.36 + ctx.rand() * 0.32;
+      for (let b = 0; b < 3; b++) {
+        const ox = (ctx.rand() - 0.5) * 0.28;
+        const oz = (ctx.rand() - 0.5) * 0.24;
+        part(g, taperGeo, b % 2 ? 0x4e7a43 : 0x6b9252, x + ox, reedH * 0.45, z + oz,
+          0.07, reedH, 0.07, (ctx.rand() - 0.5) * 0.24, t * 5 + b, (ctx.rand() - 0.5) * 0.24).castShadow = false;
+      }
+    }
   }
 }
 

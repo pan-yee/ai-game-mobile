@@ -2940,7 +2940,7 @@ export class War3DEngine {
     if (!this.siegeReadyNotified && !this.siegePromptDismissed && this.getFortressReadiness().isRockSolid) {
       this.siegeReadyNotified = true;
     }
-    if (this.autoBattle && this.autoUpgrade) {
+    if (this.autoBattle && this.autoUpgrade && !this.preBattleBriefingHold) {
       this.autoUpgradeCd -= dt;
       if (this.autoUpgradeCd <= 0) {
         this.autoUpgradeCd = 1.75;
@@ -3141,7 +3141,7 @@ export class War3DEngine {
       if (this.manualOverrideTimer > 0) {
         this.manualOverrideTimer = Math.max(0, this.manualOverrideTimer - dt);
       }
-      if (this.autoBattle && this.manualOverrideTimer <= 0) {
+      if (this.autoBattle && this.manualOverrideTimer <= 0 && !this.preBattleBriefingHold) {
         const siegeTarget = this.ledSiege && this.counterAttackMode ? this.nearestEnemyCity(this.hero.x, this.hero.z) : undefined;
         if (siegeTarget) {
           this.autoDecisionCd -= dt;
@@ -4471,7 +4471,8 @@ export class War3DEngine {
     const atkScale = (1 + (this.wave - 1) * 0.12) * this.stage.enemyAtkScale * screeningForce;
 
     const st = ENEMY_ARCHETYPES[archetype];
-    const hp = Math.round(st.hp * scale * (supplyConvoy ? 1.45 : 1));
+    const bossStage1Boost = this.mode === 'campaign' && this.stage.id === 1 && archetype === 'boss' ? 1.65 : 1;
+    const hp = Math.round(st.hp * scale * bossStage1Boost * (supplyConvoy ? 1.45 : 1));
     const speed = Math.round(st.speed * (supplyConvoy ? 0.47 : 1) * (this.endlessMutator === 'swift_steeds' ? 1.22 : 1));
     const id = this.nextId++;
     const entityId = `ws_e_${id}`;

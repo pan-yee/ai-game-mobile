@@ -380,7 +380,21 @@ const engine = new War3DEngine(meta, {
     saveMeta(meta);
     spotlightTrapUsed = true;
     syncSpotlight();
+    engine.shake = Math.max(engine.shake, 0.85);
+    scene3d?.triggerHitstop(0.06);
+    if (engine.stageTrap?.id === 'hangu_boulders') {
+      showCutIn('函谷绝杀', '🪨 高崖滚石 · 雷霆万钧！', '巨石滚落险隘，重创来犯先头部队！');
+    } else if (engine.stageTrap) {
+      showCutIn('地利破敌', `${engine.stageTrap.label} · 发动！`, '借地利奇谋重创来犯敌军！');
+    }
     sendTelemetry(meta, 'stage_trap', engine.stage.id, { trap: engine.stageTrap?.id });
+  },
+  onBossSpawn: (bossName, maxHp) => {
+    const liveBoss = engine.enemies.find(e => e.archetype === 'boss');
+    if (liveBoss) scene3d?.focusCinematic(liveBoss.x, liveBoss.z);
+    engine.shake = Math.max(engine.shake, 0.72);
+    scene3d?.triggerHitstop(0.085);
+    showCutIn('敌将临阵', `⚔️ ${bossName} · 兵临城下`, `敌军统帅率部压境（生命 ${maxHp}）· 速放滚石与计策迎敌！`);
   },
   onCampCollapse: (x, z) => scene3d?.focusCinematic(x, z),
   onCombatFeedback: (x, z, label) => scene3d?.spawnCombatFeedback(x, z, label),
@@ -512,12 +526,17 @@ function ensureScene3D(Scene: typeof War3DScene): War3DScene {
         engine.selectedPadId = padId;
         if (padId) {
           controlsHintEl.classList.add('hidden');
-          renderPadDrawer();
-        } else {
-          padDrawerEl.classList.add('hidden');
         }
+        renderPadDrawer();
       },
       onGroundTap: (wx, wz) => {
+        // First tap outside closes open build wheel / upgrade card cleanly without accidentally issuing a rally order
+        if (engine.selectedPadId) {
+          engine.selectedPadId = null;
+          standingSelection = false;
+          renderPadDrawer();
+          return;
+        }
         engine.issueManualGroundOrder(wx, wz);
         controlsHintEl.classList.add('hidden');
       },
@@ -537,7 +556,9 @@ function showToast(tag: string, msg: string): void {
     !padRadialWheelEl.classList.contains('hidden') ||
     !padDrawerEl.classList.contains('hidden') ||
     !expandDrawer.classList.contains('hidden') ||
-    !siegeReadyBanner.classList.contains('hidden')
+    !siegeReadyBanner.classList.contains('hidden') ||
+    !spotlight.classList.contains('hidden') ||
+    !cutinBannerEl.classList.contains('hidden')
   ) return;
   toastTagEl.textContent = tag;
   toastMsgEl.textContent = msg;
@@ -1277,7 +1298,18 @@ function renderPadDrawer(): void {
     : `${pad.name}（空地基）`;
   padDrawerTitle.textContent = curTitle;
 
-  if (pad.elevation >= 3) {
+  const roleTags: Record<PadBuildingKind, string> = {
+    crossbow: '速射点杀 · 压制轻骑',
+    ballista: '穿甲重弩 · 远程斩将',
+    catapult: '破甲溅射 · 克制重甲冲车',
+    beacon: '烈焰灼烧 · 范围削血',
+    flamethrower: '猛火油柜 · 爆燃阻敌',
+    barracks: '步卒阻敌 · 延缓推进',
+    farm: '屯田生金 · 持续增税'
+  };
+  if (pad.kind) {
+    padDrawerElev.textContent = `${elevShort} · ${roleTags[pad.kind]}`;
+  } else if (pad.elevation >= 3) {
     padDrawerElev.textContent = `⛰️ 高地 · 射程+28% 伤害+30%`;
   } else if (pad.elevation === 2) {
     padDrawerElev.textContent = `🧱 高台 · 射程+14% 伤害+15%`;
@@ -1335,7 +1367,7 @@ function renderPadDrawer(): void {
       btn.addEventListener('click', doBuild);
       radialItems.push({
         icon: cfg.icon,
-        label: pad.kind ? `升Lv.${pad.level + 1}` : cfg.shortName.slice(0, 3),
+        label: pad.kind ? `升Lv.${pad.level + 1}` : cfg.shortName,
         cost: `${cost}🪙`,
         disabled: !canAfford,
         cls: pad.kind ? 'upgrade' : '',
@@ -1349,8 +1381,8 @@ function renderPadDrawer(): void {
     const demolish = document.createElement('button');
     demolish.id = 'btn-demolish-pad';
     demolish.type = 'button';
-    demolish.className = 'pad-build-btn';
-    demolish.textContent = `♻️ 拆除返还 ${refund}🪙`;
+    demolish.className = 'pad-build-btn pad-demolish-btn';
+    demolish.innerHTML = `<div class="pb-top"><span>♻️ 拆除返还</span><span class="pb-cost">+${refund} 🪙</span></div>`;
     demolish.disabled = engine.ended || engine.paused || engine.awaitingDraft;
     const doDemolish = () => purchaseClick(`pad:${pad.id}`, () => demolishPad(pad.id));
     demolish.addEventListener('click', doDemolish);
@@ -2308,8 +2340,16 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
     : `${waveProgress} · 已获和氏璧 +${rewardJade}，速往变法科技馆强军再战！`;
 
   const nextStageBtn = $<HTMLButtonElement>('btn-next-stage');
+  const retryBtn = $<HTMLButtonElement>('btn-retry-battle');
   const hasNext = victory && engine.levelId < TOTAL_CAMPAIGN_STAGES;
   nextStageBtn.classList.toggle('hidden', !hasNext);
+  retryBtn.classList.toggle('btn-primary-hero', !hasNext);
+  retryBtn.classList.toggle('btn-secondary', hasNext);
+  const sealEl = document.getElementById('result-victory-seal');
+  if (sealEl) {
+    sealEl.textContent = victory ? '大捷' : '血战';
+    sealEl.classList.toggle('defeat', !victory);
+  }
   if (hasNext) {
     const nxt = getCampaignStage(engine.levelId + 1);
     nextStageBtn.textContent = `🚩 挑战第 ${nxt.id} 关 · ${nxt.name}`;
@@ -2317,13 +2357,13 @@ function openResultModal(victory: boolean, stats: Battle3DStats, rewardJade: num
 
   const statsEl = $<HTMLElement>('result-stats');
   statsEl.innerHTML = `
+    <div class="res-stat-box res-stat-hero"><span>和氏璧奖赏</span><strong>+${rewardJade} 🪙</strong></div>
     <div class="res-stat-box"><span>${victory ? '推进波次' : '坚守波次'}</span><strong>${waveProgress}${blitz ? ' · 速战' : ''}</strong></div>
     <div class="res-stat-box"><span>斩杀敌军</span><strong>${stats.enemiesSlain}</strong></div>
     <div class="res-stat-box"><span>拔除敌营</span><strong>${stats.campsDestroyed} / ${stats.totalCamps}</strong></div>
     <div class="res-stat-box"><span>作战耗时</span><strong>${Math.round(stats.elapsed)}s</strong></div>
     <div class="res-stat-box"><span>施展计策</span><strong>${stats.stratagemsUsed} 次</strong></div>
     <div class="res-stat-box"><span>习得典故</span><strong>${stats.allusionsPicked} 项</strong></div>
-    <div class="res-stat-box"><span>和氏璧奖赏</span><strong>+${rewardJade} 🪙</strong></div>
   `;
   const fusions = WAR_SYNERGIES.filter(entry => engine.activeSynergies.has(entry.id));
   const resultSynergies = $('result-synergies');

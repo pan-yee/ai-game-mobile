@@ -333,7 +333,8 @@ interface FloatPopup {
 
 const CHAPTER_LOOKS = [
   // Ch.1 Spring Valley (70/25/5 calm sunlit sage meadow + crisp translucent cool sky-jade shadows)
-  { fog: '#dceaf6', sun: '#fff1d8', key: 2.32, sky: '#a8d3f8', fill: 1.72, ground: '#6d8a96', meadow: '#a8be82', forest: '#7f9868', plaza: '#f1e4c9', road: '#e3d6bc', weather: 'motes', particle: '#ffe5a7', size: 0.16 },
+  // Ch1 Spring Valley: warm weathered Qin slate-limestone plaza (~18% calmer luminance so troops & gold pop cleanly) + sky-tinted translucent shadows
+  { fog: '#dceaf6', sun: '#fff1d8', key: 2.30, sky: '#a8d3f8', fill: 1.66, ground: '#6d8a96', meadow: '#9fb67a', forest: '#789162', plaza: '#c9bfae', road: '#b8ae9c', weather: 'motes', particle: '#ffe5a7', size: 0.16 },
   // Ch.2 Autumn Harvest (warm ochre meadow + soft plum-indigo shadows)
   { fog: '#e2d5c4', sun: '#fff0d8', key: 2.42, sky: '#a8c2e4', fill: 1.54, ground: '#6b6f84', meadow: '#b6a77c', forest: '#8c765d', plaza: '#e6cfb6', road: '#d8c2a8', weather: 'leaves', particle: '#ed9b42', size: 0.34 },
   // Ch.3 Winter Pass (clean crisp snow + translucent lavender-blue shadows)
@@ -3206,7 +3207,7 @@ export class War3DScene {
         const feasting = this.engine.armyFeastTimer > 0;
         const liMuAura = this.engine.generalId === 'limu' && a.unitClass === 'cavalry' &&
           Math.hypot(a.x - this.engine.hero.x, a.z - this.engine.hero.z) <= 9.5;
-        this.addRegularSoldier(a.unitClass, feasting || a.isElite ? 0xa17c42 : liMuAura ? 0x5598aa : 0x456871, a);
+        this.addRegularSoldier(a.unitClass, feasting || a.isElite ? 0x9c3224 : liMuAura ? 0x26748e : 0x1e5682, a);
         continue;
       }
       alive.add(a.id);
