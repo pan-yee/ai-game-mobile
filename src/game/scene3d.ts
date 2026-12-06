@@ -2953,7 +2953,7 @@ export class War3DScene {
             const isMax = pad.level >= 3;
             this.spawnPopup(
               pad.x, vis.hillH + 3.85, pad.z,
-              isMax ? `👑 满级 · ${PAD_CONFIGS[pad.kind].shortName}` : `🏯 ${PAD_CONFIGS[pad.kind].shortName} Lv.${pad.level}`,
+              isMax ? `✦ 满级 · ${PAD_CONFIGS[pad.kind].shortName}` : `◆ ${PAD_CONFIGS[pad.kind].shortName} Lv.${pad.level}`,
               'build'
             );
             this.spawnHitSparks(pad.x, vis.hillH + 1.8, pad.z, isMax ? 0xffe46b : 0xffc660, isMax ? 10 : 4);
@@ -3984,6 +3984,8 @@ export class War3DScene {
         this.scene.add(mesh);
         if (v.kind === 'explosion' && v.radius >= 2.2) {
           this.spawnScorchMark(v.x, v.z, Math.min(3.8, v.radius * 0.95));
+          this.spawnHitSparks(v.x, 0.72, v.z, 0xff8a30, 6);
+          this.spawnHitSparks(v.x, 0.92, v.z, 0xffe478, 4);
         }
       }
       const remaining = 1 - Math.max(0, prog);

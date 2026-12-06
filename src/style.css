@@ -4521,3 +4521,37 @@ body,
   height: 17px;
   margin: 0 2px;
 }
+
+/* Wave 10: Crisp zero-clip Hero Ultimate card layout & aligned dock-top-row SVG buttons */
+.hero-ult-btn {
+  padding: 4px 5px 5px;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.hero-ult-btn .sb-svg-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.hero-ult-btn .sb-name {
+  line-height: 1.15;
+}
+
+.hero-ult-btn.ready .ult-bar-track {
+  display: none;
+}
+
+#ult-pct {
+  line-height: 1.1;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fff3c4;
+}
+
+.dock-top-row :is(#btn-quick-build, #btn-grand-siege) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}

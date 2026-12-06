@@ -189,6 +189,8 @@ function renderHeroUltIconHtml(generalId: GeneralId): string {
   </svg>`;
 }
 
+const SIEGE_BANNER_SVG = `<svg class="pad-svg-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M8 4.5V23.5" stroke="#ffe082" stroke-width="2.2" stroke-linecap="round"/><path d="M9.5 6H21.5L18.5 10.5L21.5 15H9.5V6Z" fill="#c9362b" stroke="#ffd878" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+
 function renderPadIconHtml(kind: PadBuildingKind): string {
   switch (kind) {
     case 'crossbow':
@@ -1854,7 +1856,7 @@ function syncBattleHud(): void {
   const ragePct = Math.round(engine.heroRage);
   const ultReady = ragePct >= 100 && !engine.ended;
   ultBarFillEl.style.width = `${ragePct}%`;
-  ultPctEl.textContent = ultReady ? '🔥 就绪!' : `${ragePct}%`;
+  ultPctEl.textContent = ultReady ? '✦ 就绪!' : `${ragePct}%`;
   btnHeroUlt.disabled = !ultReady;
   btnHeroUlt.classList.toggle('ready', ultReady);
 
@@ -1955,9 +1957,13 @@ function syncBattleHud(): void {
   siegeButton.disabled = !siegeCapBlocked && !siegeReady;
   siegeButton.classList.toggle('warn', siegeCapBlocked);
   siegeButton.classList.toggle('ready', siegeReady);
-  siegeButton.textContent = siegeCapBlocked ? '🪖 兵满·先扩城'
-    : engine.grandSiegeCd > 0 ? `⚑ 攻城 ${Math.ceil(engine.grandSiegeCd)}s`
-      : `⚑ 攻城大军 · ${GRAND_SIEGE_COST}🪙`;
+  const siegeLabel = siegeCapBlocked ? '兵满·先扩城'
+    : engine.grandSiegeCd > 0 ? `攻城 ${Math.ceil(engine.grandSiegeCd)}s`
+      : `攻城大军 · ${GRAND_SIEGE_COST}🪙`;
+  if (siegeButton.dataset.prev !== siegeLabel) {
+    siegeButton.dataset.prev = siegeLabel;
+    siegeButton.innerHTML = `<span class="qb-svg-inline">${SIEGE_BANNER_SVG}</span>${siegeLabel}`;
+  }
 
   // Stratagem cooldowns, affordability & tactical moment pulse
   const liveEnemyPressure = engine.activeBoss !== null || engine.enemies.filter(e => e.hp > 0 && e.charmTimer <= 0).length >= 4;
