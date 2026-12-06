@@ -37,6 +37,9 @@ export function normalizeSettings(value: unknown): GameSettings {
 }
 
 export interface MetaProgress {
+  playerId: string;
+  nickname: string;
+  stageOneSpotlightSkipped: boolean;
   settings: GameSettings;
   equippedWeapon: HeroWeaponId;
   weaponCustomized?: boolean;
@@ -202,6 +205,9 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
 const STORAGE_KEY = 'zhanguo_3d_wardspire_meta_v3';
 
 export const DEFAULT_META: MetaProgress = {
+  playerId: '',
+  nickname: '',
+  stageOneSpotlightSkipped: false,
   settings: { ...DEFAULT_SETTINGS },
   equippedWeapon: 'goujian_sword',
   jade: 150,
@@ -354,6 +360,9 @@ export function loadMeta(): MetaProgress {
         ? (parsed.equippedStratagems as [string, string, string])
         : ([...DEFAULT_LOADOUT_IDS] as [string, string, string]);
     const loaded: MetaProgress = {
+      playerId: typeof parsed.playerId === 'string' && /^[a-f0-9-]{32,36}$/i.test(parsed.playerId) ? parsed.playerId : '',
+      nickname: typeof parsed.nickname === 'string' ? parsed.nickname.trim().slice(0, 20) : '',
+      stageOneSpotlightSkipped: parsed.stageOneSpotlightSkipped === true,
       settings: normalizeSettings(parsed.settings),
       equippedWeapon: isHeroWeaponId(parsed.equippedWeapon) ? parsed.equippedWeapon : DEFAULT_META.equippedWeapon,
       weaponCustomized: isHeroWeaponId(parsed.equippedWeapon) && parsed.weaponCustomized === true,

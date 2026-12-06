@@ -11,7 +11,7 @@
     <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <title>战国烽火录 3D · 三十六计百典守城</title>
-    <link rel="preload" as="image" href="./assets/hero-banner.webp?v=3.1.0" />
+    <link rel="preload" as="image" href="./assets/hero-banner.webp?v=3.2.0" />
   </head>
   <body>
     <div id="app">
@@ -31,6 +31,7 @@
               策马巡城 · 高台塔防 · 全军反推敌营 · 融合《三十六计》与《春秋战国百大典故》
             </p>
             <div class="meta-bar meta-primary">
+              <button id="btn-lobby-leaderboard" class="meta-chip" type="button" aria-haspopup="dialog">🏆 全服榜</button>
               <button id="btn-open-ranks" class="meta-chip rank-plaque" type="button" aria-controls="modal-ranks">🎖️ 公士</button>
               <div class="meta-chip power">⚔️ 战力 <strong id="meta-power">1060</strong></div>
               <div class="meta-chip">🪙 和氏璧 <strong id="meta-jade">150</strong></div>
@@ -199,6 +200,10 @@
               </div>
             </div>
           </header>
+          <div id="action-spotlight" class="action-spotlight hidden">
+            <span id="action-spotlight-text" aria-live="polite"></span>
+            <button id="action-spotlight-dismiss" type="button" aria-label="跳过战斗指引">✕</button>
+          </div>
         </div>
         <section id="siege-ready-banner" class="siege-ready-banner hidden" aria-label="攻城诏令">
           <strong>攻城诏令</strong>
@@ -361,7 +366,7 @@
             <button id="btn-armory-pop" class="btn-mini-pill" type="button" aria-controls="armory-popover" aria-expanded="false">🎒 军备</button>
           </div>
           <div class="dock-bottom-row">
-            <button id="btn-hero-ult" class="hero-ult-btn" type="button" title="快捷键 Q 施放主公无双大招">
+            <button id="btn-ult" class="hero-ult-btn" type="button" title="快捷键 Q 施放主公无双大招">
               <span class="sb-key">Q</span>
               <span id="ult-icon" class="sb-icon">🩸</span>
               <span id="ult-name" class="sb-name">长平杀阵</span>
@@ -493,7 +498,7 @@
             <label>伤害数字 <input type="checkbox" id="showDamageNumbers"></label>
             <label>记住作战模式 <input type="checkbox" id="rememberBattleMode"></label>
           </details>
-          <footer class="settings-footer"><span>v3.1.0</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
+          <footer class="settings-footer"><span>v3.2.0</span><a href="./credits.txt" target="_blank" rel="noopener">第三方鸣谢与许可</a></footer>
         </div>
       </div>
       <div id="modal-save-transfer" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-transfer-title">
@@ -502,6 +507,13 @@
             <h2 id="save-transfer-title">💾 跨设备存档</h2>
             <button class="modal-close" data-close-modal="modal-save-transfer" type="button" aria-label="关闭">✕</button>
           </div>
+          <label for="cloud-player-id">云存档编号（换设备时填写原编号）</label>
+          <input id="cloud-player-id" spellcheck="false" autocapitalize="off" maxlength="36" autocomplete="off">
+          <div class="result-actions">
+            <button id="btn-cloud-backup" class="btn-secondary" type="button">☁️ 云端备份</button>
+            <button id="btn-cloud-restore" class="btn-secondary" type="button">☁️ 云端恢复</button>
+          </div>
+          <p id="cloud-save-status" role="status"></p>
           <label for="save-transfer-code">粘贴要恢复的存档码。导入会替换当前存档。</label>
           <textarea id="save-transfer-code" rows="5" spellcheck="false" autocapitalize="off" maxlength="65536"></textarea>
           <div class="result-actions">
@@ -511,6 +523,29 @@
         </div>
       </div>
 
+      <dialog id="leaderboard-modal" aria-labelledby="leaderboard-title">
+        <div class="modal-header">
+          <h2 id="leaderboard-title">🏆 全服榜单</h2>
+          <form method="dialog"><button class="modal-close" type="submit" aria-label="关闭">✕</button></form>
+        </div>
+        <div class="leaderboard-tabs" role="group" aria-label="榜单">
+          <button class="btn-secondary" type="button" data-board="stages1to3" aria-pressed="true">前三关三星榜</button>
+          <button class="btn-secondary" type="button" data-board="endless" aria-pressed="false">无尽斩将榜</button>
+        </div>
+        <div class="leaderboard-profile">
+          <label for="leaderboard-nickname">主公名号</label>
+          <input id="leaderboard-nickname" maxlength="20" autocomplete="off">
+          <button id="btn-leaderboard-refresh" class="btn-secondary" type="button">刷新</button>
+        </div>
+        <p id="leaderboard-status" role="status"></p>
+        <div class="leaderboard-results" tabindex="0" aria-label="排名">
+          <table>
+            <thead><tr><th scope="col">名次</th><th scope="col">主公</th><th scope="col">得分</th><th scope="col">星数</th><th scope="col">用时</th></tr></thead>
+            <tbody id="leaderboard-entries"></tbody>
+          </table>
+        </div>
+      </dialog>
+
       <div id="modal-result" class="modal-overlay hidden">
         <div class="modal-card result-card">
           <div class="result-banner" id="result-banner">大捷 · 荡平六国敌营</div>
@@ -518,6 +553,7 @@
           <blockquote id="result-narrative-quote" class="hidden"></blockquote>
           <div id="result-stats" class="result-stats"></div>
           <div class="result-actions">
+            <button id="btn-result-leaderboard" class="btn-secondary hidden" type="button" aria-haspopup="dialog">🏆 全服榜</button>
             <button id="btn-next-stage" class="btn-primary-hero hidden" type="button">🚩 挑战下一关</button>
             <button id="btn-export-replay" class="btn-secondary" type="button">
               📜 导出战报

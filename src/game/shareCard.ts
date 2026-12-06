@@ -149,6 +149,10 @@ function isCount(value: unknown, max = Number.MAX_SAFE_INTEGER): value is number
 
 function validSaveField(key: string, value: unknown, fallback: unknown): boolean {
   switch (key) {
+    case 'playerId':
+      return typeof value === 'string' && (value === '' || /^[a-f0-9-]{32,36}$/i.test(value));
+    case 'nickname':
+      return typeof value === 'string' && value.length <= 20;
     case 'equippedWeapon':
       return isHeroWeaponId(value);
     case 'graphicsQuality':

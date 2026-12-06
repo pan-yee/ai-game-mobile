@@ -1,0 +1,132 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildWarringUnit, clearScenePropGroup } from './zhanguoProps3d';
+import type { AllyUnitClass, EnemyArchetype } from './war3dEngine';
+
+type UnitKind = AllyUnitClass | EnemyArchetype;
+const FACTION_MARKER = 0xff00ff;
+const marker = new THREE.Color(FACTION_MARKER);
+
+export function isRegularSoldier(kind: UnitKind): boolean {
+  return kind !== 'boss' && kind !== 'ram' && kind !== 'chariot' &&
+    kind !== 'siege_ram' && kind !== 'siege_tower';
+}
+
+function createSoldierGeometry(kind: UnitKind): THREE.BufferGeometry {
+  const { root } = buildWarringUnit(kind, FACTION_MARKER, '', false);
+  root.updateMatrixWorld(true);
+  const parts: THREE.BufferGeometry[] = [];
+  root.traverse(part => {
+    if (!(part instanceof THREE.Mesh) || !(part.material instanceof THREE.MeshStandardMaterial)) return;
+    const source = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
+    source.applyMatrix4(part.matrixWorld);
+    const positions = source.getAttribute('position');
+    const sourceColors = part.material.vertexColors ? source.getAttribute('color') : undefined;
+    const vertexColor = new THREE.Color();
+    const colors = new Float32Array(positions.count * 3);
+    const faction = new Float32Array(positions.count);
+    for (let i = 0; i < positions.count; i++) {
+      if (sourceColors) vertexColor.setRGB(sourceColors.getX(i), sourceColors.getY(i), sourceColors.getZ(i));
+      else vertexColor.copy(part.material.color);
+      if (vertexColor.equals(marker)) {
+        faction[i] = 1;
+        vertexColor.setRGB(1, 1, 1);
+      }
+      vertexColor.toArray(colors, i * 3);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', positions);
+    geometry.setAttribute('normal', source.getAttribute('normal'));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('factionMask', new THREE.BufferAttribute(faction, 1));
+    parts.push(geometry);
+  });
+  const merged = mergeGeometries(parts)!;
+  for (const part of parts) part.dispose();
+  clearScenePropGroup(root);
+  return merged;
+}
+
+function createMaterial(): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.86, vertexColors: true });
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <color_pars_vertex>', `#include <color_pars_vertex>
+        attribute float factionMask;
+        attribute vec2 soldierEffect;
+        varying vec2 vSoldierEffect;`)
+      .replace('#include <color_vertex>', `vColor = mix(color, instanceColor, factionMask);
+        vSoldierEffect = soldierEffect;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>
+        varying vec2 vSoldierEffect;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float dither = fract(dot(floor(gl_FragCoord.xy), vec2(0.75487766, 0.56984029)));
+        if (dither > vSoldierEffect.y) discard;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vSoldierEffect.x);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += vec3(0.9) * vSoldierEffect.x;`);
+  };
+  return material;
+}
+
+export class SoldierBatcher {
+  private readonly batches = new Map<UnitKind, THREE.InstancedMesh>();
+  private readonly material = createMaterial();
+  private readonly tint = new THREE.Color();
+  private readonly root = new THREE.Object3D();
+  count = 0;
+
+  constructor(private readonly scene: THREE.Scene) {}
+
+  begin(): void {
+    this.count = 0;
+    for (const mesh of this.batches.values()) mesh.count = 0;
+  }
+
+  add(kind: UnitKind, color: number, x: number, y: number, z: number, yaw: number, flash: number, fade = 1, topple = 0): void {
+    let mesh = this.batches.get(kind);
+    if (!mesh || mesh.count === mesh.instanceMatrix.count) {
+      const geometry = mesh ? mesh.geometry.clone() : createSoldierGeometry(kind);
+      const capacity = mesh ? mesh.instanceMatrix.count * 2 : 32;
+      const larger = new THREE.InstancedMesh(geometry, this.material, capacity);
+      const effect = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(THREE.DynamicDrawUsage);
+      larger.setColorAt(0, this.tint);
+      larger.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+      if (mesh) {
+        (larger.instanceMatrix.array as Float32Array).set(mesh.instanceMatrix.array);
+        (larger.instanceColor!.array as Float32Array).set(mesh.instanceColor!.array);
+        (effect.array as Float32Array).set(mesh.geometry.getAttribute('soldierEffect').array);
+        mesh.removeFromParent();
+        mesh.dispose();
+        mesh.geometry.dispose();
+      }
+      geometry.setAttribute('soldierEffect', effect);
+      larger.count = mesh?.count ?? 0;
+      larger.frustumCulled = false;
+      larger.receiveShadow = true;
+      larger.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.scene.add(larger);
+      this.batches.set(kind, larger);
+      mesh = larger;
+    }
+    this.root.position.set(x, y, z);
+    this.root.rotation.set(topple, yaw, 0, 'YXZ');
+    this.root.updateMatrix();
+    const index = mesh.count++;
+    mesh.setMatrixAt(index, this.root.matrix);
+    mesh.setColorAt(index, this.tint.setHex(color));
+    mesh.geometry.getAttribute('soldierEffect').setXY(index, flash, fade);
+    this.count++;
+  }
+
+  finish(): void {
+    for (const mesh of this.batches.values()) {
+      mesh.visible = mesh.count > 0;
+      if (!mesh.visible) continue;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor!.needsUpdate = true;
+      mesh.geometry.getAttribute('soldierEffect').needsUpdate = true;
+    }
+  }
+}
